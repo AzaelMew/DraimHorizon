@@ -2,6 +2,8 @@
 
 ## 1.0.0
 
+- Rewrite the README around installation, current client verification, relay data handling and upgrade behavior. Move detailed feature instructions into `docs/features.md`.
+
 - Restore Horizon Nightly packaging and native validation for `.hmod`.
 - Track the latest published Sunrise Dev release. Update the development target to Dev `814d486`.
 - Move Sunrise first-person pat rendering to the public hand-render hook.

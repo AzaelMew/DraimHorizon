@@ -45,8 +45,6 @@ jobs:
           print("COMPATIBILITY_JSON "+json.dumps(compat,separators=(",",":")))
           PY
       - name: Check both published client pins
-        env:
-          GH_TOKEN: ${ github.token }
         run: python3 tools/compatibility.py
       - name: Test mod runtime
         run: |

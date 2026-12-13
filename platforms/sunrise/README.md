@@ -45,7 +45,9 @@ To test a build locally: `sunrise-launcher native-build target/sunrise/smod/drai
 
 ## Status
 
-The `.smod` targets the Sunrise Dev build `ba1f24e` (`dev-2026-11-26-ba1f24e`). Client commands bridge the
+The 1.0.0 `.smod` targets Sunrise Dev `814d486` (`dev-2026-12-02-814d486`). The full native adapter migration is in progress. The SDK rejects 64 remaining native targets. The public API crate passes its tests, including first-person pats and launcher-data migration.
+
+The previous adapter provides the behavior described below, which still needs verification on the new Dev build. Client commands bridge the
 shared handlers at `run_client_native_command_in_chain`; registered usages carry typed, fail-closed executors.
 Local notices use `add_chat_line` with the client source and are captured once without server-message parsing.
 Zoom composes `compute_fov`, `player_turn` and `mouse_scrolling`, with smoothing advanced once in
