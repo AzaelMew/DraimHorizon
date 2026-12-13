@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 pub const ID: &str = "draimhorizon";
 /// Key under which settings and data were saved before the mod id became `draimhorizon`.
-pub const SETTINGS_ID: &str = "claim_borders";
+pub const SETTINGS_ID: &str = "draimhorizon";
 pub const NAME: &str = "DraimHorizon";
 pub const VERSION: &str = "1.0.0";
 pub const DESCRIPTION: &str = "M: друзья, карта, чат. B: торги. J: карта, X: метка. /horizonmenu";
