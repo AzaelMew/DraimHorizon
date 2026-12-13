@@ -16,8 +16,6 @@ jobs:
         with:
           python-version: '3.12'
       - name: Compare Horizon Nightly and Sunrise Dev with published builds
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           python3 tools/compatibility.py --strict-sunrise 2>&1 | tee pins.log

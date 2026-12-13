@@ -49,8 +49,6 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
       - name: Check published client pins
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: python3 tools/compatibility.py --strict-sunrise
       - name: Format, lint and test runtime
         run: |

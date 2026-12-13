@@ -8,7 +8,6 @@ This updates identity and source hashes, not API adapters: native validation is 
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -47,8 +46,6 @@ def latest_sunrise_dev(repository):
     if re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", owner_and_repo) is None:
         raise ValueError("Sunrise repository must be a GitHub repository URL")
     headers = {"Accept": "application/vnd.github+json"}
-    if token := os.environ.get("GH_TOKEN"):
-        headers["Authorization"] = f"Bearer {token}"
     candidates = []
     page = 1
     while True:
