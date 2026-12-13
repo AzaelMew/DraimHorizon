@@ -30,6 +30,41 @@ fn message(h: &Handle) -> (Peer, String) {
         }
     })
 }
+fn relay_restart(a: &Handle, ac: &str, b: &Handle, bc: &str, control: PathBuf) {
+    std::fs::write(control.join("restart"), []).unwrap();
+    for (client, other) in [(a, bc), (b, ac)] {
+        wait(client, |event| {
+            matches!(event, Event::Disconnected { .. }).then_some(())
+        });
+        assert!(client.send(other, "offline").is_err());
+    }
+    std::fs::write(control.join("offline"), []).unwrap();
+    for (client, own, other) in [(a, ac, bc), (b, bc, ac)] {
+        let code = wait(client, |event| {
+            if let Event::Connected { code } = event {
+                Some(code)
+            } else {
+                None
+            }
+        });
+        assert_eq!(code, own, "relay restart replaced the client's identity");
+        wait(client, |event| {
+            if let Event::Peers(peers) = event {
+                peers.iter().any(|peer| peer.code == other).then_some(())
+            } else {
+                None
+            }
+        });
+    }
+    a.send(bc, "after relay restart").unwrap();
+    let (sender, body) = message(b);
+    assert_eq!(sender.code, ac);
+    assert_eq!(body, "after relay restart");
+    println!(
+        "PASS: existing clients recovered their identities, directory and encrypted delivery after a relay restart"
+    );
+}
+
 fn main() {
     let url = std::env::var("DH_RELAY_E2E_URL").expect("local test relay URL");
     let root = std::env::temp_dir().join(format!("claim-relay-smoke-{}", std::process::id()));
@@ -282,6 +317,9 @@ fn main() {
     assert!(ap.peer_ready(2));
     bp.forget_session(1);
     assert!(bp.online(&[1], 1003).is_empty());
+    if let Some(control) = std::env::var_os("DH_RELAY_RESTART_DIR") {
+        relay_restart(&a, &ac, &b, &bc, control.into());
+    }
     drop(a);
     drop(b);
     let _ = std::fs::remove_dir_all(root);

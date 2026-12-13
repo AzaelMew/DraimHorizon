@@ -181,7 +181,10 @@ fn worker(
         if emit(&events, Event::Disconnected { reason }).is_err() {
             break;
         }
-        for _ in 0..backoff * 10 {
+        // Spread reconnects after a shared outage while preserving the upper bound.
+        let steps = backoff * 10;
+        let jitter = crypto::random::<1>().map_or(0, |[byte]| usize::from(byte) % (steps / 5 + 1));
+        for _ in 0..steps - jitter {
             if stop.load(Ordering::Acquire) {
                 return;
             }
