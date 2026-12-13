@@ -5,21 +5,7 @@ name: Validate official Horizon Nightly client
 #           against the SDK's function index (what the launcher validates).
 #  - stage: the source route. Apply the bundle to the pinned Horizon source and compile horizon-client.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/horizon-compatibility.yml'
-      - 'platforms/horizon/**'
-      - 'mixins/**'
-      - 'src/**'
-      - 'relay/**'
-      - 'examples/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'rust-toolchain.toml'
-      - '.github/workflows/release.yml'
-      - 'tools/**'
-      - 'compatibility.json'
+  workflow_call:
   workflow_dispatch:
 
 defaults:
@@ -28,12 +14,10 @@ defaults:
 permissions:
   contents: read
 concurrency:
-  group: main-native
+  group: horizon-native-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   native:
-    # Temporary: horizon-rust repositories are unavailable. Restore after upstream recovery.
-    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -60,7 +44,9 @@ jobs:
           assert compat["horizon_revision"] in Path("mixins/draimhorizon/horizon-mixin.toml").read_text()
           print("COMPATIBILITY_JSON "+json.dumps(compat,separators=(",",":")))
           PY
-      - name: Check latest official Horizon Nightly (and report Sunrise)
+      - name: Check both published client pins
+        env:
+          GH_TOKEN: ${ github.token }
         run: python3 tools/compatibility.py
       - name: Test mod runtime
         run: |

@@ -1,24 +1,10 @@
-name: Validate Sunrise Nightly client
+name: Validate Sunrise Dev client
 # Releases that change the Sunrise port wait for these checks. Two routes are checked:
 #  - smod:  the shipping route. Generate the flat native project, pack the .smod and validate it offline
 #           with the SDK's cargo-sunrise-mod plus the SDK function index (what the launcher validates).
 #  - stage: the source route. Apply the bundle to the pinned Sunrise source and compile sunrise-client.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/sunrise-compatibility.yml'
-      - 'platforms/sunrise/**'
-      - 'mixins/**'
-      - 'tools/sunrise.py'
-      - 'tools/package_flat.py'
-      - 'tools/tests/**'
-      - 'compatibility.json'
-  pull_request:
-    paths:
-      - '.github/workflows/sunrise-compatibility.yml'
-      - 'platforms/sunrise/**'
-      - 'compatibility.json'
+  workflow_call:
   workflow_dispatch:
 
 defaults:
@@ -27,7 +13,7 @@ defaults:
 permissions:
   contents: read
 concurrency:
-  group: sunrise-native-${{ github.ref }}
+  group: sunrise-native-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   pins:
@@ -38,8 +24,9 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      # Temporary: keep Sunrise validation without contacting the unavailable horizon-rust.
-      - name: Sunrise must target the published Nightly or a newer Dev build
+      - name: Sunrise must target the latest Dev release
+        env:
+          GH_TOKEN: ${ github.token }
         run: python3 tools/compatibility.py --sunrise-only --strict-sunrise
   smod:
     runs-on: ubuntu-latest
@@ -67,9 +54,6 @@ jobs:
             target/draimhorizons-*.smod
             target/draimhorizons-*.smod.sha256
   stage:
-    # Temporary: source staging fetches horizon-rust/horizon-mixins, also unavailable.
-    # Restore after upstream recovery; the Sunrise SDK check above remains enabled.
-    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -87,8 +71,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev
       - name: Show the pins
+        env:
+          GH_TOKEN: ${ github.token }
         run: python3 tools/compatibility.py
-      - name: Fetch the pinned Sunrise Nightly
+      - name: Fetch the pinned Sunrise Dev source
         run: |
           revision="$(python3 -c 'import json; print(json.load(open("compatibility.json"))["sunrise"]["revision"])')"
           git init .local/sunrise
@@ -101,7 +87,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: sunrise-nightly-check
+          name: sunrise-dev-check
           path: |
             compatibility.json
             sunrise-stage.log

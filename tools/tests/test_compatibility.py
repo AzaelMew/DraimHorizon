@@ -1,5 +1,7 @@
-"""Protect the published Nightly source selection from a regression to main."""
+"""Check published client selection and rejection of stale pins."""
 import importlib.util
+from io import BytesIO
+import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -34,12 +36,12 @@ class NightlyRevisionTests(unittest.TestCase):
 class PinCheckTests(unittest.TestCase):
     compat = {
         "horizon_repository": "https://example.test/horizon", "horizon_revision": "a" * 40, "horizon_channel": "nightly",
-        "sunrise": {"repository": "https://example.test/sunrise", "revision": "b" * 40, "channel": "nightly"},
+        "sunrise": {"repository": "https://example.test/sunrise", "revision": "b" * 40, "channel": "dev"},
     }
 
     def check(self, horizon, sunrise, strict):
-        nightly = {"https://example.test/horizon": horizon, "https://example.test/sunrise": sunrise}
-        with patch.object(compatibility, "latest_nightly", side_effect=lambda repository: nightly[repository]):
+        with patch.object(compatibility, "latest_nightly", return_value=horizon), \
+                patch.object(compatibility, "latest_sunrise_dev", return_value=sunrise):
             return compatibility.check_pins(self.compat, strict)
 
     def test_current_pins_pass_and_both_are_reported(self):
@@ -64,14 +66,16 @@ class PinCheckTests(unittest.TestCase):
         self.assertEqual(len(errors), 2)
 
     def test_sunrise_only_never_contacts_horizon(self):
-        with patch.object(compatibility, "latest_nightly", return_value="b" * 40) as query:
+        with patch.object(compatibility, "latest_nightly") as nightly, \
+                patch.object(compatibility, "latest_sunrise_dev", return_value="b" * 40) as query:
             lines, errors = compatibility.check_pins(self.compat, True, sunrise_only=True)
         query.assert_called_once_with(self.compat["sunrise"]["repository"])
         self.assertEqual(errors, [])
-        self.assertIn("Sunrise official Nightly: " + "b" * 40, lines)
+        nightly.assert_not_called()
+        self.assertIn("Sunrise Dev build: " + "b" * 40, lines)
 
     def test_sunrise_only_still_rejects_a_stale_sunrise_pin(self):
-        with patch.object(compatibility, "latest_nightly", return_value="c" * 40) as query:
+        with patch.object(compatibility, "latest_sunrise_dev", return_value="c" * 40) as query:
             _, errors = compatibility.check_pins(self.compat, True, sunrise_only=True)
         query.assert_called_once_with(self.compat["sunrise"]["repository"])
         self.assertEqual(len(errors), 1)
@@ -79,46 +83,36 @@ class PinCheckTests(unittest.TestCase):
 
 
 class DevPinTests(unittest.TestCase):
-    dev, nightly = "d" * 40, "e" * 40
+    repository = "https://github.com/example/sunrise"
 
-    def check(self, tags):
-        compat = {
-            "horizon_repository": "https://example.test/horizon", "horizon_revision": "a" * 40, "horizon_channel": "nightly",
-            "sunrise": {"repository": "https://example.test/sunrise", "revision": self.dev, "channel": "dev"},
-        }
-        nightly = {"https://example.test/horizon": "a" * 40, "https://example.test/sunrise": self.nightly}
-        refs = "".join(f"{commit}\trefs/tags/{name}\n" for commit, name in tags)
-        with patch.object(compatibility, "latest_nightly", side_effect=lambda repository: nightly[repository]), \
-                patch.object(compatibility.subprocess, "check_output", return_value=refs):
-            return compatibility.check_pins(compat, True)
+    def test_selects_latest_by_publication_time_across_pages(self):
+        older = {"tag_name": "dev-2026-12-02-aaaaaaa", "published_at": "2026-12-03T00:30:00Z"}
+        latest = {"tag_name": "dev-2026-12-02-bbbbbbb", "published_at": "2026-12-03T00:51:00Z"}
+        draft = {"tag_name": "dev-2026-12-03-ccccccc", "published_at": "2026-12-04T00:00:00Z", "draft": True}
+        nightly = {"tag_name": "nightly", "published_at": "2026-12-04T00:00:00Z"}
+        first_page = [older, draft] + [nightly] * 98
+        responses = [BytesIO(json.dumps(page).encode()) for page in (first_page, [latest])]
+        with patch.object(compatibility, "urlopen", side_effect=responses) as query, \
+                patch.object(compatibility, "tag_revision", return_value="b" * 40) as revision:
+            self.assertEqual(compatibility.latest_sunrise_dev(self.repository), "b" * 40)
+        self.assertEqual(query.call_count, 2)
+        revision.assert_called_once_with(self.repository, "refs/tags/dev-2026-12-02-bbbbbbb")
 
-    def test_published_dev_build_newer_than_the_nightly_passes(self):
-        lines, errors = self.check([(self.dev, "dev-2026-11-24-ddddddd"), (self.nightly, "nightly-source/2026-11-20-eeeeeee")])
-        self.assertEqual(errors, [])
-        self.assertTrue(any(line.startswith("Sunrise Dev build") for line in lines))
+    def test_fails_without_a_published_dev_release(self):
+        with patch.object(compatibility, "urlopen", return_value=BytesIO(b"[]")):
+            with self.assertRaisesRegex(ValueError, "no published Sunrise Dev release"):
+                compatibility.latest_sunrise_dev(self.repository)
 
-    def test_unpublished_dev_build_fails(self):
-        _, errors = self.check([("f" * 40, "dev-2026-11-24-fffffff"), (self.nightly, "nightly-source/2026-11-20-eeeeeee")])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("not a published Dev build", errors[0])
+    def test_dev_tag_peels_to_its_source_commit(self):
+        ref = "refs/tags/dev-2026-12-02-bbbbbbb"
+        refs = f"{'c' * 40}\t{ref}\n{'b' * 40}\t{ref}^{{}}\n"
+        self.assertEqual(compatibility.resolve_tag_revision(refs, ref), "b" * 40)
 
-    def test_annotated_dev_tag_names_its_commit_through_the_peeled_line(self):
-        _, errors = self.check([("c" * 40, "dev-2026-11-24-ddddddd"), (self.dev, "dev-2026-11-24-ddddddd^{}"),
-                                (self.nightly, "nightly-source/2026-11-20-eeeeeee")])
-        self.assertEqual(errors, [])
-
-    def test_the_nightly_commit_itself_is_not_a_dev_pin(self):
-        self.dev = self.nightly
-        _, errors = self.check([(self.nightly, "dev-2026-11-24-eeeeeee"), (self.nightly, "nightly-source/2026-11-20-eeeeeee")])
-        self.assertEqual(len(errors), 1)
-        self.assertIn("is the official Nightly", errors[0])
-
-    def test_dev_build_fails_once_a_nightly_as_new_is_published(self):
-        for date in ("2026-11-24", "2026-11-25"):
-            with self.subTest(nightly=date):
-                _, errors = self.check([(self.dev, "dev-2026-11-24-ddddddd"), (self.nightly, f"nightly-source/{date}-eeeeeee")])
-                self.assertEqual(len(errors), 1)
-                self.assertIn("not newer than official Nightly", errors[0])
+    def test_matching_revision_with_wrong_channel_fails(self):
+        compat = {"sunrise": {"repository": self.repository, "revision": "b" * 40, "channel": "nightly"}}
+        with patch.object(compatibility, "latest_sunrise_dev", return_value="b" * 40):
+            _, problem = compatibility.sunrise_problem(compat)
+        self.assertIn("must target the latest Dev release", problem)
 
 
 if __name__ == "__main__":

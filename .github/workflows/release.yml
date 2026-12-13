@@ -7,6 +7,7 @@ on:
       - 'src/**'
       - 'relay/**'
       - 'examples/**'
+      - 'platforms/**'
       - 'tools/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -14,6 +15,7 @@ on:
       - 'rust-toolchain.toml'
       - '.github/workflows/release.yml'
       - '.github/workflows/horizon-compatibility.yml'
+      - '.github/workflows/sunrise-compatibility.yml'
   pull_request:
   workflow_dispatch:
     inputs:
@@ -27,6 +29,10 @@ concurrency:
   group: claim-borders-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  horizon-native:
+    uses: ./.github/workflows/horizon-compatibility.yml
+  sunrise-native:
+    uses: ./.github/workflows/sunrise-compatibility.yml
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -42,12 +48,14 @@ jobs:
           python-version: '3.12'
       - name: Install Rust
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+      - name: Check published client pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/compatibility.py --strict-sunrise
       - name: Format, lint and test runtime
         run: |
           python3 tools/version.py check
           python3 -m unittest discover -s tools/tests -p "test_*.py"
-          # Temporary: horizon-rust is unavailable; Sunrise releases still require a current pin.
-          python3 tools/compatibility.py --sunrise-only --strict-sunrise
           cargo fmt --all --check
           rustfmt --edition 2024 --check mixins/draimhorizon/*.rs
           cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -62,8 +70,6 @@ jobs:
           python3 tools/package_relay.py
       # Native compilation of the modified Horizon client is checked separately by horizon-compatibility.yml.
       - name: Package and validate the Horizon package (.hmod)
-        # Temporary: restore Horizon packaging and SDK validation after upstream recovery.
-        if: ${{ false }}
         # Horizon builds a native mod from this flat project against the Mod SDK published with its Nightly;
         # the SDK's function index is the offline check of every hook target.
         run: |
@@ -77,20 +83,24 @@ jobs:
         with:
           name: claim-borders-native
           path: |
+            target/draimhorizons-*.hmod
+            target/draimhorizons-*.hmod.sha256
             target/draimhorizons-*.smod
             target/draimhorizons-*.smod.sha256
           if-no-files-found: error
   release:
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.prerelease))
-    needs: verify
+    needs: [verify, horizon-native, sunrise-native]
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - uses: actions/download-artifact@v8
         with:
           name: claim-borders-native
@@ -103,7 +113,7 @@ jobs:
         run: |
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
           tag="v${version}"
-          title="DraimHorizon ${version} - Sunrise"
+          title="DraimHorizon ${version} - Horizon & Sunrise"
           if gh release view "$tag" >/dev/null 2>&1; then
             if [ "$PRERELEASE" = "true" ]; then
               echo "Pre-release $tag already exists; refreshing its title and notes, keeping its artifacts."
@@ -113,10 +123,9 @@ jobs:
             fi
             exit 0
           fi
-          # During the horizon-rust outage, verify gates this exact commit with the Sunrise
-          # pin check and SDK build. Restore the native workflow wait after upstream recovery.
+          python3 tools/compatibility.py --strict-sunrise
           flags=()
           if [ "$PRERELEASE" = "true" ]; then
             flags+=(--prerelease)
           fi
-          gh release create "$tag" release-assets/*.smod release-assets/*.smod.sha256 --target "$GITHUB_SHA" --title "$title" --notes-file docs/release-notes.md "${flags[@]}"
+          gh release create "$tag" release-assets/*.hmod release-assets/*.hmod.sha256 release-assets/*.smod release-assets/*.smod.sha256 --target "$GITHUB_SHA" --title "$title" --notes-file docs/release-notes.md "${flags[@]}"

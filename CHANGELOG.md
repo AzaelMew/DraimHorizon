@@ -1,5 +1,10 @@
 # История версий
 
+## 0.47.0
+
+- Restore Horizon Nightly packaging and native validation for `.hmod`.
+- Track the latest published Sunrise Dev release. Update the development target to Dev `814d486`.
+
 ## 0.46.0
 
 - Private messages are translated when outgoing translation is on. In `/msg`, `/tell`, `/w` and `/whisper` (followed by a player name), and in `/r` and `/reply`, only the message text goes to the translator; the command and recipient are sent exactly as typed. Long translations are split so that every line, prefix included, fits the 256-character limit, and a failed translation sends the original whisper. A translated `/r` or `/reply` is sent as `/msg` to whoever whispered last when Enter was pressed, so a whisper arriving during translation cannot redirect it. Other commands still go to the game untouched.
