@@ -192,17 +192,22 @@ class FlatPackageTests(unittest.TestCase):
         self.assertIn("batch.patches.push(crate::game::claim_borders_map_images::seed_patch(", seed_view)
         self.assertNotIn("terrain::seed_patch(", seed_view)
 
-    def test_only_horizon_source_stage_exposes_engine_minimap_tiles(self):
+    def test_only_horizon_source_stage_exposes_minimap_and_map_palette(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp)
             horizon_lib = source / "crates/horizon-client/src/lib.rs"
             sunrise_lib = source / "crates/sunrise-client/src/lib.rs"
             minimap = source / "crates/horizon-client-render/src/minimap.rs"
+            maps = source / "crates/horizon-client/src/game/blocks/maps/mod.rs"
+            maps.parent.mkdir(parents=True)
+            palette = "fn packed_rgba(packed: u8) -> [u8; 4] { [packed; 4] }\n"
+            maps.write_text(palette, encoding="utf-8")
             for lib in (horizon_lib, sunrise_lib):
-                lib.parent.mkdir(parents=True)
+                lib.parent.mkdir(parents=True, exist_ok=True)
                 lib.write_text("#![forbid(unsafe_code)]\n", encoding="utf-8")
             load_sunrise("sunrise").relax_for_launcher_access(source)
             self.assertFalse(minimap.exists())
+            self.assertEqual(maps.read_text(encoding="utf-8"), palette)
             minimap.parent.mkdir(parents=True)
             minimap.write_text(
                 "struct Tile {\n    color: u8,\n}\n"
@@ -214,6 +219,7 @@ class FlatPackageTests(unittest.TestCase):
             self.assertIn("pub struct Tile", text)
             self.assertIn("pub color:", text)
             self.assertIn("pub tiles:", text)
+            self.assertIn("pub(crate) fn packed_rgba(", maps.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
