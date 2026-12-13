@@ -911,9 +911,14 @@ PATH_MOD = re.compile(
 def flatten_paths(root):
     """The mixin tool refuses `#[path]` with `..`. Sunrise uses it to pull sibling folders into a module:
     copy those files next to the includer; modules reaching outside the crate (test fixtures) are dropped."""
-    src = (root / CLIENT_SRC).resolve()
+    sources = [(root / CLIENT_SRC).resolve()]
+    if S == "sunrise":
+        sources.extend((root / "crates" / crate / "src").resolve() for crate in (
+            "sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common",
+        ))
     copied = dropped = 0
-    for path in sorted(src.rglob("*.rs")):
+    rust_sources = ((path, src) for src in sources for path in sorted(src.rglob("*.rs")))
+    for path, src in rust_sources:
         text = path.read_text(encoding="utf-8")
         if '#[path = "' not in text:
             continue
@@ -1082,8 +1087,7 @@ def command_stage(args):
     cli = cli_target / "debug" / "horizon-mixins"
     base = ["--workspace", str(indexed), "--mods", str(OUT / "mods")]
     run([str(cli), "plan", *base, "--out", str(OUT / "plan.json")])
-    result = run([str(cli), "apply", *base, "--out", str(OUT / "modded")], capture_output=True, text=True)
-    print(result.stdout)
+    run([str(cli), "apply", *base, "--out", str(OUT / "modded")])
     prepare_build(OUT / "modded")
     add_mod_crate(OUT / "modded", OUT / "mods" / "draimhorizon", compat)
     relax_for_launcher_access(OUT / "modded")

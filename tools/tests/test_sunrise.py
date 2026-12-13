@@ -112,6 +112,17 @@ class SourceTreeTests(unittest.TestCase):
             self.assertNotIn("fixture", text)
             self.assertTrue((src / "game/mobs/creatures/__linked/biome.rs").is_file())
 
+    def test_parent_path_modules_in_split_gameplay_crate_are_linked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "crates/sunrise-gameplay-common/src"
+            write(src, "game/creatures/biome_facts.rs", "pub fn f() {}\n")
+            module = write(src, "game/mobs/creatures/mod.rs",
+                           '#[path = "../../creatures/biome_facts.rs"]\npub mod biome_facts;\n')
+            self.assertEqual(sunrise.flatten_paths(root), (1, 0))
+            self.assertIn('#[path = "__linked/biome_facts.rs"]', module.read_text())
+            self.assertTrue((module.parent / "__linked/biome_facts.rs").is_file())
+
     def test_replaceable_markers_are_stripped(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

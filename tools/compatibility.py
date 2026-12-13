@@ -87,6 +87,7 @@ def latest_sunrise_dev(repository):
     except HTTPError as error:
         if error.code not in (403, 429):
             raise
+        error.close()
         candidates = recent_dev_releases(repository)
     if not candidates:
         raise ValueError("no published Sunrise Dev release found")
