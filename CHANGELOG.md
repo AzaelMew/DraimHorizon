@@ -1,6 +1,6 @@
 # История версий
 
-## 0.47.0
+## 1.0.0
 
 - Restore Horizon Nightly packaging and native validation for `.hmod`.
 - Track the latest published Sunrise Dev release. Update the development target to Dev `814d486`.
