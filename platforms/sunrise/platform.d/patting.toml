@@ -33,5 +33,32 @@ pattern = '''(?m)^pub mod language;$'''
 replace = '''pub use mod_draimhorizon::language;'''
 files = ["relay_client/src/lib.rs"]
 
+# Publish the local gesture at the same time as the third-person model poses.
+[[rewrite]]
+pattern = '''(?m)^    if scope\.is_none\(\) \{$'''
+replace = '''    if scope.is_none() {
+        pose::publish_hand(None);'''
+files = ["pat_view.rs"]
+
+[[rewrite]]
+pattern = '''(?m)^    let mut arms = Vec::with_capacity\(remote.len\(\) \+ 1\);$'''
+replace = '''    pose::publish_hand(local.zip(game.remote.as_ref()).map(|(gesture, remote)| {
+        (remote.profile(), game.settings.main_hand_left, gesture)
+    }));
+    let mut arms = Vec::with_capacity(remote.len() + 1);'''
+files = ["pat_view.rs"]
+
+[[rewrite]]
+pattern = '''(?m)^use sunrise_client::first_person::Hand;
+'''
+replace = ""
+files = ["pat_view.rs"]
+
+[[rewrite]]
+pattern = '''(?s)
+/// The first-person hand .*\Z'''
+replace = ""
+files = ["pat_view.rs"]
+
 [smod.dependencies]
 serde_json = '"=1.0.151"'

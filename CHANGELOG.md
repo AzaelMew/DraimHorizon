@@ -4,6 +4,7 @@
 
 - Restore Horizon Nightly packaging and native validation for `.hmod`.
 - Track the latest published Sunrise Dev release. Update the development target to Dev `814d486`.
+- Move Sunrise first-person pat rendering to the public hand-render hook.
 
 ## 0.46.0
 

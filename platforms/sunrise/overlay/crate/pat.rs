@@ -54,6 +54,29 @@ pub fn pose_for(entity: u32, join: u64) -> Option<Arm> {
     select(&arms, Model { entity, join })
 }
 
+// The render callback sees the player's UUID, but no private game state.
+static HAND: Mutex<Option<(u128, bool, crate::patting::Pose)>> = Mutex::new(None);
+
+pub fn publish_hand(pose: Option<(u128, bool, crate::patting::Pose)>) {
+    *HAND.lock().unwrap_or_else(|e| e.into_inner()) = pose;
+}
+
+pub fn render_hand(render: &mut mod_api::HandRender<'_>) {
+    if render.hand != mod_api::Hand::Main {
+        return;
+    }
+    let Some((_, left, pose)) = HAND
+        .try_lock()
+        .ok()
+        .and_then(|hand| hand.filter(|(player, _, _)| *player == render.player))
+    else {
+        return;
+    };
+    let [x, y, z] = &mut render.translation;
+    let [pitch, yaw, roll] = &mut render.rotation;
+    crate::patting::apply_hand_pose(pose, left, [x, y, z, pitch, yaw, roll, &mut render.scale]);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,6 +88,45 @@ mod tests {
             weight: 1.0,
             rotation: [rotation, 0.0, 0.0],
         }
+    }
+
+    #[test]
+    fn first_person_pose_only_affects_the_matching_players_main_hand() {
+        let mut render = mod_api::HandRender {
+            player: 10,
+            player_entity_id: 1,
+            hand: mod_api::Hand::Main,
+            stack: None,
+            partial: 0.0,
+            interpolated_pitch: 0.0,
+            swing: 0.0,
+            equip: 0.0,
+            packed_light: 0,
+            translation: [0.0; 3],
+            rotation: [0.0; 3],
+            scale: 1.0,
+        };
+        let pose = crate::patting::Pose {
+            raise: 1.0,
+            tap: 0.0,
+        };
+        publish_hand(Some((20, true, pose)));
+        render_hand(&mut render);
+        assert_eq!(render.rotation, [0.0; 3]);
+
+        render.player = 20;
+        render.hand = mod_api::Hand::Off;
+        render_hand(&mut render);
+        assert_eq!(render.rotation, [0.0; 3]);
+
+        render.hand = mod_api::Hand::Main;
+        render_hand(&mut render);
+        assert_eq!(render.rotation, [26.0, -18.0, 0.0]);
+        assert_eq!(render.scale, 1.0);
+
+        publish_hand(None);
+        render_hand(&mut render);
+        assert_eq!(render.rotation, [26.0, -18.0, 0.0]);
     }
 
     #[test]

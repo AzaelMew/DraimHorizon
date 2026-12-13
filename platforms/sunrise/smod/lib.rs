@@ -1,10 +1,10 @@
 // Mod crate template: tools/sunrise.py smod appends `pub mod <name>;` for overlay/crate/*.rs.
 // Mod crate: runs in the game process. Game-side modules may call it as `mod_draimhorizon::...`.
 use mod_api::{
-    self, ClientHost, ComputeFovEvent, Hooks, HumanoidSetupAnimEvent, MouseScrollingEvent,
-    PlayerTurnEvent,
-    RegisterClientCommandsEvent, RegisterClientTooltipComponentFactoriesEvent, Registrar,
-    RegistrationContext, RenderFramePreEvent, RenderHandEvent, RenderTooltipGatherComponentsEvent,
+    self, ClientHost, ClientLevelUnloadEvent, ComputeFovEvent, Hooks, HumanoidSetupAnimEvent,
+    MouseScrollingEvent, PlayerTurnEvent, RegisterClientCommandsEvent,
+    RegisterClientTooltipComponentFactoriesEvent, Registrar, RegistrationContext,
+    RenderFramePreEvent, RenderHandEvent, RenderTooltipGatherComponentsEvent,
     RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenRenderPostEvent,
 };
 
@@ -81,17 +81,26 @@ impl Hooks for Mod {
     fn screen_render_post(&self, _: &dyn ClientHost, _: &mut ScreenRenderPostEvent<'_>) {}
     // Likewise the humanoid observer, where the `pat-arm` injection blends the patting arm.
     fn humanoid_setup_anim(&self, _: &dyn ClientHost, _: &mut HumanoidSetupAnimEvent<'_>) {}
-    // `native_screen_char_typed_pre` (menu-char) and `native_render_hand` (pat-hand) are only
-    // reached while a mod listens; the hooks themselves do the work.
+    // The menu mixin receives typed characters only while a mod listens.
     fn screen_char_typed_pre(
         &self,
-        _: &dyn ClientHost,
+        _: &mut dyn ClientHost,
         _: &mut ScreenCharTypedPreEvent<'_>,
     ) -> mod_api::Flow {
         mod_api::Flow::Continue
     }
-    fn render_hand(&self, _: &dyn ClientHost, _: &mut RenderHandEvent<'_, '_>) -> mod_api::Flow {
+    fn render_hand(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut RenderHandEvent<'_, '_>,
+    ) -> mod_api::Flow {
+        if host.on("draimhorizon") {
+            pat::render_hand(event.render);
+        }
         mod_api::Flow::Continue
+    }
+    fn client_level_unload(&self, _: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
+        pat::publish_hand(None);
     }
 }
 

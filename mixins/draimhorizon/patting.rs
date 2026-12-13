@@ -151,6 +151,22 @@ pub fn hand_offsets(pose: Pose) -> [f32; 7] {
     ]
 }
 
+/// Apply the first-person gesture to the existing hand transform.
+pub fn apply_hand_pose(pose: Pose, left: bool, values: [&mut f32; 7]) {
+    for (i, (value, offset)) in values.into_iter().zip(hand_offsets(pose)).enumerate() {
+        let offset = if left && matches!(i, 0 | 4 | 5) {
+            -offset
+        } else {
+            offset
+        };
+        if i == 6 {
+            *value *= offset;
+        } else {
+            *value += offset;
+        }
+    }
+}
+
 /// The patting arm of a third-person model: blend weight and its x, y, z rotations in radians
 /// (a right arm; the adapter mirrors y and z for a left one).
 #[derive(Clone, Copy, Debug, PartialEq)]

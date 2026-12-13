@@ -594,13 +594,8 @@ bindings = [
 ]
 
 [injection.pat-hand]
-target = "sunrise_client::game::native_hooks::render_hand::Game<'_>::native_render_hand"
-kind = "HEAD"
-helper = "sunrise/pat_hand_hook.rs"
-bindings = [
-  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
-  { name = "render", ty = "&mut mod_api::HandRender<'_>", value = "&mut *render" },
-]
+drop = true
+reason = "the first-person gesture uses the public render_hand hook"
 
 [[rewrite]]
 pattern = '''fn claim_borders_menu_open\(game: &mut crate::game::Game<'_>, key: &str, pressed: bool\) \{'''
