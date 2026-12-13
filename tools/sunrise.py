@@ -1126,6 +1126,8 @@ LAUNCHER_ACCESS = [
 if S == "horizon":
     # The Horizon terrain bridge still reads the engine minimap.
     LAUNCHER_ACCESS += [
+        ("crates/horizon-client/src/game/blocks/maps/mod.rs", r"^fn packed_rgba\(", "pub(crate) fn packed_rgba(",
+         "the SDK lists the map color helper used by map_art_view.rs"),
         ("crates/horizon-client-render/src/minimap.rs", r"^    tiles: FxHashMap", "    pub tiles: FxHashMap",
          "the launcher's internals expose Minimap::tiles to terrain_bridge.rs"),
         ("crates/horizon-client-render/src/minimap.rs", r"^struct Tile \{", "pub struct Tile {", "...and its Tile type"),
