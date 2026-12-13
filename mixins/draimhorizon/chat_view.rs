@@ -168,7 +168,7 @@ pub(super) fn refresh_translators() {
 }
 pub(super) fn set_deepl_key(game: &Game<'_>, key: Option<&str>) -> Result<(), String> {
     let language = language(game);
-    let dir = game.native_data_dir(claims::SETTINGS_ID);
+    let dir = game.draim_data_dir();
     let path = dir.join(DEEPL_KEY_SETTING);
     let result = if let Some(key) = key {
         if !valid_deepl_key(key) {
@@ -237,9 +237,7 @@ pub(super) fn settings(game: &Game<'_>) -> Settings {
                     .as_deref(),
                 s.settings.language,
             );
-            let path = game
-                .native_data_dir(claims::SETTINGS_ID)
-                .join("translation_preferences");
+            let path = game.draim_data_dir().join("translation_preferences");
             match game.native_setting(claims::SETTINGS_ID, "translation_preferences") {
                 Some(raw) => {
                     if let Ok(prefs) = TranslationTargets::decode(&raw) {
@@ -285,11 +283,7 @@ pub(super) fn set_translation_targets(
     game: &Game<'_>,
     targets: TranslationTargets,
 ) -> Result<(), String> {
-    targets.save(
-        &game
-            .native_data_dir(claims::SETTINGS_ID)
-            .join("translation_preferences"),
-    )?;
+    targets.save(&game.draim_data_dir().join("translation_preferences"))?;
     state(|s| {
         if s.settings.translation.common_only != targets.common_only
             || s.settings.translation.chat_source != targets.chat_source

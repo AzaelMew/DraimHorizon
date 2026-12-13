@@ -24,6 +24,7 @@ pub struct NativeMod {
 pub(crate) trait HorizonGame {
     /// Whether the player left the mod on; a mod turned off rests until the next build.
     fn native_on(&self, mod_id: &str) -> bool;
+    fn draim_data_dir(&self) -> std::path::PathBuf;
     /// The mod's own data files are one file per key in its data folder, in both games.
     fn native_setting(&self, mod_id: &str, key: &str) -> Option<String>;
     fn native_set_setting(&self, mod_id: &str, key: &str, value: &str);
@@ -44,19 +45,34 @@ pub(crate) trait HorizonGame {
 }
 
 impl HorizonGame for Game<'_> {
+    fn draim_data_dir(&self) -> std::path::PathBuf {
+        mod_draimhorizon::data_storage::settings_data_dir(|| {
+            self.native_data_dir(super::claim_borders::SETTINGS_ID)
+        })
+    }
+
     /// Whether the player left the mod on; a mod turned off rests until the next build.
     fn native_on(&self, mod_id: &str) -> bool {
         self.on(mod_id)
     }
     /// The mod's own data files are one file per key in its data folder, in both games.
     fn native_setting(&self, mod_id: &str, key: &str) -> Option<String> {
-        let path = self.native_data_dir(mod_id).join(key);
+        let path = if mod_id == super::claim_borders::SETTINGS_ID {
+            self.draim_data_dir()
+        } else {
+            self.native_data_dir(mod_id)
+        }
+        .join(key);
         std::fs::read_to_string(path)
             .ok()
             .map(|v| v.trim().to_owned())
     }
     fn native_set_setting(&self, mod_id: &str, key: &str, value: &str) {
-        let dir = self.native_data_dir(mod_id);
+        let dir = if mod_id == super::claim_borders::SETTINGS_ID {
+            self.draim_data_dir()
+        } else {
+            self.native_data_dir(mod_id)
+        };
         let _ = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(key), value));
     }
     fn native_playing(&self) -> bool {

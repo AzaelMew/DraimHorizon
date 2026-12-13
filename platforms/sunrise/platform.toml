@@ -111,6 +111,10 @@ replace = 'crate::game::claim_borders_visibility_model::'
 # Modules whose Horizon file lives in a lower Sunrise crate must sit in the game crate
 # (E_MIXIN_MODULE_DESTINATION). Per-module overrides: `drop` removes the row (its code moved to
 # the mod crate: overlay/crate/*.rs), `file` relocates it into game.rs.
+[module_override.data-storage]
+to_crate = true
+reason = "launcher settings and typed hooks share one instance data directory"
+
 [module_override.visibility-model]
 file = "crates/sunrise-client/src/game.rs"
 [module_override.ghost-render]

@@ -57,8 +57,7 @@ fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
 }
 const HIDDEN: &str = "schematic_friend_hidden";
 pub(super) fn shared_folder(game: &Game<'_>) -> PathBuf {
-    game.native_data_dir(claims::SETTINGS_ID)
-        .join("shared-schematics")
+    game.draim_data_dir().join("shared-schematics")
 }
 fn hidden_key(owner: u128, id: u32) -> String {
     format!("{owner:032x}:{id}")

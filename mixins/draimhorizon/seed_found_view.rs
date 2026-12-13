@@ -114,7 +114,7 @@ pub(super) fn frame(game: &mut Game<'_>) {
     let Some((scope, _)) = client::scope(game) else {
         return;
     };
-    let _ = ROOT.set(game.native_data_dir(claims::SETTINGS_ID));
+    let _ = ROOT.set(game.draim_data_dir());
     if state(|s| s.scope != scope) {
         flush();
         let loaded = root()

@@ -6,6 +6,8 @@ mod brand_policy;
 pub mod block_protection;
 #[path = "../mixins/draimhorizon/runtime.rs"]
 pub mod claims;
+#[path = "../mixins/draimhorizon/data_storage.rs"]
+pub mod data_storage;
 #[path = "../mixins/draimhorizon/overlay.rs"]
 pub mod overlay;
 #[path = "../mixins/draimhorizon/party.rs"]

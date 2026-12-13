@@ -1071,6 +1071,12 @@ name = "claim_borders_ui_view"
 source = "ui_view.rs"
 
 [[module]]
+id = "data-storage"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_data_storage"
+source = "data_storage.rs"
+
+[[module]]
 id = "input"
 file = "crates/horizon-client/src/game.rs"
 name = "claim_borders_input"

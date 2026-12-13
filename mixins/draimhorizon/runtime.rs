@@ -5,8 +5,8 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 pub const ID: &str = "draimhorizon";
-/// Key under which settings and data were saved before the mod id became `draimhorizon`.
-pub const SETTINGS_ID: &str = "draimhorizon";
+/// The mod's launcher data directory.
+pub const SETTINGS_ID: &str = ID;
 pub const NAME: &str = "DraimHorizon";
 pub const VERSION: &str = "1.0.0";
 pub const DESCRIPTION: &str = "M: друзья, карта, чат. B: торги. J: карта, X: метка. /horizonmenu";

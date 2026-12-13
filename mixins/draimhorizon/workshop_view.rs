@@ -298,7 +298,7 @@ pub(super) fn manual_movement(f: f32, s: f32, j: bool, c: bool) {
     }
 }
 pub(super) fn folder(game: &Game<'_>) -> PathBuf {
-    game.native_data_dir(claims::SETTINGS_ID).join("schematics")
+    game.draim_data_dir().join("schematics")
 }
 /// The files of the schematics folder as last read. Kept apart from the job state: that is
 /// dropped whenever the world's scope changes or a task starts, and the list used to vanish a

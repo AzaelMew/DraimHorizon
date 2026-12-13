@@ -59,7 +59,7 @@ fn persist_update(name: &str, value: &str) {
 pub fn data_dir(game: &Game<'_>) -> std::path::PathBuf {
     use super::claim_borders as claims;
     static MOVED: std::sync::Once = std::sync::Once::new();
-    let own = game.native_data_dir(claims::SETTINGS_ID);
+    let own = game.draim_data_dir();
     let dir = own.join("baritone");
     MOVED.call_once(|| {
         let Some(old) = own.parent().map(|p| p.join("baritone")) else {
