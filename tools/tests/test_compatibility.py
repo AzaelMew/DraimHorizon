@@ -4,6 +4,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("compatibility", Path(__file__).resolve().parents[1] / "compatibility.py")
@@ -96,6 +97,18 @@ class DevPinTests(unittest.TestCase):
                 patch.object(compatibility, "tag_revision", return_value="b" * 40) as revision:
             self.assertEqual(compatibility.latest_sunrise_dev(self.repository), "b" * 40)
         self.assertEqual(query.call_count, 2)
+        revision.assert_called_once_with(self.repository, "refs/tags/dev-2026-12-02-bbbbbbb")
+
+    def test_rate_limit_uses_the_public_release_feed(self):
+        atom = b"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><id>repo/dev-2026-12-02-bbbbbbb</id><updated>2026-12-03T00:51:00Z</updated></entry>
+          <entry><id>repo/nightly</id><updated>2026-12-04T00:00:00Z</updated></entry>
+        </feed>"""
+        limited = HTTPError("https://api.github.com/", 403, "rate limited", {}, None)
+        with patch.object(compatibility, "urlopen", side_effect=[limited, BytesIO(atom)]) as query, \
+                patch.object(compatibility, "tag_revision", return_value="b" * 40) as revision:
+            self.assertEqual(compatibility.latest_sunrise_dev(self.repository), "b" * 40)
+        self.assertEqual(query.call_args.args[0], self.repository + "/releases.atom")
         revision.assert_called_once_with(self.repository, "refs/tags/dev-2026-12-02-bbbbbbb")
 
     def test_fails_without_a_published_dev_release(self):

@@ -11,10 +11,13 @@ import json
 from pathlib import Path
 import re
 import subprocess
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 NIGHTLY_REF = "refs/tags/nightly"
+DEV_TAG = re.compile(r"dev-\d{4}-\d{2}-\d{2}-[0-9a-f]{7,40}")
 
 
 def resolve_tag_revision(refs, ref):
@@ -41,10 +44,21 @@ def latest_nightly(repository):
     return tag_revision(repository, NIGHTLY_REF)
 
 
-def latest_sunrise_dev(repository):
-    owner_and_repo = repository.removeprefix("https://github.com/")
-    if re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", owner_and_repo) is None:
-        raise ValueError("Sunrise repository must be a GitHub repository URL")
+def recent_dev_releases(repository):
+    """Use GitHub's public release feed when its REST API is rate-limited."""
+    with urlopen(f"{repository}/releases.atom", timeout=30) as response:
+        feed = ElementTree.parse(response)
+    atom = {"a": "http://www.w3.org/2005/Atom"}
+    releases = []
+    for entry in feed.findall("a:entry", atom):
+        tag = entry.findtext("a:id", "", atom).rsplit("/", 1)[-1]
+        updated = entry.findtext("a:updated", "", atom)
+        if updated and DEV_TAG.fullmatch(tag):
+            releases.append((updated, tag))
+    return releases
+
+
+def published_dev_releases(owner_and_repo):
     headers = {"Accept": "application/vnd.github+json"}
     candidates = []
     page = 1
@@ -56,11 +70,24 @@ def latest_sunrise_dev(repository):
             (release["published_at"], release["tag_name"])
             for release in releases
             if release.get("published_at") and not release.get("draft")
-            and re.fullmatch(r"dev-\d{4}-\d{2}-\d{2}-[0-9a-f]{7,40}", release.get("tag_name", ""))
+            and DEV_TAG.fullmatch(release.get("tag_name", ""))
         )
         if len(releases) < 100:
             break
         page += 1
+    return candidates
+
+
+def latest_sunrise_dev(repository):
+    owner_and_repo = repository.removeprefix("https://github.com/")
+    if re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+", owner_and_repo) is None:
+        raise ValueError("Sunrise repository must be a GitHub repository URL")
+    try:
+        candidates = published_dev_releases(owner_and_repo)
+    except HTTPError as error:
+        if error.code not in (403, 429):
+            raise
+        candidates = recent_dev_releases(repository)
     if not candidates:
         raise ValueError("no published Sunrise Dev release found")
     _, tag = max(candidates)
