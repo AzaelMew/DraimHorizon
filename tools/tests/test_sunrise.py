@@ -117,7 +117,7 @@ class SourceTreeTests(unittest.TestCase):
             root = Path(tmp)
             src = root / "crates/sunrise-gameplay-common/src"
             write(src, "game/creatures/biome_facts.rs", "pub fn f() {}\n")
-            module = write(src, "game/mobs/creatures/mod.rs",
+            module = write(src, "game/mobs/creatures/mod_server.rs",
                            '#[path = "../../creatures/biome_facts.rs"]\npub mod biome_facts;\n')
             self.assertEqual(sunrise.flatten_paths(root), (1, 0))
             self.assertIn('#[path = "__linked/biome_facts.rs"]', module.read_text())

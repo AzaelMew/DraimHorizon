@@ -928,8 +928,7 @@ def flatten_paths(root):
             target = match["path"]
             if ".." not in Path(target).parts:
                 return match[0]
-            base = path.parent if path.name == "mod.rs" or path.parent == src else path.parent / path.stem
-            resolved = (base / target).resolve()
+            resolved = (path.parent / target).resolve()
             if not resolved.is_relative_to(src) or not resolved.is_file():
                 dropped += 1
                 return ""
