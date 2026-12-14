@@ -9,6 +9,14 @@ crate_move = [
   "relay_client/src/translation_languages.rs",
 ]
 
+# This helper only drew the outgoing direction button. Its public screen_render_post path
+# already draws the same target label, toggle state, provider-error colour and tooltip;
+# public mouse input opens the language editor or toggles the same saved preference.
+# Other chat hooks also run claim/teleport/completion observers and are not retired here.
+[injection.chat-outgoing-toggle]
+drop = true
+reason = "Hooks::screen_render_post draws public_outgoing::draw; public mouse hooks supply its toggle/editor actions"
+
 [[rewrite]]
 pattern = '''(?m)^pub mod (translation_text|translation_languages);$'''
 replace = '''pub use mod_draimhorizon::\1;'''

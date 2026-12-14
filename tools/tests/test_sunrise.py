@@ -27,6 +27,20 @@ def write(root, name, text):
 
 
 class RenameTests(unittest.TestCase):
+    def test_native_navigation_and_public_turns_use_one_camera_lease(self):
+        sunrise.load_text_rules(sunrise.load_platform())
+        try:
+            source = (sunrise.BUNDLE / "navigation_view.rs").read_text(encoding="utf-8")
+            adapted = sunrise.rename_text(source, "navigation_view.rs")
+            # A second native static would make public turns invisible to automation tasks.
+            self.assertNotIn("PLAYER_LOOK", adapted)
+            self.assertNotIn("MOUSE_LEND", adapted)
+            self.assertIn("mod_draimhorizon::manual_look::player_looked();", adapted)
+            self.assertIn("mod_draimhorizon::manual_look::mouse_has_camera()", adapted)
+            self.assertIn("static PLAYER_LOOK", source)
+        finally:
+            sunrise.load_text_rules({})
+
     def test_longest_crate_names_win_and_prefixes_are_untouched(self):
         self.assertEqual(sunrise.rename_crates("horizon_client_render::gfx"), "sunrise_client_render::gfx")
         self.assertEqual(sunrise.rename_crates("horizon_client_lib::mobs"), "sunrise_client::mobs")

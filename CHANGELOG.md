@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Replace the completed outgoing-button drawing and manual camera-turn native hooks with public Sunrise events. Native automation reads the same three-second manual-camera lease; unrelated chat/gameplay callbacks remain enabled for migration.
+
 - Specialize source-stage client module gates only when the original Cargo compilation proves that package's client feature was enabled. Preserve unknown conditions, source originals and SDK replacement checks.
 
 - Add the guarded Sunrise frame bridge foundation: owned player/frame samples and bounded deferred commands tied to the actual account, server and world epoch at execution. Compile this adapter independently through the official SDK; keep unported native hooks as mandatory failures.

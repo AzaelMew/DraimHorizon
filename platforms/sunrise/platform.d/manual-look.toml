@@ -1,0 +1,29 @@
+# player_turn observes the same relative local-player turn before Entity.turn applies it.
+[injection.player-look]
+drop = true
+reason = "Hooks::player_turn records the shared manual-camera lease in overlay/crate/manual_look.rs"
+
+# Keep native tasks and public input on ONE lease. Horizon's original adapter stays unchanged.
+[[rewrite]]
+pattern = '''(?m)^static PLAYER_LOOK: Mutex<Option<Instant>> = Mutex::new\(None\);\n'''
+replace = ''
+files = ["navigation_view.rs"]
+
+[[rewrite]]
+pattern = '''(?m)^const MOUSE_LEND: Duration = Duration::from_secs\(3\);\n'''
+replace = ''
+files = ["navigation_view.rs"]
+
+[[rewrite]]
+pattern = '''pub\(super\) fn player_looked\(\) \{\n    \*PLAYER_LOOK\.lock\(\)\.unwrap_or_else\(\|e\| e\.into_inner\(\)\) = Some\(Instant::now\(\)\);\n\}'''
+replace = '''pub(super) fn player_looked() {
+    mod_draimhorizon::manual_look::player_looked();
+}'''
+files = ["navigation_view.rs"]
+
+[[rewrite]]
+pattern = '''pub\(super\) fn mouse_has_camera\(\) -> bool \{\n    PLAYER_LOOK\n        \.lock\(\)\n        \.unwrap_or_else\(\|e\| e\.into_inner\(\)\)\n        \.is_some_and\(\|t\| t\.elapsed\(\) < MOUSE_LEND\)\n\}'''
+replace = '''pub(super) fn mouse_has_camera() -> bool {
+    mod_draimhorizon::manual_look::mouse_has_camera()
+}'''
+files = ["navigation_view.rs"]
