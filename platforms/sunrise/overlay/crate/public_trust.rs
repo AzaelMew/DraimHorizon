@@ -105,9 +105,8 @@ fn enabled(host: &dyn ClientHost) -> bool {
                 .join(runtime::SETTINGS_ID)
         })
         .join("auto_trust");
-        let on = std::fs::read_to_string(path)
-            .map(|value| value.trim() != "false")
-            .unwrap_or(true);
+        let on =
+            crate::public_claims::read_bounded(&path).is_none_or(|value| value.trim() != "false");
         state(|s| {
             s.enabled = on;
             s.enabled_at = Some(Instant::now());

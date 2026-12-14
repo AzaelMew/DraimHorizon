@@ -17,11 +17,25 @@ fn read_quiet(host: &dyn ClientHost) -> bool {
             .join(runtime::SETTINGS_ID)
     })
     .join("economy");
-    let preferences = std::fs::read_to_string(path)
-        .ok()
+    let preferences = read_bounded(&path)
         .and_then(|raw| economy::Preferences::decode(raw.trim()).ok())
         .unwrap_or_default();
     preferences.flag("quiet")
+}
+
+/// Settings files are tiny; a larger one is refused before it is read into memory.
+pub const SETTING_LIMIT: u64 = 8192;
+
+/// A setting file's text, or None when missing, unreadable or larger than [`SETTING_LIMIT`].
+pub fn read_bounded(path: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    let mut raw = String::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(SETTING_LIMIT + 1)
+        .read_to_string(&mut raw)
+        .ok()?;
+    (raw.len() as u64 <= SETTING_LIMIT).then_some(raw)
 }
 
 /// The Economy "hide routine command replies" preference as last read.
@@ -105,5 +119,19 @@ mod tests {
         QUIET.store(true, Ordering::Relaxed);
         leave();
         runtime::with_state(|s| s.clear());
+    }
+
+    #[test]
+    fn oversized_setting_files_are_refused() {
+        let dir = std::env::temp_dir().join(format!("dh-claims-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let small = dir.join("small");
+        let large = dir.join("large");
+        std::fs::write(&small, "quiet=1").unwrap();
+        std::fs::write(&large, vec![b'x'; SETTING_LIMIT as usize + 1]).unwrap();
+        assert_eq!(read_bounded(&small).as_deref(), Some("quiet=1"));
+        assert_eq!(read_bounded(&large), None);
+        assert_eq!(read_bounded(&dir.join("missing")), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
