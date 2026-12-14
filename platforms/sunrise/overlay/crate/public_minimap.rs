@@ -111,6 +111,99 @@ fn palette(host: &dyn ClientHost) -> Vec<u32> {
         .collect()
 }
 
+/// What the map shows besides terrain, as the native snapshot builds it: the player's own claims,
+/// online friends' shared claims, the player's waypoints and friends' last positions. Claim
+/// memory and observations have no public adapter yet, so neither is included.
+fn source(position: [f64; 3], dimension: &str, yaw: f32) -> model::Snapshot {
+    let own = crate::runtime::with_state(|s| s.shared_claims());
+    let known = own.is_some();
+    let you = crate::public_chat::state(|s| s.settings.language).text("Вы", "You");
+    crate::client_state::state(|c| {
+        let mut cells: Vec<_> = own
+            .unwrap_or_default()
+            .into_iter()
+            .map(|claim| model::Cell {
+                dimension: claim.dimension,
+                x: claim.x,
+                z: claim.z,
+                owner: you.into(),
+                reporter: None,
+                own: true,
+                foreign: false,
+            })
+            .collect();
+        let mut marks = Vec::new();
+        if let Some(store) = &c.waypoints {
+            for w in store.all(&c.scope) {
+                marks.push(model::Mark {
+                    player: None,
+                    friend: false,
+                    skin: String::new(),
+                    dimension: w.dimension.clone(),
+                    position: [w.position[0], w.position[2]],
+                    label: w.name.clone(),
+                    color: w.color,
+                });
+            }
+        }
+        let online: Vec<_> = c
+            .peers
+            .iter()
+            .filter(|peer| {
+                c.tab_cache
+                    .iter()
+                    .any(|(uuid, name)| *uuid == peer.uuid && *name == peer.name)
+                    && c.pins.as_ref().and_then(|p| p.get(&c.scope, peer.uuid))
+                        == Some(peer.code.as_str())
+            })
+            .map(|peer| peer.uuid)
+            .collect();
+        if let Some(p) = &c.party {
+            for friend in p.online(&online, crate::relay_dispatch::now(c)) {
+                cells.extend(
+                    friend
+                        .claims
+                        .clone()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|claim| model::Cell {
+                            dimension: claim.dimension,
+                            x: claim.x,
+                            z: claim.z,
+                            owner: friend.name.clone(),
+                            reporter: None,
+                            own: false,
+                            foreign: false,
+                        }),
+                );
+                marks.push(model::Mark {
+                    player: Some(friend.uuid),
+                    friend: true,
+                    skin: String::new(),
+                    dimension: friend.snapshot.dimension.clone(),
+                    position: [friend.snapshot.position[0], friend.snapshot.position[2]],
+                    label: friend.name.clone(),
+                    color: c.visual.friend_color,
+                });
+            }
+        }
+        model::Snapshot {
+            scope: c.scope.clone(),
+            dimension: dimension.into(),
+            player: position,
+            player_uuid: c.own,
+            player_skin: String::new(),
+            yaw,
+            cells,
+            marks,
+            mobs: Vec::new(),
+            own_known: known,
+            own_color: c.visual.own_color,
+            friend_color: c.visual.friend_color,
+        }
+    })
+}
+
 fn texture_id() -> Option<Identifier> {
     Identifier::parse(TEXTURE).ok()
 }
@@ -178,6 +271,7 @@ pub fn tick(host: &mut dyn ClientHost) {
         if s.palette.is_empty() {
             s.palette = palette(&*host);
         }
+        let dimension_now = dimension.clone();
         let key = (scope, dimension, layer);
         if s.scope.as_ref() != Some(&key) {
             s.scanner.clear();
@@ -229,13 +323,16 @@ pub fn tick(host: &mut dyn ClientHost) {
             }
             return None;
         }
-        let pixels = history::compose_minimap(
+        let mut pixels = history::compose_minimap(
             &s.tiles,
             view.center,
             view.blocks_per_pixel,
             &s.palette,
             p.shading,
         );
+        // Claims are painted into the image, as natively.
+        let source = source(position, &dimension_now, yaw);
+        model::paint_aspect(&mut pixels, SIZE, view, &dimension_now, &source, p, 1.0);
         s.composed_at = Instant::now();
         s.shown = Some(shown);
         Some((pixels, s.texture))
