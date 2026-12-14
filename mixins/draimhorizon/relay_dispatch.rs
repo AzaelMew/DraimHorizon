@@ -340,8 +340,8 @@ pub fn receive(
             ))
         } else if invited {
             Some(text(
-                "Приглашение от {}. Откройте M → Пати → Приглашения.",
-                "Invitation from {}. Open M → Friends → Invitations.",
+                "Приглашение от {}. Откройте J → Заявки.",
+                "Invitation from {}. Open J → Requests.",
             ))
         } else if changed {
             Some(text(
@@ -755,8 +755,10 @@ pub fn party_command(host: &mut impl RelayHost, args: &[&str]) -> Result<Vec<Str
         let time = now(c);
         let p = c.party.as_mut().ok_or("Party storage unavailable.")?;
         if action == "list" && args.len() == 1 {
-            let mut lines = vec![format!(
+            let mut lines = vec![tr!(
+                language,
                 "[Party] {}. Ваш код: {}",
+                "[Party] {}. Your code: {}",
                 c.network_status.text(language),
                 c.own_code
             )];
@@ -765,13 +767,17 @@ pub fn party_command(host: &mut impl RelayHost, args: &[&str]) -> Result<Vec<Str
                 let name = &f.name;
                 tr!(
                     language,
-                    "[Party] Приглашение {name}. Примите его в M → Пати → Приглашения.",
-                    "[Party] Invitation {name}. Accept it in M → Friends → Invitations."
+                    "[Party] Приглашение {name}. Откройте J → Заявки.",
+                    "[Party] Invitation {name}. Open J → Requests."
                 )
             }));
             return Ok(lines);
         }
-        if matches!(action, "invite" | "add" | "accept" | "remove" | "delete") && args.len() == 2 {
+        if matches!(
+            action,
+            "invite" | "add" | "accept" | "decline" | "remove" | "delete"
+        ) && args.len() == 2
+        {
             if c.controls.len() >= 32 {
                 return Err(tr!(
                     language,
@@ -781,18 +787,28 @@ pub fn party_command(host: &mut impl RelayHost, args: &[&str]) -> Result<Vec<Str
             }
             let removing = matches!(action, "remove" | "delete");
             let (uuid, name, code) = if removing {
-                let f = p
+                let matches: Vec<_> = p
                     .friends()
                     .into_iter()
-                    .find(|f| f.name.eq_ignore_ascii_case(args[1]))
-                    .ok_or(tr!(language, "Друг не найден.", "Friend not found."))?;
+                    .filter(|f| {
+                        f.name.eq_ignore_ascii_case(args[1]) || format!("{:032x}", f.uuid) == args[1]
+                    })
+                    .collect();
+                if matches.len() != 1 {
+                    return Err(tr!(
+                        language,
+                        "Выберите одного друга.",
+                        "Select exactly one friend."
+                    ));
+                }
+                let f = &matches[0];
                 let code = c
                     .pins
                     .as_ref()
                     .and_then(|s| s.get(&c.scope, f.uuid))
                     .unwrap_or("")
                     .to_owned();
-                (f.uuid, f.name, code)
+                (f.uuid, f.name.clone(), code)
             } else {
                 if !c.connected {
                     return Err(tr!(
@@ -863,7 +879,7 @@ pub fn party_command(host: &mut impl RelayHost, args: &[&str]) -> Result<Vec<Str
                     }
                     candidate.invite(uuid, &name, time)?
                 }
-                "accept" => {
+                "accept" | "decline" => {
                     if c.pending_codes.get(&uuid) != Some(&code) {
                         return Err(tr!(
                             language,
@@ -871,9 +887,13 @@ pub fn party_command(host: &mut impl RelayHost, args: &[&str]) -> Result<Vec<Str
                             "The invitation does not match the selected player."
                         ));
                     }
-                    let frames = candidate.accept(uuid, time)?;
-                    pins.pin(&c.scope, uuid, &code)?;
-                    frames
+                    if action == "decline" {
+                        candidate.decline(uuid, time)?
+                    } else {
+                        let frames = candidate.accept(uuid, time)?;
+                        pins.pin(&c.scope, uuid, &code)?;
+                        frames
+                    }
                 }
                 _ => {
                     let frames = candidate.remove(uuid)?;
@@ -899,8 +919,8 @@ pub fn party_command(host: &mut impl RelayHost, args: &[&str]) -> Result<Vec<Str
         }
         Ok(vec![tr!(
             language,
-            "[Party] /party relay on|off | invite НИК | accept НИК | remove НИК | list | sync",
-            "[Party] /party relay on|off | invite NAME | accept NAME | remove NAME | list | sync"
+            "[Party] /party relay on|off | invite НИК | accept НИК | decline НИК | remove НИК | list | sync",
+            "[Party] /party relay on|off | invite NAME | accept NAME | decline NAME | remove NAME | list | sync"
         )])
     })
 }
@@ -1082,5 +1102,68 @@ mod tests {
         );
         assert!(state(|c| c.network.is_none() && c.scope.is_empty()));
         crate::client_state::reset();
+    }
+
+    #[test]
+    fn removal_uses_the_selected_uuid_and_declining_does_not_pin_a_new_friend() {
+        let _serial = crate::client_state::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::client_state::reset();
+        let mut host = Fake {
+            tab: vec![(4, "Sam".into())],
+            notices: Vec::new(),
+            features: Vec::new(),
+            reset_during_spawn: false,
+        };
+        let scope = host.remote_session().unwrap().scope();
+        let root = std::env::temp_dir().join(format!(
+            "draimhorizon-social-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut local = party::Party::new(&scope, 1);
+        for uuid in [2, 3] {
+            let mut other = party::Party::new(&scope, uuid as u64);
+            let invite = other.invite(1, "Me", 0).unwrap().remove(0).body;
+            local.receive(uuid, "Alex", &invite, 0).unwrap();
+            local.accept(uuid, 0).unwrap();
+        }
+        state(|c| {
+            c.scope = scope.clone();
+            c.own = 1;
+            c.root = root.clone();
+            c.party = Some(local);
+            c.pins = Some(relay_settings::PinStore::default());
+        });
+        assert!(party_command(&mut host, &["remove", "Alex"]).is_err());
+        party_command(&mut host, &["remove", &format!("{:032x}", 2)]).unwrap();
+        assert_eq!(state(|c| c.party.as_ref().unwrap().friends()[0].uuid), 3);
+        let peer = Peer {
+            uuid: 4,
+            name: "Sam".into(),
+            code: "c".repeat(24),
+        };
+        state(|c| {
+            c.connected = true;
+            c.peers = vec![peer.clone()];
+        });
+        let mut other = party::Party::new(&scope, 4);
+        let invite = other.invite(1, "Me", 0).unwrap().remove(0).body;
+        receive(&mut host, peer.clone(), invite, &[(4, "Sam".into())]);
+        assert_eq!(state(|c| c.party.as_mut().unwrap().pending(0).len()), 1);
+        party_command(&mut host, &["decline", &peer.code]).unwrap();
+        assert!(state(|c| c.party.as_mut().unwrap().pending(0).is_empty()));
+        assert!(state(|c| c.pins.as_ref().unwrap().get(&scope, 4).is_none()));
+        assert!(state(|c| c.controls
+            .iter()
+            .any(|frame| frame_kind(&frame.body).as_deref() == Some("n"))));
+        assert_eq!(state(|c| c.party.as_ref().unwrap().friends().len()), 1);
+        crate::client_state::reset();
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

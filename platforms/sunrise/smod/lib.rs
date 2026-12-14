@@ -9,7 +9,7 @@ use mod_api::{
     MouseScrollingEvent, PlayerTurnEvent, RegisterClientCommandsEvent,
     RegisterClientTooltipComponentFactoriesEvent, Registrar, RegistrationContext,
     RenderFramePreEvent, RenderHandEvent, RenderTooltipGatherComponentsEvent,
-    RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenRenderPostEvent,
+    RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenRenderPostEvent, ScreenKeyPressedPreEvent,
 };
 
 #[derive(Default)]
@@ -36,6 +36,7 @@ impl Hooks for Mod {
         public_chat::tick(&*host);
         public_outgoing::tick(host);
         public_translation_editor::tick(host);
+        public_menu::tick(host);
     }
 
     fn client_chat(
@@ -84,12 +85,16 @@ impl Hooks for Mod {
     fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
         public_chat_view::screen_shown(event.screen, false);
         public_translation_editor::closing(event.screen);
+        public_menu::closing(event.screen);
     }
     fn screen_mouse_scrolled_pre(
         &self,
         host: &mut dyn ClientHost,
         event: &mut ScreenMouseScrolledPreEvent<'_>,
     ) -> mod_api::Flow {
+        if public_menu::scrolled(&*host, event.screen, event.scroll[1]) {
+            return mod_api::Flow::Cancel;
+        }
         if public_chat_view::scrolled(&*host, event.screen, event.scroll[1]) {
             mod_api::Flow::Cancel
         } else {
@@ -102,6 +107,9 @@ impl Hooks for Mod {
         event: &mut ScreenMouseButtonPressedPreEvent<'_>,
     ) -> mod_api::Flow {
         if public_translation_editor::pressed(host, event.screen, event.button) {
+            return mod_api::Flow::Cancel;
+        }
+        if public_menu::pressed(host, event.screen, event.button) {
             return mod_api::Flow::Cancel;
         }
         if event.screen.id == "chat"
@@ -191,6 +199,9 @@ impl Hooks for Mod {
         if public_translation_editor::draw(host, event.screen, event.draw) {
             return;
         }
+        if public_menu::draw(host, event.screen, event.draw) {
+            return;
+        }
         // The outgoing-translation button on the chat screen.
         if event.screen.id == "chat" && host.on("draimhorizon") {
             public_chat_view::draw_on_screen(host, event.draw, |host, ui| {
@@ -203,10 +214,15 @@ impl Hooks for Mod {
     // The menu mixin receives typed characters only while a mod listens.
     fn screen_char_typed_pre(
         &self,
-        _: &mut dyn ClientHost,
-        _: &mut ScreenCharTypedPreEvent<'_>,
+        host: &mut dyn ClientHost,
+        event: &mut ScreenCharTypedPreEvent<'_>,
     ) -> mod_api::Flow {
-        mod_api::Flow::Continue
+        if public_menu::typed(&*host, event.screen, event.c) { mod_api::Flow::Cancel }
+        else { mod_api::Flow::Continue }
+    }
+    fn screen_key_pressed_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> mod_api::Flow {
+        if public_menu::key(&*host, event.screen, event.key) { mod_api::Flow::Cancel }
+        else { mod_api::Flow::Continue }
     }
     fn render_hand(
         &self,
@@ -225,6 +241,7 @@ impl Hooks for Mod {
         public_chat_view::reset();
         public_outgoing::reset();
         public_translation_editor::reset();
+        public_menu::reset();
         pat::publish_hand(None);
     }
 }

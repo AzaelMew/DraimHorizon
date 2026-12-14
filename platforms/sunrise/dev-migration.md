@@ -50,11 +50,12 @@ process-local state; Sunrise moves its pure models into the mod crate and re-exp
 types to native adapters. Public session transitions/unload now discard that transport state,
 not just the hand-render cache. Public tick initializes the existing account/realm storage through
 `config_dir` and an owner-bound `relay_autoconnect` setting. A refused/corrupt store remains disabled
-without replacement. Persisted files and scope/path spelling are unchanged. Transport event processing,
-auto-connect dispatch and the menu controllers still need their host operations ported. Sunrise implements it with public
+without replacement. Persisted files and scope/path spelling are unchanged. Shared `relay_dispatch`
+now supplies transport event processing, auto-connect, consent/status delivery and party/friend/waypoint
+commands. The public J menu supplies Friends, Requests, Find Player, Network and Chat pages, stable
+UUID/key-bound actions and a child translation editor. Other menu sections remain unported. Sunrise implements the session boundary with public
 `ClientSession`/`ClientTabList` reads and `chat_line`; public tick and level-unload events clear
-transient hand-render state on session changes. The concrete social state and menu controllers
-are still game-side and have not yet been connected to these public callbacks.
+transient state on session changes. Complete package and live-client acceptance remain blocked.
 
 The pinned public `ClientTabList::visit_entries` contract exposes at most the 80 drawn rows.
 That cannot establish a complete current-server roster on larger servers. The public adapter

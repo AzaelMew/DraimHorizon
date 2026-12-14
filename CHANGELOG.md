@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Add Sunrise's public J menu with Friends, Requests, Find Player, Network and Chat pages. Confirm the displayed identity and sharing before friendship actions; recheck session, UUID and peer key at execution. Support declining requests and remove friends by exact UUID, refusing ambiguous nicknames. Preserve the parent menu when editing translation languages.
+
 - Share relay lifecycle, consent processing, paced message delivery and party/friend/waypoint commands between Horizon and Sunrise public ticks. Recheck account/server ownership before commands and transport creation, including state reset during host callbacks.
 
 - Open Sunrise translation-language preferences with a right click on the chat direction button. Preserve the actual chat parent, cancel unsaved drafts across session changes, and retain selections when saving fails.

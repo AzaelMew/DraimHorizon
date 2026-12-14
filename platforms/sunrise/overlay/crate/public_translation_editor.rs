@@ -34,6 +34,10 @@ pub fn reset() {
     editor(|e| *e = None);
 }
 
+pub fn is_open() -> bool {
+    editor(|e| e.is_some())
+}
+
 pub fn open(host: &mut dyn ClientHost) {
     if !host.on(ID) {
         return;

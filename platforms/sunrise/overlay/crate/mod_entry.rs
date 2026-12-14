@@ -2,6 +2,22 @@
 use mod_api::{ClientCommandRegistration, Command, KeyRegistration, Registrar, SettingSpec};
 
 static RELAY_AUTO: std::sync::Mutex<Option<mod_api::SettingKey>> = std::sync::Mutex::new(None);
+static OPEN_MENU: std::sync::Mutex<Option<mod_api::SettingKey>> = std::sync::Mutex::new(None);
+
+pub fn take_menu_request(host: &mut dyn mod_api::ClientHost) -> bool {
+    let Some(key) = *OPEN_MENU.lock().unwrap_or_else(|e| e.into_inner()) else { return false; };
+    host.setting_bool(key).ok() == Some(true)
+        && host.set_setting(key, mod_api::SettingValue::Toggle(false)).is_ok()
+}
+
+pub fn set_relay_autoconnect(host: &mut dyn mod_api::ClientHost, on: bool) -> Result<(), String> {
+    let language = crate::public_chat::settings(&*host).language;
+    let error = || language.text("Настройка пока недоступна.", "The setting is not available yet.").to_owned();
+    let key = (*RELAY_AUTO.lock().unwrap_or_else(|e| e.into_inner())).ok_or_else(error)?;
+    host.set_setting(key, mod_api::SettingValue::Toggle(on)).map_err(|_| error())?;
+    crate::client_state::state(|c| c.auto_relay = on);
+    Ok(())
+}
 
 pub fn relay_autoconnect(host: &mut dyn mod_api::ClientHost) -> Option<bool> {
     let key = (*RELAY_AUTO.lock().unwrap_or_else(|e| e.into_inner()))?;
@@ -144,12 +160,12 @@ pub fn register(registrar: &mut dyn Registrar) {
     for (id, key, label) in KEYS {
         registrar.register_key_mapping(KeyRegistration::new(id, key).label(label));
     }
-    // A button in effect: the game-side hook turns it back off and opens the menu.
-    let _ = registrar.register_setting(SettingSpec::toggle(
+    // The public tick consumes this Options > Mods button and opens the menu.
+    *OPEN_MENU.lock().unwrap_or_else(|e| e.into_inner()) = registrar.register_setting(SettingSpec::toggle(
         "open_menu",
         "DraimHorizons settings (in world)",
         false,
-    ));
+    )).ok();
 }
 
 pub fn commands(out: &mut Vec<ClientCommandRegistration>) {
@@ -166,6 +182,16 @@ pub fn commands(out: &mut Vec<ClientCommandRegistration>) {
         {
             // Relay, friends and waypoints run the shared controller on the public path.
             command.executes_client(crate::public_relay::executor(name))
+        } else if usage == &"horizonmenu" || usage.starts_with("claimborders ") {
+            command.executes_client(|host, invocation| {
+                let action = invocation.arguments.iter().find_map(|arg| match &arg.value {
+                    mod_api::CommandArgumentValue::String(value) if arg.name == "action" => Some(value.as_str()),
+                    _ => None,
+                });
+                if action.is_none() || action == Some("menu") {
+                    crate::public_menu::open(host)
+                } else { None }
+            })
         } else {
             command.executes_client(|_, _| None)
         }

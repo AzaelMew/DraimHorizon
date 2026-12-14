@@ -1,0 +1,540 @@
+//! Public J menu. Friend actions keep the displayed account/server, UUID and peer key.
+use crate::{
+    client_host::RemoteSession,
+    client_state,
+    language::Language,
+    public_chat, public_chat_view, public_relay, public_translation_editor,
+    relay_dispatch,
+    ui_canvas::Ui,
+    ui_style as style,
+};
+use mod_api::{ClientHost, DrawContext, ScreenView};
+use std::{io::{Read, Write}, sync::Mutex, time::Instant};
+
+const ID: &str = "draimhorizon";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Stamp {
+    scope: String,
+    started: Instant,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tab { Friends, Requests, Find, Network, Chat }
+
+impl Tab {
+    const ALL: [Self; 5] = [Self::Friends, Self::Requests, Self::Find, Self::Network, Self::Chat];
+    fn label(self, l: Language) -> &'static str {
+        match self {
+            Self::Friends => l.text("Друзья", "Friends"),
+            Self::Requests => l.text("Заявки", "Requests"),
+            Self::Find => l.text("Поиск", "Find player"),
+            Self::Network => l.text("Сеть", "Network"),
+            Self::Chat => l.text("Чат", "Chat"),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum FriendAction { Invite, Accept, Decline, Remove }
+
+#[derive(Clone, Debug)]
+struct BoundAction {
+    stamp: Stamp,
+    uuid: u128,
+    name: String,
+    code: Option<String>,
+    action: FriendAction,
+}
+
+impl BoundAction {
+    fn matches(&self, stamp: &Option<Stamp>, uuid: u128, code: Option<&str>) -> bool {
+        stamp.as_ref() == Some(&self.stamp) && uuid == self.uuid && code == self.code.as_deref()
+    }
+}
+
+#[derive(Clone)]
+enum Action {
+    Tab(Tab), Page(isize), Search, Close, Friend(BoundAction), Relay(bool), Auto(bool),
+    Setting(&'static str, bool), Languages, Confirm(BoundAction), CancelConfirm,
+}
+
+#[derive(Clone)]
+struct Row {
+    uuid: u128,
+    name: String,
+    code: Option<String>,
+    online: bool,
+    changed: bool,
+    incoming: bool,
+    outgoing: bool,
+}
+
+struct Snapshot {
+    stamp: Option<Stamp>,
+    language: Language,
+    rows: Vec<Row>,
+    status: String,
+    own_code: String,
+    connected: bool,
+    auto: bool,
+    storage: bool,
+    settings: public_chat::Settings,
+}
+
+struct Menu {
+    scope: Option<String>,
+    tab: Tab,
+    query: String,
+    page: usize,
+    search: bool,
+    suspended: bool,
+    feedback: String,
+    confirm: Option<BoundAction>,
+    hits: Vec<([f32; 4], Action)>,
+}
+
+impl Menu {
+    fn new(scope: Option<String>) -> Self {
+        Self { scope, tab: Tab::Friends, query: String::new(), page: 0, search: false,
+            suspended: false, feedback: String::new(), confirm: None, hits: Vec::new() }
+    }
+    fn page_by(&mut self, step: isize) {
+        self.page = self.page.saturating_add_signed(step);
+        self.hits.clear();
+    }
+}
+
+static MENU: Mutex<Option<Menu>> = Mutex::new(None);
+
+fn menu<T>(f: impl FnOnce(&mut Option<Menu>) -> T) -> T {
+    f(&mut MENU.lock().unwrap_or_else(|e| e.into_inner()))
+}
+
+pub fn reset() { menu(|m| *m = None); }
+
+fn stamp(host: &dyn ClientHost) -> Option<Stamp> {
+    if !host.on(ID) { return None; }
+    let server = host.client_session().client_server()?;
+    if server.integrated_local { return None; }
+    let remote = RemoteSession { address: server.address?.to_owned(), uuid: host.local_player()?.uuid(), name: String::new() };
+    client_state::state(|c| (c.scope == remote.scope() && c.own == remote.uuid)
+        .then(|| Stamp { scope: c.scope.clone(), started: c.started }))
+}
+
+pub fn open(host: &mut dyn ClientHost) -> Option<i32> {
+    if !host.on(ID) { return None; }
+    let scope = public_chat::session_scope(&*host);
+    // Screen transitions can call other hooks, so no UI lock crosses the host call.
+    if host.mod_screen_open(ID) {
+        menu(|m| *m = Some(Menu::new(scope)));
+        Some(1)
+    } else { None }
+}
+
+pub fn tick(host: &mut dyn ClientHost) {
+    let clicked = host.mod_key_mapping(ID, "menu").ok()
+        .and_then(|key| key.consume_click(host).ok()).unwrap_or(false);
+    let requested = crate::mod_entry::take_menu_request(host);
+    if host.on(ID) && (requested || (clicked && host.playing() && host.observed_screen_id().is_none())) {
+        open(host);
+    }
+    let scope = public_chat::session_scope(&*host);
+    let invalid = menu(|m| m.as_ref().is_some_and(|m| m.scope != scope || !host.on(ID)));
+    if invalid {
+        reset();
+        if host.mod_screen() == Some(ID) { host.mod_screen_close(ID); }
+    }
+}
+
+pub fn closing(screen: &ScreenView<'_>) {
+    if screen.mod_screen == Some(ID) {
+        menu(|m| {
+            if m.as_ref().is_some_and(|m| !m.suspended) { *m = None; }
+        });
+    }
+}
+
+fn active(host: &dyn ClientHost, screen: &ScreenView<'_>) -> bool {
+    host.on(ID) && screen.mod_screen == Some(ID) && !public_translation_editor::is_open()
+        && menu(|m| m.as_ref().is_some_and(|m| m.scope == public_chat::session_scope(host)))
+}
+
+fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
+    let settings = public_chat::settings(host);
+    let language = settings.language;
+    let expected = stamp(host);
+    let mut roster = Vec::new();
+    if let Some(list) = host.client_session().client_tab_list().ok().flatten() {
+        let _ = list.visit_entries(&mut |entry| {
+            if roster.len() < 80 { roster.push((entry.uuid(), entry.name().to_owned())); }
+            core::ops::ControlFlow::Continue(())
+        });
+    }
+    client_state::state(|c| {
+        let current = expected.as_ref().is_some_and(|s| s.scope == c.scope && s.started == c.started);
+        let mut rows = Vec::new();
+        if current {
+            let time = relay_dispatch::now(c);
+            if let Some(p) = &mut c.party {
+                let friends = p.friends();
+                let requests = p.pending(time);
+                let listed = |uuid, name: &str| roster.iter().any(|(id, n)| *id == uuid && n.eq_ignore_ascii_case(name));
+                let code = |uuid| c.pins.as_ref().and_then(|pins| pins.get(&c.scope, uuid)).map(str::to_owned);
+                match tab {
+                    Tab::Friends => for f in friends {
+                        let key = code(f.uuid);
+                        let peers = c.peers.iter().filter(|peer| peer.uuid == f.uuid).collect::<Vec<_>>();
+                        let online = c.connected && peers.len() == 1 && key.as_deref() == Some(peers[0].code.as_str())
+                            && listed(f.uuid, &peers[0].name);
+                        let changed = !peers.is_empty() && (peers.len() != 1 || key.as_deref() != Some(peers[0].code.as_str()));
+                        rows.push(Row { uuid: f.uuid, name: f.name, code: key, online, changed, incoming: false, outgoing: false });
+                    },
+                    Tab::Requests => {
+                        for f in requests {
+                            let key = c.pending_codes.get(&f.uuid).cloned();
+                            let online = c.connected && c.peers.iter().filter(|peer| peer.uuid == f.uuid).count() == 1
+                                && c.peers.iter().any(|peer| peer.uuid == f.uuid && key.as_deref() == Some(peer.code.as_str())
+                                    && listed(peer.uuid, &peer.name));
+                            let changed = c.peers.iter().any(|peer| peer.uuid == f.uuid && key.as_deref() != Some(peer.code.as_str()));
+                            rows.push(Row { uuid: f.uuid, name: f.name, code: key, online, changed, incoming: true, outgoing: false });
+                        }
+                        for peer in c.peers.iter().take(128) {
+                            if !rows.iter().any(|row| row.uuid == peer.uuid) && p.awaiting(peer.uuid, time) {
+                                rows.push(Row { uuid: peer.uuid, name: peer.name.clone(), code: c.pending_codes.get(&peer.uuid).cloned(),
+                                    online: c.connected && listed(peer.uuid, &peer.name), changed: false, incoming: false, outgoing: true });
+                            }
+                        }
+                    }
+                    Tab::Find => for (uuid, name) in &roster {
+                        if *uuid == c.own { continue; }
+                        let peers = c.peers.iter().filter(|peer| peer.uuid == *uuid && peer.name.eq_ignore_ascii_case(name)).collect::<Vec<_>>();
+                        let key = (peers.len() == 1 && c.peers.iter().filter(|p| p.uuid == *uuid).count() == 1)
+                            .then(|| peers[0].code.clone());
+                        let saved = code(*uuid);
+                        let changed = saved.as_ref().is_some_and(|old| key.as_ref().is_some_and(|key| key != old));
+                        let outgoing = p.awaiting(*uuid, time);
+                        if !friends.iter().any(|f| f.uuid == *uuid) {
+                            rows.push(Row { uuid: *uuid, name: name.clone(), online: c.connected && key.is_some(), code: key,
+                                changed, incoming: false, outgoing });
+                        }
+                    },
+                    _ => {}
+                }
+            }
+        }
+        rows.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
+        Snapshot { stamp: expected.filter(|_| current), language, rows,
+            status: if current && (c.party.is_none() || c.pins.is_none()) {
+                language.text("Хранилище друзей недоступно. Проверьте ошибку загрузки.", "Friends storage is unavailable. Check the startup error.").into()
+            } else if current { c.network_status.text(language) } else { language.text("Войдите на сервер; ожидается профиль игрока.", "Join a server; waiting for your player profile.").into() },
+            own_code: if current { c.own_code.clone() } else { String::new() },
+            connected: current && c.connected, auto: c.auto_relay, storage: current && c.party.is_some() && c.pins.is_some(), settings }
+    })
+}
+
+fn button(ui: &mut Ui<'_>, hits: &mut Vec<([f32; 4], Action)>, rect: [f32; 4], label: &str,
+          selected: bool, mouse: [f32; 2], action: Option<Action>) {
+    ui.button(rect, label, selected, mouse);
+    if let Some(action) = action { hits.push((rect, action)); }
+}
+
+fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
+    let [width, height] = ui.canvas.size();
+    let l = s.language;
+    m.hits.clear();
+    ui.rect([0.0, 0.0, width, height], 0xc0080d14);
+    if width < 240.0 || height < 200.0 {
+        ui.text(l.text("Уменьшите масштаб GUI. Esc: закрыть", "Reduce GUI scale. Esc: close"), [4.0, 8.0], style::TEXT, 1.0);
+        return;
+    }
+    let x = 8.0;
+    let w = width - 16.0;
+    ui.fill([x, 8.0, w, height - 16.0], 0xf2111520);
+    ui.text("DraimHorizon", [x + 8.0, 16.0], style::TEXT, 1.0);
+    button(ui, &mut m.hits, [width - 72.0, 12.0, 56.0, 16.0], l.text("Закрыть", "Close"), false, mouse, Some(Action::Close));
+    if let Some(action) = &m.confirm {
+        let left = x + 8.0;
+        let inner = w - 16.0;
+        for (i, text) in [
+            l.text("Подтвердите дружбу", "Confirm friendship"),
+            action.name.as_str(),
+            action.code.as_deref().unwrap_or(""),
+            l.text("Обмен координатами и здоровьем.", "Share position and health."),
+            l.text("Друзья видят общие приваты.", "Friends can see shared claims."),
+            l.text("Сверьте код с игроком.", "Compare codes with the player."),
+        ].into_iter().enumerate() {
+            ui.text(&ui.clip(text, inner), [left, 58.0 + i as f32 * 16.0], style::TEXT, 1.0);
+        }
+        button(ui, &mut m.hits, [left, height - 42.0, (inner - 4.0) * 0.5, 20.0], l.text("Подтвердить", "Confirm"), false, mouse, Some(Action::Confirm(action.clone())));
+        button(ui, &mut m.hits, [left + (inner + 4.0) * 0.5, height - 42.0, (inner - 4.0) * 0.5, 20.0], l.text("Отмена", "Cancel"), false, mouse, Some(Action::CancelConfirm));
+        return;
+    }
+    let tab_width = (w - 16.0) / 5.0;
+    for (i, tab) in Tab::ALL.into_iter().enumerate() {
+        button(ui, &mut m.hits, [x + 8.0 + i as f32 * tab_width, 32.0, tab_width - 2.0, 18.0], tab.label(l), m.tab == tab, mouse, Some(Action::Tab(tab)));
+    }
+    let left = x + 8.0;
+    let inner = w - 16.0;
+    let mut top = 58.0;
+    if m.tab == Tab::Find {
+        button(ui, &mut m.hits, [left, top, inner, 18.0], &format!("{}: {}{}", l.text("Имя", "Name"), m.query, if m.search { "_" } else { "" }), m.search, mouse, Some(Action::Search));
+        top += 22.0;
+    }
+    let footer = height - 48.0;
+    if matches!(m.tab, Tab::Friends | Tab::Requests | Tab::Find) {
+        let query = m.query.to_ascii_lowercase();
+        let rows = s.rows.iter().filter(|row| m.tab != Tab::Find || row.name.to_ascii_lowercase().contains(&query)).collect::<Vec<_>>();
+        let capacity = ((footer - top - 4.0) / 44.0).floor().max(1.0) as usize;
+        let pages = rows.len().div_ceil(capacity).max(1);
+        m.page = m.page.min(pages - 1);
+        if !s.storage {
+            ui.text(&ui.clip(&s.status, inner), [left, top], style::MUTED, 1.0);
+        } else if rows.is_empty() {
+            let text = match m.tab {
+                Tab::Friends => l.text("Пока нет друзей. Откройте Поиск.", "No friends yet. Open Find player."),
+                Tab::Requests => l.text("Нет текущих заявок.", "No current requests."),
+                _ => l.text("Совпадений нет.", "No matches."),
+            };
+            ui.text(&ui.clip(text, inner), [left, top], style::MUTED, 1.0);
+        }
+        for row in rows.into_iter().skip(m.page * capacity).take(capacity) {
+            ui.fill([left, top, inner, 40.0], 0xff151a26);
+            ui.text(&ui.clip(&row.name, inner - 112.0), [left + 4.0, top + 3.0], style::TEXT, 1.0);
+            let status = if row.changed { l.text("Ключ изменился", "Identity changed") }
+                else if row.outgoing { l.text("Заявка отправлена", "Request sent") }
+                else if row.incoming { l.text("Входящая заявка", "Incoming request") }
+                else if row.online { l.text("В сети", "Online") } else { l.text("Не в relay", "Offline in relay") };
+            ui.text(&ui.clip(status, inner - 8.0), [left + 4.0, top + 16.0], if row.changed { style::BAD } else { style::MUTED }, 1.0);
+            ui.text(&ui.clip(row.code.as_deref().unwrap_or("—"), inner - 8.0), [left + 4.0, top + 28.0], style::MUTED, 1.0);
+            let bind = |action| s.stamp.as_ref().map(|stamp| Action::Friend(BoundAction { stamp: stamp.clone(), uuid: row.uuid, name: row.name.clone(), code: row.code.clone(), action }));
+            let right = left + inner - 104.0;
+            if m.tab == Tab::Friends {
+                button(ui, &mut m.hits, [right, top + 2.0, 100.0, 12.0], l.text("Удалить", "Remove"), false, mouse, bind(FriendAction::Remove));
+            } else if row.incoming && row.online {
+                button(ui, &mut m.hits, [right, top + 2.0, 48.0, 12.0], l.text("Принять", "Accept"), false, mouse, bind(FriendAction::Accept));
+                button(ui, &mut m.hits, [right + 52.0, top + 2.0, 48.0, 12.0], l.text("Отказ", "Decline"), false, mouse, bind(FriendAction::Decline));
+            } else if m.tab == Tab::Find && row.online && !row.changed && !row.outgoing {
+                button(ui, &mut m.hits, [right, top + 2.0, 100.0, 12.0], l.text("Пригласить", "Invite"), false, mouse, bind(FriendAction::Invite));
+            }
+            top += 44.0;
+        }
+        button(ui, &mut m.hits, [left, footer, 30.0, 16.0], "<", false, mouse, Some(Action::Page(-1)));
+        ui.text(&format!("{}/{}", m.page + 1, pages), [left + 36.0, footer + 4.0], style::MUTED, 1.0);
+        button(ui, &mut m.hits, [left + inner - 30.0, footer, 30.0, 16.0], ">", false, mouse, Some(Action::Page(1)));
+        let hint = if m.tab == Tab::Find { l.text("Поиск: до 80 игроков из списка сервера.", "Search: up to 80 players from the server list.") }
+            else { l.text("Дружба разрешает обмен данными. Удаление отзывает доступ.", "Friendship permits sharing. Remove revokes access.") };
+        ui.text(&ui.clip(hint, inner), [left, footer + 19.0], style::MUTED, 1.0);
+    } else if m.tab == Tab::Network {
+        ui.text(&ui.clip(&s.status, inner), [left, top], if s.connected { style::GOOD } else { style::TEXT }, 1.0);
+        ui.text(l.text("Ваш код", "Your code"), [left, top + 14.0], style::MUTED, 1.0);
+        ui.text(&s.own_code, [left, top + 28.0], style::MUTED, 1.0);
+        top += 44.0;
+        button(ui, &mut m.hits, [left, top, inner, 20.0], l.text("Повторить подключение", "Retry connection"), false, mouse, s.stamp.as_ref().map(|_| Action::Relay(true)));
+        button(ui, &mut m.hits, [left, top + 24.0, inner, 20.0], l.text("Отключить relay", "Disconnect relay"), false, mouse, s.stamp.as_ref().map(|_| Action::Relay(false)));
+        button(ui, &mut m.hits, [left, top + 48.0, inner, 20.0], &format!("{}: {}", l.text("Автоподключение", "Auto-connect"), on_off(l, s.auto)), s.auto, mouse, Some(Action::Auto(!s.auto)));
+    } else {
+        for (i, (key, name, on)) in [
+            ("chat_modern", l.text("Карточки чата", "Chat cards"), s.settings.modern),
+            ("chat_translate", l.text("Перевод входящих", "Incoming translation"), s.settings.translate),
+            ("chat_outgoing_en", l.text("Перевод исходящих", "Outgoing translation"), s.settings.outgoing_enabled),
+        ].into_iter().enumerate() {
+            button(ui, &mut m.hits, [left, top + i as f32 * 24.0, inner, 20.0], &format!("{name}: {}", on_off(l, on)), on, mouse, Some(Action::Setting(key, !on)));
+        }
+        button(ui, &mut m.hits, [left, top + 72.0, inner, 20.0], l.text("Языки перевода", "Translation languages"), false, mouse, Some(Action::Languages));
+    }
+    if !m.feedback.is_empty() {
+        ui.tooltip(&m.feedback, [left, height - 54.0]);
+    }
+}
+
+fn on_off(l: Language, on: bool) -> &'static str { if on { l.text("вкл.", "on") } else { l.text("выкл.", "off") } }
+
+pub fn draw(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawContext) -> bool {
+    if !active(host, screen) { return false; }
+    let tab = menu(|m| m.as_ref().map(|m| m.tab)).unwrap_or(Tab::Friends);
+    let s = snapshot(host, tab);
+    public_chat_view::draw_on_screen(host, draw, |_, ui| {
+        menu(|m| if let Some(m) = m { m.suspended = false; paint(m, &s, ui, screen.mouse); });
+    });
+    true
+}
+
+fn save_toggle(host: &dyn ClientHost, key: &str, on: bool) -> Result<(), String> {
+    let l = public_chat::settings(host).language;
+    let error = || l.text("Не удалось сохранить настройку. Прежнее значение сохранено.", "Could not save the setting. The previous value is retained.").to_owned();
+    let dir = crate::data_storage::settings_data_dir(|| host.instance_dir().join("sunrise-mods/.sunrise-mod-data").join(ID));
+    let path = dir.join(key);
+    let saved = std::fs::File::open(&path).and_then(|file| {
+        let mut raw = String::new();
+        file.take(17).read_to_string(&mut raw)?;
+        Ok(raw)
+    });
+    match saved {
+        Ok(raw) if raw.len() > 16 || !matches!(raw.trim(), "true" | "false") => return Err(l.text("Существующая настройка повреждена; файл не изменён.", "The existing preference is invalid; its file was preserved.").into()),
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(error()),
+        _ => {}
+    }
+    std::fs::create_dir_all(&dir).map_err(|_| error())?;
+    let pending = path.with_extension(format!("{}.pending", std::process::id()));
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&pending).map_err(|_| error())?;
+    let result = (|| {
+        file.write_all(if on { b"true" } else { b"false" })?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&pending, &path)
+    })();
+    if result.is_err() { let _ = std::fs::remove_file(pending); }
+    result.map_err(|_: std::io::Error| error())?;
+    public_chat::reload_settings();
+    Ok(())
+}
+
+fn friend(host: &mut dyn ClientHost, action: BoundAction) -> Result<(), String> {
+    let actual = stamp(&*host);
+    let argument = client_state::state(|c| {
+        if action.action == FriendAction::Remove {
+            let key = c.pins.as_ref().and_then(|p| p.get(&c.scope, action.uuid));
+            if !action.matches(&actual, action.uuid, key) || !c.party.as_ref().is_some_and(|p| p.friends().iter().any(|f| f.uuid == action.uuid)) { return None; }
+            Some(format!("{:032x}", action.uuid))
+        } else {
+            let peer = c.peers.iter().find(|peer| action.matches(&actual, peer.uuid, Some(&peer.code)))?;
+            (c.peers.iter().filter(|p| p.uuid == peer.uuid).count() == 1).then(|| peer.code.clone())
+        }
+    }).ok_or_else(|| public_chat::settings(&*host).language.text("Список или ключ изменился. Выберите игрока снова.", "The list or identity changed. Select the player again.").to_owned())?;
+    let verb = match action.action { FriendAction::Invite => "invite", FriendAction::Accept => "accept", FriendAction::Decline => "decline", FriendAction::Remove => "remove" };
+    public_relay::command(host, "friend", &format!("{verb} {argument}")).ok_or_else(|| public_chat::settings(&*host).language.text("Действие не выполнено. Проверьте связь и приглашение.", "Action failed. Check the connection and request.").to_owned())?;
+    Ok(())
+}
+
+pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) -> bool {
+    if !active(&*host, screen) { return false; }
+    if button != 0 { return true; }
+    let action = menu(|m| m.as_ref()?.hits.iter().find(|(r, _)| style::contains(*r, screen.mouse)).map(|(_, action)| action.clone()));
+    let Some(action) = action else { return true; };
+    let result = match action {
+        Action::Tab(tab) => { menu(|m| if let Some(m) = m { m.tab = tab; m.page = 0; m.search = false; m.feedback.clear(); m.hits.clear(); }); Ok(()) }
+        Action::Page(step) => { menu(|m| if let Some(m) = m { m.page_by(step); }); Ok(()) }
+        Action::Search => { menu(|m| if let Some(m) = m { m.search = true; }); Ok(()) }
+        Action::Close => { reset(); host.mod_screen_close(ID); Ok(()) }
+        Action::Friend(action) if matches!(action.action, FriendAction::Invite | FriendAction::Accept) => {
+            menu(|m| if let Some(m) = m { m.confirm = Some(action); });
+            Ok(())
+        }
+        Action::Friend(action) | Action::Confirm(action) => {
+            menu(|m| if let Some(m) = m { m.confirm = None; });
+            friend(host, action)
+        }
+        Action::CancelConfirm => { menu(|m| if let Some(m) = m { m.confirm = None; }); Ok(()) }
+        Action::Relay(on) => public_relay::command(host, "party", if on { "relay on" } else { "relay off" }).map(|_| ()).ok_or_else(|| public_chat::settings(&*host).language.text("Действие relay не выполнено.", "Relay action failed.").into()),
+        Action::Auto(on) => crate::mod_entry::set_relay_autoconnect(host, on),
+        Action::Setting(key, on) => save_toggle(&*host, key, on),
+        Action::Languages => {
+            menu(|m| if let Some(m) = m { m.suspended = true; });
+            public_translation_editor::open(host);
+            if !public_translation_editor::is_open() { menu(|m| if let Some(m) = m { m.suspended = false; }); }
+            Ok(())
+        }
+    };
+    menu(|m| if let Some(m) = m {
+        m.feedback = result.err().unwrap_or_default();
+        m.hits.clear();
+    });
+    true
+}
+
+pub fn typed(host: &dyn ClientHost, screen: &ScreenView<'_>, c: char) -> bool {
+    if !active(host, screen) { return false; }
+    menu(|m| if let Some(m) = m {
+        if m.confirm.is_none() && m.tab == Tab::Find && m.search && !c.is_control() && m.query.chars().count() < 48 {
+            m.query.push(c); m.page = 0; m.hits.clear();
+        }
+    });
+    true
+}
+
+pub fn key(host: &dyn ClientHost, screen: &ScreenView<'_>, key: &str) -> bool {
+    if !active(host, screen) { return false; }
+    if key == "key.keyboard.escape" {
+        return menu(|m| m.as_mut().is_some_and(|m| {
+            let cancelled = m.confirm.take().is_some();
+            if cancelled { m.hits.clear(); }
+            cancelled
+        }));
+    }
+    menu(|m| if let Some(m) = m {
+        if m.confirm.is_some() { return; }
+        match key {
+            "key.keyboard.backspace" if m.search => { m.query.pop(); m.page = 0; m.hits.clear(); }
+            "key.keyboard.page.down" | "key.keyboard.down" => m.page_by(1),
+            "key.keyboard.page.up" | "key.keyboard.up" => m.page_by(-1),
+            _ => {}
+        }
+    });
+    true
+}
+
+pub fn scrolled(host: &dyn ClientHost, screen: &ScreenView<'_>, amount: f64) -> bool {
+    if !active(host, screen) { return false; }
+    menu(|m| if let Some(m) = m {
+        if m.confirm.is_none() { m.page_by(if amount > 0.0 { -1 } else if amount < 0.0 { 1 } else { 0 }); }
+    });
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn displayed_actions_cannot_follow_a_reordered_list_key_change_or_session_reset() {
+        let current = Stamp { scope: "server#account".into(), started: Instant::now() };
+        let action = BoundAction { stamp: current.clone(), uuid: 2, name: "Alex".into(), code: Some("a".repeat(24)), action: FriendAction::Accept };
+        assert!(action.matches(&Some(current.clone()), 2, Some(&"a".repeat(24))));
+        assert!(!action.matches(&Some(current.clone()), 3, Some(&"a".repeat(24))));
+        assert!(!action.matches(&Some(current.clone()), 2, Some(&"b".repeat(24))));
+        let another = Stamp { scope: "other#account".into(), ..current.clone() };
+        assert!(!action.matches(&Some(another), 2, Some(&"a".repeat(24))));
+        let reset = Stamp { started: current.started + std::time::Duration::from_secs(1), ..current };
+        assert!(!action.matches(&Some(reset), 2, Some(&"a".repeat(24))));
+    }
+
+    #[test]
+    fn compact_layout_search_paging_and_confirmation_keep_clicks_inside_the_viewport() {
+        use crate::gui_canvas::{Canvas, Measure};
+        struct Font;
+        impl Measure for Font { fn width(&self, text: &str) -> f32 { text.chars().count() as f32 * 6.0 } }
+        let stamp = Stamp { scope: "scope".into(), started: Instant::now() };
+        let mut settings = public_chat::Settings::default();
+        settings.language = Language::English;
+        for size in [[240.0, 200.0], [640.0, 360.0]] {
+            for tab in Tab::ALL {
+                let mut m = Menu::new(None);
+                m.tab = tab;
+                m.page = usize::MAX;
+                m.query = "Player1".into();
+                let s = Snapshot {
+                    stamp: Some(stamp.clone()), language: Language::English,
+                    rows: (0..12).map(|i| Row { uuid: i, name: format!("Player{i}"), code: Some("a".repeat(24)),
+                        online: true, changed: false, incoming: tab == Tab::Requests, outgoing: false }).collect(),
+                    status: "Connected".into(), own_code: "b".repeat(24), connected: true,
+                    auto: true, storage: true, settings: settings.clone(),
+                };
+                let mut canvas = Canvas::new(size);
+                let mut ui = Ui { canvas: &mut canvas, measure: &Font, prefs: style::Preferences::default() };
+                paint(&mut m, &s, &mut ui, [0.0, 0.0]);
+                assert!(m.hits.iter().all(|(r, _)| r[0] >= 0.0 && r[1] >= 0.0 && r[0] + r[2] <= size[0] && r[1] + r[3] <= size[1]));
+                if tab == Tab::Find {
+                    let actions = m.hits.iter().filter_map(|(_, a)| match a { Action::Friend(a) => Some(a), _ => None }).collect::<Vec<_>>();
+                    assert!(!actions.is_empty());
+                    assert!(actions.iter().all(|a| a.name.contains("Player1")));
+                }
+                m.confirm = Some(BoundAction { stamp: stamp.clone(), uuid: 2, name: "Alex".into(), code: Some("a".repeat(24)), action: FriendAction::Accept });
+                paint(&mut m, &s, &mut ui, [0.0, 0.0]);
+                assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Confirm(_))));
+                assert!(!m.hits.iter().any(|(_, a)| matches!(a, Action::Friend(_))));
+                assert!(m.hits.iter().all(|(r, _)| r[0] >= 0.0 && r[1] >= 0.0 && r[0] + r[2] <= size[0] && r[1] + r[3] <= size[1]));
+            }
+        }
+    }
+}
