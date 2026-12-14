@@ -2,6 +2,7 @@
 
 ## 1.0.1
 
+- Keep friends pinned to their accepted identity across the public-relay migration. A matching UUID/nickname no longer causes automatic key replacement or transfers existing consent to a new key.
 - Use the project-operated WSS relay automatically without player-entered addresses or bearer tokens. Replace network setup fields with status and retry controls. Keep identity/friend/consent storage unchanged and retain private relay settings for rollback without forwarding their credentials. Disable the former private Shared DeepL fallback while preserving personal keys.
 - Refresh the official Horizon Nightly source pin and hashes to `7ec3f5b`. Native validation remains required for this build.
 - Introduce a shared session host for relay identity, player-list reads and local notices. Sunrise observes account/server boundaries through public `client_tick_pre` and `client_level_unload` events. Full social/menu dispatch migration remains pending.

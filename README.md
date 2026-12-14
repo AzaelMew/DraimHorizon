@@ -46,7 +46,7 @@ The detailed guide includes illustrated controls and feature-specific limits. Ga
 
 Open **J → Friends** to manage friends. Compatible clients automatically use the project-operated `wss://relay-horizon.draimcido.net:9443/v1/relay` after joining a game server, unless auto-connect was disabled. **J → Settings → Network** shows connection status, retry, disconnect and auto-connect controls. No address or access token is required from players.
 
-Relay peer identities use local cryptographic keys. Nicknames and UUIDs in relay certificates are self-claimed. Verify a new friend's key code through a trusted channel. Review the recipient and sharing settings before exchanging data.
+Relay peer identities use local cryptographic keys. Nicknames and UUIDs in relay certificates are self-claimed. A changed key is blocked until you verify and re-add the friend; matching account metadata does not transfer trust. Verify a new friend's key code through a trusted channel. Review the recipient and sharing settings before exchanging data.
 
 Party message contents are end-to-end encrypted. The operator can observe connection metadata, including IP addresses, peer identities, realms and traffic destinations. The current service keeps presence and queues in memory. A restart clears those queues and clients reconnect automatically.
 
