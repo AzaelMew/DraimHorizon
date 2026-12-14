@@ -5,7 +5,7 @@
 // containers' contents, signs' text and entities are not saved.
 use crate::game::{
     Game, claim_borders_litematica_selection as sel, claim_borders_litematica_writer as writer,
-    claim_borders_schematic_places as places, claim_borders_schematic_library as workshop,
+    claim_borders_schematic_library as workshop, claim_borders_schematic_places as places,
 };
 use horizon_client::{gizmos::Gizmos, text::Text};
 use std::{

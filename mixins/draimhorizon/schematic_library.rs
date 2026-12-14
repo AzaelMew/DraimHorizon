@@ -1,6 +1,10 @@
 // Asynchronous catalogue for manual schematic previews; never executes a build.
 use crate::game::{Game, claim_borders_schematic_files as files};
-use std::{path::PathBuf, sync::Mutex, time::{Duration, Instant}};
+use std::{
+    path::PathBuf,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 struct Listing {
     files: Vec<String>,
     rx: Option<std::sync::mpsc::Receiver<Result<files::Response, String>>>,

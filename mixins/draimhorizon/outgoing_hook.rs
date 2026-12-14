@@ -3,8 +3,7 @@ fn claim_borders_outgoing_chat(
     message: &str,
 ) -> core::ops::ControlFlow<()> {
     // `/farm pos1`, `pos2`, `save`, `clear`, `list`: the mod's own, never sent.
-    if crate::game::claim_borders_outgoing_view::intercept(game, message)
-    {
+    if crate::game::claim_borders_outgoing_view::intercept(game, message) {
         core::ops::ControlFlow::Break(())
     } else {
         core::ops::ControlFlow::Continue(())

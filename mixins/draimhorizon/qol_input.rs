@@ -1,6 +1,9 @@
 // Manual-play conveniences, independent of any navigation or building task.
 use crate::game::{Game, claim_borders as claims};
-use std::{sync::{Mutex, OnceLock}, time::{Duration, Instant}};
+use std::{
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
+};
 
 #[derive(Default)]
 struct InputState {
@@ -10,7 +13,10 @@ struct InputState {
 }
 fn state<T>(f: impl FnOnce(&mut InputState) -> T) -> T {
     static INPUT: OnceLock<Mutex<InputState>> = OnceLock::new();
-    f(&mut INPUT.get_or_init(|| Mutex::new(InputState::default())).lock().unwrap_or_else(|e| e.into_inner()))
+    f(&mut INPUT
+        .get_or_init(|| Mutex::new(InputState::default()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()))
 }
 pub(super) fn reset() {
     *MEAL.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -29,8 +35,12 @@ pub(super) fn input_begin(game: &mut Game<'_>) {
     }
 }
 pub(super) fn input_end(game: &mut Game<'_>) {
-    if let Some(physical) = state(|s| s.attack_restore.take()) { game.left = physical; }
-    if let Some(physical) = state(|s| s.use_restore.take()) { game.right = physical; }
+    if let Some(physical) = state(|s| s.attack_restore.take()) {
+        game.left = physical;
+    }
+    if let Some(physical) = state(|s| s.use_restore.take()) {
+        game.right = physical;
+    }
 }
 
 enum Tool {

@@ -487,7 +487,6 @@ pub enum Action {
 impl std::fmt::Debug for Action {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-
             Self::SchematicPlace(i) => f.debug_tuple("SchematicPlace").field(i).finish(),
             Self::SchematicEdit(e) => f.debug_tuple("SchematicEdit").field(e).finish(),
             Self::SchematicPreview { file, .. } => {
@@ -767,7 +766,6 @@ impl Helper {
             Self::Fill => 1,
             Self::Tools => 2,
             Self::AutoClick => 3,
-
         }
     }
     /// The settings key the choice is kept under.
@@ -777,7 +775,6 @@ impl Helper {
             Self::Fill => "auto_fill",
             Self::Tools => "auto_tools",
             Self::AutoClick => "auto_click",
-
         }
     }
 }
@@ -1173,25 +1170,34 @@ fn merge_steppers(widgets: Vec<Widget>) -> Vec<Widget> {
 fn contains(r: [f32; 4], p: [f32; 2]) -> bool {
     p[0] >= r[0] && p[1] >= r[1] && p[0] < r[0] + r[2] && p[1] < r[1] + r[3]
 }
-#[cfg(test)]
-impl Menu {
-
-}
 /// What the J menu shows, kept between openings and between sessions: the tab and the page of each
 /// tab that has pages, as `tab=schematics;...`. Unknown or missing keys are ignored.
 impl Menu {
     pub fn view_state(&self) -> String {
         let tab = match self.tab {
-            Tab::Waypoints => "waypoints", Tab::Party => "party", Tab::Claims => "claims",
-            Tab::Chat => "chat", Tab::Helpers => "helpers", Tab::Experimental => "experimental",
-            Tab::Schematics => "schematics", Tab::Trading => "trading", Tab::Settings => "settings",
+            Tab::Waypoints => "waypoints",
+            Tab::Party => "party",
+            Tab::Claims => "claims",
+            Tab::Chat => "chat",
+            Tab::Helpers => "helpers",
+            Tab::Experimental => "experimental",
+            Tab::Schematics => "schematics",
+            Tab::Trading => "trading",
+            Tab::Settings => "settings",
         };
         let hc = match self.helper_category {
-            HelperCategory::Survival => "survival", HelperCategory::Gear => "gear", HelperCategory::AutoClick => "autoclick",
+            HelperCategory::Survival => "survival",
+            HelperCategory::Gear => "gear",
+            HelperCategory::AutoClick => "autoclick",
         };
-        format!("tab={tab};exp=ores;hc={hc};set={};chat={};claims={};party={};trade={}",
-            self.settings_section, self.chat_section as u8, self.claims_section as u8,
-            self.party_filter as u8, self.trading_group)
+        format!(
+            "tab={tab};exp=ores;hc={hc};set={};chat={};claims={};party={};trade={}",
+            self.settings_section,
+            self.chat_section as u8,
+            self.claims_section as u8,
+            self.party_filter as u8,
+            self.trading_group
+        )
     }
     /// Puts back what `view_state` kept.
     pub fn restore_view(&mut self, text: &str) {
@@ -1215,7 +1221,6 @@ impl Menu {
                         "settings" => Tab::Settings,
                         _ => self.tab,
                     };
-
                 }
                 "exp" => {
                     self.experimental_section = match value {
@@ -1289,7 +1294,6 @@ impl Menu {
     }
 }
 impl Menu {
-
     pub fn keep_schematics(&mut self, from: &Menu) {
         self.schematic_file = from.schematic_file.clone();
         self.schematic_origin = from.schematic_origin.clone();
@@ -1302,20 +1306,20 @@ impl Menu {
     }
 
     fn hotkey_hint(&self, _model: &ViewModel) -> String {
-        self.language.text("Предпросмотр: перемещение, поворот и слои", "Preview: movement, rotation and layers").into()
+        self.language
+            .text(
+                "Предпросмотр: перемещение, поворот и слои",
+                "Preview: movement, rotation and layers",
+            )
+            .into()
     }
 
     /// Keep a selection attached to its identity while snapshots reorder or remove rows.
     pub fn reconcile(&mut self, previous: &ViewModel, next: &ViewModel, height: f32) {
         self.language = next.language;
         // A restored tab that needs the experiments consent is not shown without it.
-        if matches!(
-            self.tab,
-            Tab::Experimental | Tab::Schematics
-        ) && !next.experiments_accepted
-        {
+        if matches!(self.tab, Tab::Experimental | Tab::Schematics) && !next.experiments_accepted {
             self.tab = Tab::Waypoints;
-
         }
 
         self.selected = self.selected.and_then(|index| match self.tab {
@@ -1336,7 +1340,6 @@ impl Menu {
             | Tab::Chat
             | Tab::Helpers
             | Tab::Experimental
-
             | Tab::Schematics
             | Tab::Trading
             | Tab::Settings => None,
@@ -1386,7 +1389,6 @@ impl Menu {
             | Tab::Chat
             | Tab::Helpers
             | Tab::Experimental
-
             | Tab::Schematics
             | Tab::Trading
             | Tab::Settings => 0,
@@ -1420,7 +1422,6 @@ impl Menu {
         let y = (height - panel_h) * 0.5;
         let mut widgets = self.legacy_layout(model, panel_w - sidebar, panel_h);
         for widget in &mut widgets {
-
             widget.rect[0] += x + sidebar;
             widget.rect[1] += y;
 
@@ -3720,16 +3721,13 @@ impl Menu {
         height: f32,
         mut out: Vec<Widget>,
     ) -> Vec<Widget> {
-        let tab_width = (w - 8.0) / 3.0;
-        // Ores and Automation (Farm, Drain): the Helpers button moved to the QOL tab.
+        // Ore highlighting is the remaining experimental page.
         let selector_width = w;
-        for (index, section, label) in [
-            (
-                0,
-                ExperimentalSection::Ores,
-                self.language.text("Руды", "Ores"),
-            ),
-        ] {
+        for (index, section, label) in [(
+            0,
+            ExperimentalSection::Ores,
+            self.language.text("Руды", "Ores"),
+        )] {
             out.push(widget(
                 [
                     x + index as f32 * (selector_width + 4.0),
@@ -4180,22 +4178,22 @@ impl Menu {
         };
         let helper = |helper: Helper| model.helpers[helper.index()];
         vec![vec![
-                toggle(
-                    localized!(
-                        language,
-                        "Авто-клик: {}",
-                        "Auto Click: {}",
-                        state(helper(Helper::AutoClick))
-                    ),
-                    Control::Helper(Helper::AutoClick),
-                    helper(Helper::AutoClick),
-                    language.text(
-                        "Кликает выбранной кнопкой в заданном темпе: бьёт мобов и ломает блоки",
-                        "Clicks the chosen button at the chosen pace: hits mobs and breaks blocks",
-                    ),
+            toggle(
+                localized!(
+                    language,
+                    "Авто-клик: {}",
+                    "Auto Click: {}",
+                    state(helper(Helper::AutoClick))
                 ),
-                HelperRow::Click,
-            ]]
+                Control::Helper(Helper::AutoClick),
+                helper(Helper::AutoClick),
+                language.text(
+                    "Кликает выбранной кнопкой в заданном темпе: бьёт мобов и ломает блоки",
+                    "Clicks the chosen button at the chosen pace: hits mobs and breaks blocks",
+                ),
+            ),
+            HelperRow::Click,
+        ]]
     }
     /// How many helper rows fit above the page buttons, and whether each gets a hint line.
     fn helper_page_rows(height: f32) -> (usize, f32, bool) {
@@ -4872,7 +4870,6 @@ impl Menu {
             .ok()
             .filter(|_| self.color.trim().trim_start_matches('#').len() == 6);
         match control {
-
             Control::AutoEat
             | Control::AutoEatToHeal
             | Control::AutoToolsOnlyHolding
@@ -5901,7 +5898,6 @@ impl Menu {
         }
     }
     pub fn paste(&mut self, text: &str) {
-
         for c in text.chars() {
             self.character(c);
         }
@@ -8551,11 +8547,20 @@ mod tests {
                 language,
                 ..Menu::default()
             };
-            assert!(matches!(menu.activate(&model, 400.0, Control::Helper(Helper::AutoClick)),
-                Some(Action::SetHelper(Helper::AutoClick, true))));
-            for control in [Control::Helper(Helper::AutoClick), Control::AutoClickButton, Control::AutoClickRate] {
+            assert!(matches!(
+                menu.activate(&model, 400.0, Control::Helper(Helper::AutoClick)),
+                Some(Action::SetHelper(Helper::AutoClick, true))
+            ));
+            for control in [
+                Control::Helper(Helper::AutoClick),
+                Control::AutoClickButton,
+                Control::AutoClickRate,
+            ] {
                 let rows = menu.layout(&model, 640.0, 416.0);
-                assert!(rows.iter().any(|w| w.control == Some(control)), "{control:?}");
+                assert!(
+                    rows.iter().any(|w| w.control == Some(control)),
+                    "{control:?}"
+                );
             }
         }
     }

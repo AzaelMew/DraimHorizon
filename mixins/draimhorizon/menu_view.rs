@@ -735,8 +735,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         || matches!(
                             widget.control,
                             Some(model::Control::Tab(
-                                model::Tab::Experimental
-                                    | model::Tab::Schematics
+                                model::Tab::Experimental | model::Tab::Schematics
                             ))
                         ))
                 {

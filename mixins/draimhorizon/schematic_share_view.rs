@@ -7,8 +7,8 @@
 // Files are read and written on threads of their own, never on the game thread.
 use crate::game::{
     Game, claim_borders as claims, claim_borders_client as client,
-    claim_borders_schematic_places as places, claim_borders_schematic_share as model,
-    claim_borders_schematic_view as view, claim_borders_schematic_library as workshop,
+    claim_borders_schematic_library as workshop, claim_borders_schematic_places as places,
+    claim_borders_schematic_share as model, claim_borders_schematic_view as view,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},

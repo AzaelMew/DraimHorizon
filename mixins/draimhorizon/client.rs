@@ -216,7 +216,6 @@ pub(super) fn native_mod(language: Language) -> NativeMod {
             ],
         ]
         .into_iter()
-
         .chain(
             crate::game::claim_borders_schematic_view::KEYS.map(|(id, default, ru, en)| {
                 [
@@ -352,46 +351,20 @@ pub(super) fn frame(game: &mut Game<'_>) {
             game.native_set_setting(claims::SETTINGS_ID, "auto_reconnect_initialized", "true");
         }
     }
-    (|| {
-        crate::game::claim_borders_chat_view::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_ore_view::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_auto_trust_view::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_economy_client::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_outgoing_view::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_teleport_view::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_claim_memory::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_claim_observations_view::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_seed_found_view::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_schematic_share_view::frame(game)
-    })();
+    (|| crate::game::claim_borders_chat_view::frame(game))();
+    (|| crate::game::claim_borders_ore_view::frame(game))();
+    (|| crate::game::claim_borders_auto_trust_view::frame(game))();
+    (|| crate::game::claim_borders_economy_client::frame(game))();
+    (|| crate::game::claim_borders_outgoing_view::frame(game))();
+    (|| crate::game::claim_borders_teleport_view::frame(game))();
+    (|| crate::game::claim_borders_claim_memory::frame(game))();
+    (|| crate::game::claim_borders_claim_observations_view::frame(game))();
+    (|| crate::game::claim_borders_seed_found_view::frame(game))();
+    (|| crate::game::claim_borders_schematic_share_view::frame(game))();
     (|| service_menu(game))();
-    (|| {
-        crate::game::claim_borders_waypoint_view::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_inventory_search_view::frame(game)
-    })();
-    (|| {
-        crate::game::claim_borders_inventory_sort_view::frame(game)
-    })();
+    (|| crate::game::claim_borders_waypoint_view::frame(game))();
+    (|| crate::game::claim_borders_inventory_search_view::frame(game))();
+    (|| crate::game::claim_borders_inventory_sort_view::frame(game))();
     if !game.native_on(claims::ID) {
         crate::game::claim_borders_map_view::reset();
         return;
@@ -408,16 +381,9 @@ pub(super) fn frame(game: &mut Game<'_>) {
         let rebuild = game.native_mod_screen() == Some(claims::ID)
             || state(|c| std::mem::replace(&mut c.map_tick, ticks) != ticks);
         if rebuild {
-            (|| {
-                prepare_avatars(game)
-            })();
-            let source =
-                (|| {
-                    map_snapshot(game)
-                })();
-            (|| {
-                crate::game::claim_borders_map_view::sync(game, source)
-            })();
+            (|| prepare_avatars(game))();
+            let source = (|| map_snapshot(game))();
+            (|| crate::game::claim_borders_map_view::sync(game, source))();
         } else if let Some(p) = game.native_player() {
             crate::game::claim_borders_map_view::pose([p.x, p.y, p.z], game.yaw);
         }
@@ -1107,8 +1073,9 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
             schematic_places: crate::game::claim_borders_schematic_view::rows(game),
             schematic_friend_places: crate::game::claim_borders_schematic_share_view::rows(game),
             auto_eat: crate::game::claim_borders_qol_input::auto_eat_setting(game),
-            auto_tools_only_holding:
-                crate::game::claim_borders_qol_input::auto_tools_only_holding(game),
+            auto_tools_only_holding: crate::game::claim_borders_qol_input::auto_tools_only_holding(
+                game,
+            ),
             auto_tools_from_inventory:
                 crate::game::claim_borders_qol_input::auto_tools_from_inventory(game),
             auto_eat_to_heal: crate::game::claim_borders_qol_input::auto_eat_to_heal(game),
@@ -1341,8 +1308,7 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
             } else {
                 // The selected preview's list (with what is missing and what you hold); a
                 // loaded build's own totals when there is no preview.
-                crate::game::claim_borders_schematic_materials::report(game)
-                    ?
+                crate::game::claim_borders_schematic_materials::report(game)?
             };
             game.clipboard.set(&text);
             Ok(Vec::new())
@@ -1466,7 +1432,6 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
             Ok(Vec::new())
         }
         Action::SchematicEdit(edit) => {
-
             crate::game::claim_borders_schematic_view::edit_active(game, edit)?;
             Ok(Vec::new())
         }

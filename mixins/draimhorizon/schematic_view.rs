@@ -4,7 +4,7 @@
 use crate::game::{
     Game, claim_borders as claims, claim_borders_navigation as nav,
     claim_borders_qol_input as walk, claim_borders_schematic_files as files,
-    claim_borders_schematic_places as places, claim_borders_schematic_library as workshop,
+    claim_borders_schematic_library as workshop, claim_borders_schematic_places as places,
 };
 use horizon_client::gizmos::Gizmos;
 use std::{
