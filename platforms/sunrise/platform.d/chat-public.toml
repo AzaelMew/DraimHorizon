@@ -95,3 +95,20 @@ id = "public-economy"
 file = "crates/sunrise-client-gameplay/src/game.rs"
 name = "claim_borders_economy"
 source = "public_state/economy.rs"
+
+# The shared look (palette, Lucide strokes, appearance preferences) for cards drawn on the public
+# canvas.
+[module_override.ui-style]
+to_crate = true
+reason = "public cards and controls draw with the same palette and icon strokes"
+
+[[module]]
+id = "public-ui-style"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_ui_style"
+source = "public_state/ui_style.rs"
+
+[[rewrite]]
+pattern = '''claim_borders_relay_client::translation::Language'''
+replace = '''crate::language::Language'''
+files = ["ui_style.rs"]

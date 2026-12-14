@@ -2,7 +2,8 @@
 // Mod crate: runs in the game process. Game-side modules may call it as `mod_draimhorizon::...`.
 use mod_api::{
     self, ClientChatReceivedEvent, ClientHost, ClientLevelUnloadEvent, ClientTickPreEvent,
-    ComputeFovEvent, Hooks,
+    ComputeFovEvent, GuiLayerPreEvent, Hooks, ScreenClosingEvent, ScreenInitPostEvent,
+    ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent,
     HumanoidSetupAnimEvent,
     MouseScrollingEvent, PlayerTurnEvent, RegisterClientCommandsEvent,
     RegisterClientTooltipComponentFactoriesEvent, Registrar, RegistrationContext,
@@ -39,6 +40,44 @@ impl Hooks for Mod {
         event: &mut ClientChatReceivedEvent<'_>,
     ) -> mod_api::Flow {
         if public_chat::received(&*host, event.system, event.overlay, event.message) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+
+    // Chat cards replace the vanilla chat layer; the screen hooks track the chat screen and its
+    // wheel and clicks over the cards. Other screen features chain their own calls here.
+    fn gui_layer_pre(&self, host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) -> mod_api::Flow {
+        if public_chat_view::gui_layer(host, event.layer, event.draw) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+    fn screen_init_post(&self, _: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        public_chat_view::screen_shown(event.screen, true);
+    }
+    fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
+        public_chat_view::screen_shown(event.screen, false);
+    }
+    fn screen_mouse_scrolled_pre(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut ScreenMouseScrolledPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if public_chat_view::scrolled(&*host, event.screen, event.scroll[1]) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+    fn screen_mouse_button_pressed_pre(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut ScreenMouseButtonPressedPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if public_chat_view::pressed(&*host, event.screen, event.button) {
             mod_api::Flow::Cancel
         } else {
             mod_api::Flow::Continue
@@ -135,6 +174,7 @@ impl Hooks for Mod {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
         public_chat::level_unload();
+        public_chat_view::reset();
         pat::publish_hand(None);
     }
 }
