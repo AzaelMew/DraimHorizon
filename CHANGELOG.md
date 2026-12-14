@@ -8,6 +8,7 @@
 - Add the Sunrise public minimap: terrain scanned from public chunk snapshots within a per-tick budget, composed with the shared map shading, uploaded as a dynamic texture and drawn with the native frame, compass, scale bar, player arrow, claims, waypoints, friends and the coordinates chip. Mobs, the last-death marker, claim memory/observations and non-Nether cave detection are not yet included.
 - Load own claims on Sunrise: the automatic `/claims` reply on Horizon SMP is parsed into the claim state (minimap claims) and hidden with the same reply window as on Horizon when routine replies are quiet. A typed `/claims` cannot be observed through the public API yet.
 - Show teleport and trade request cards on Sunrise: exact server requests appear at the top of the HUD with Accept/Decline and the 60 s bar, answered from the chat screen on Horizon SMP.
+- Auto /trust online friends on Sunrise with the same per-account cache file, hiding only the acknowledgement of the automatic request.
 - Restore formatting, Clippy and tests after retiring the automation tabs.
 - Keep the nickname-only chat hook on Sunrise's render crate after retiring the shared bot hook. Include it in the explicit SDK registry compilation probe.
 

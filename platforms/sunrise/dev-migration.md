@@ -105,8 +105,10 @@ The pinned API has no hook for commands the player types (they run the local dis
 `client_chat`) and no read of the chat input field, so a typed `/claims` neither cancels the
 window nor requests a parse there. Teleport/trade request cards are drawn from `render_gui_post`
 and answered from the chat screen; for the same reason a typed `/tpaccept` or `/trade accept`
-does not remove its card, which expires after 60 s. Claim memory, observations and auto-trust
-remain unported.
+does not remove its card, which expires after 60 s. Auto `/trust` runs from the public tick with
+the same `trust-<hash>.json` cache; a typed `/trust` or `/untrust` cannot protect its reply or
+block a friend there, and online friends come from the at most 80 drawn tab rows. Claim memory
+and observations remain unported.
 
 The pinned public `ClientTabList::visit_entries` contract exposes at most the 80 drawn rows.
 That cannot establish a complete current-server roster on larger servers. The public adapter

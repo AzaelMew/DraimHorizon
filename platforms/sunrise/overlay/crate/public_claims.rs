@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// The Economy "hide routine command replies" preference, read once per refresh.
 static QUIET: AtomicBool = AtomicBool::new(true);
 
-fn quiet(host: &dyn ClientHost) -> bool {
+fn read_quiet(host: &dyn ClientHost) -> bool {
     let path = crate::data_storage::settings_data_dir(|| {
         host.instance_dir()
             .join("sunrise-mods/.sunrise-mod-data")
@@ -24,12 +24,17 @@ fn quiet(host: &dyn ClientHost) -> bool {
     preferences.flag("quiet")
 }
 
+/// The Economy "hide routine command replies" preference as last read.
+pub fn quiet() -> bool {
+    QUIET.load(Ordering::Relaxed)
+}
+
 /// The once-per-connection refresh on Horizon SMP. Returns the send error to show, if any.
 pub fn refresh(host: &mut dyn ClientHost, scope: Option<&str>) -> Option<String> {
     if let Some(scope) = scope {
         claim_replies::bind(scope);
     }
-    QUIET.store(quiet(&*host), Ordering::Relaxed);
+    QUIET.store(read_quiet(&*host), Ordering::Relaxed);
     runtime::with_state(|s| s.begin_refresh());
     let mut due = true;
     let mut error = None;

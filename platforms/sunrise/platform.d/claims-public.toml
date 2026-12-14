@@ -54,3 +54,15 @@ source = "public_state/teleport.rs"
 pattern = '''super::claim_borders::strip_formatting'''
 replace = '''crate::runtime::strip_formatting'''
 files = ["teleport.rs"]
+
+# Auto /trust of online friends: the grant model is pure; public_trust drives it from the client
+# tick and hides only the acknowledgement of its own request.
+[module_override.auto-trust]
+to_crate = true
+reason = "the public tick trusts online friends with the same grant model and cache file"
+
+[[module]]
+id = "public-auto-trust"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_auto_trust"
+source = "public_state/auto_trust.rs"

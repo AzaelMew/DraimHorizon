@@ -41,6 +41,7 @@ impl Hooks for Mod {
         public_hud::tick(host);
         public_minimap::tick(host);
         public_teleport::tick(host);
+        public_trust::tick(host);
     }
 
     // The HUD's world markers, over the finished HUD.
@@ -256,6 +257,7 @@ impl Hooks for Mod {
         public_chat::level_unload();
         public_claims::leave();
         public_teleport::reset();
+        public_trust::reset();
         public_chat_view::reset();
         public_outgoing::reset();
         public_translation_editor::reset();
