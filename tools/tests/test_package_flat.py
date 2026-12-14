@@ -20,8 +20,8 @@ spec.loader.exec_module(package_flat)
 ROOT = package_flat.ROOT
 ENTRY = {"horizon": "horizon_mod", "sunrise": "sunrise_mod"}
 EXTENSION = {"horizon": "hmod", "sunrise": "smod"}
-# The launchers refuse these as registry dependencies of a mod crate.
-REFUSED_DEPENDENCIES = ("ring", "rustls", "ureq")
+# Horizon keeps networking game-side; Sunrise has an independently checked public registry route.
+NETWORK_DEPENDENCIES = ("ring", "rustls", "ureq")
 
 
 def load_sunrise(platform):
@@ -132,8 +132,19 @@ class FlatPackageTests(unittest.TestCase):
             cargo = tomllib.loads((package["project"] / "Cargo.toml").read_text(encoding="utf-8"))
             self.assertEqual(cargo["package"]["name"], "mod-draimhorizon")
             self.assertIn(f"{platform}-mod-api", cargo["dependencies"])
-            for refused in REFUSED_DEPENDENCIES:
-                self.assertNotIn(refused, cargo["dependencies"])
+            if platform == "horizon":
+                for name in NETWORK_DEPENDENCIES:
+                    self.assertNotIn(name, cargo["dependencies"])
+            else:
+                self.assertEqual(cargo["dependencies"]["ring"], "=0.17.14")
+                self.assertEqual(cargo["dependencies"]["rustls"]["version"], "=0.23.46")
+                self.assertEqual(cargo["dependencies"]["ureq"]["version"], "=2.12.1")
+                self.assertFalse(cargo["dependencies"]["rustls"]["default-features"])
+                self.assertFalse(cargo["dependencies"]["ureq"]["default-features"])
+                self.assertIn("pub mod relay_transport;", lib)
+                transport = (package["project"] / "src" / "relay_transport.rs").read_text(encoding="utf-8")
+                self.assertNotIn("crate::game::", transport)
+                self.assertNotIn("mod_draimhorizon::", transport)
 
     def test_licence_texts_travel_as_root_files_and_the_package_fits_the_limits(self):
         for _, package in self.each():
