@@ -134,6 +134,41 @@ class SourceTreeTests(unittest.TestCase):
 
 
 class SmodTests(unittest.TestCase):
+    def test_registry_probe_is_outside_the_workspace_and_keeps_shipping_native_rows(self):
+        compat = sunrise.target_compat()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "workspace"
+            out = root / "target/sunrise"
+            sdk = root / "sdk"
+            generated = out / "smod/draimhorizon"
+            write(root, "Cargo.toml", '[workspace]\nmembers = []\n')
+            write(root, "LICENSE", "fixture")
+            write(sdk, "sdk.json", json.dumps({"build": {"commit": compat["revision"]}}))
+            tool = write(sdk, "tool/cargo-sunrise-mod", "fixture")
+            write(generated, "Cargo.toml", '[package]\nname="mod-draimhorizon"\nversion="1.0.1"\n')
+            write(generated, "src/lib.rs", "// fixture public crate\n")
+            shipping = write(generated, "sunrise-mod.toml", "// shipping rows stay untouched\n")
+            write(out, "mods/draimhorizon/horizon-mixin.toml", '[mod]\nid="draimhorizon"\nversion="1.0.1"\n')
+            def build(command, **kwargs):
+                project = kwargs["cwd"]
+                self.assertFalse(project.resolve().is_relative_to(root.resolve()))
+                self.assertEqual(command, [str(tool.resolve()), "sunrise-mod", "build", "--update-lock"])
+                self.assertEqual(kwargs["timeout"], 25 * 60)
+                manifest = tomllib.loads((project / "sunrise-mod.toml").read_text())
+                self.assertRegex(manifest["id"], r"^[a-z0-9_]{1,64}$")
+                self.assertFalse(manifest["native"].get("mixin"))
+                self.assertFalse(manifest["native"].get("module"))
+                self.assertEqual(manifest["native"]["sunrise"], compat["revision"])
+                self.assertNotIn("[workspace]", (project / "Cargo.toml").read_text())
+                (project / "Cargo.lock").write_text("version = 4\n")
+            with patch.object(sunrise, "ROOT", root), patch.object(sunrise, "OUT", out), \
+                    patch.object(sunrise, "command_smod"), patch.object(sunrise, "target_compat", return_value=compat), \
+                    patch.object(sunrise, "run", side_effect=build), contextlib.redirect_stdout(io.StringIO()):
+                sunrise.command_registry_check(argparse.Namespace(sdk=sdk, fetch=False))
+            self.assertEqual(shipping.read_text(), "// shipping rows stay untouched\n")
+            self.assertEqual((out / "registry-probe-Cargo.lock").read_text(), "version = 4\n")
+
+
     def test_sdk_dependencies_have_one_declaration_and_a_complete_lock_graph(self):
         for target in ("horizon", "sunrise"):
             platform = sunrise.ROOT / "platforms" / target

@@ -929,7 +929,8 @@ def command_registry_check(args):
     bundle = tomllib.loads((OUT / "mods" / SMOD_ID / "horizon-mixin.toml").read_text(encoding="utf-8"))
     # This project has no game-side modules/mixins. The shipping manifest and its failed gates stay intact.
     probe = {**bundle, "mod": {**bundle["mod"], "id": "draimhorizon_registry_probe"}}
-    with tempfile.TemporaryDirectory(prefix="registry-probe-", dir=OUT) as temporary:
+    # Native projects cannot declare [workspace], so keep the probe outside the repository workspace.
+    with tempfile.TemporaryDirectory(prefix="draimhorizon-registry-probe-") as temporary:
         project = Path(temporary)
         (project / "src").mkdir()
         for path in (generated / "src").glob("*.rs"):
