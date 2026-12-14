@@ -8354,7 +8354,7 @@ impl Menu {
                 self.anchor = None;
                 return true;
             }
-            if self.relay_setup || self.section() == 1 {
+            if self.relay_setup || (self.tab == Tab::Settings && self.section() == 1) {
                 self.focus = None;
                 return true;
             }
@@ -11269,6 +11269,21 @@ mod tests {
             menu.activate(&next, 240.0, Control::RelayConnect),
             Some(Action::RelayConnect)
         );
+    }
+
+    #[test]
+    fn network_status_has_no_text_focus_and_does_not_block_schematic_fields() {
+        let model = ViewModel::default();
+        let mut menu = Menu {
+            tab: Tab::Settings,
+            settings_section: 1,
+            ..Menu::default()
+        };
+        assert!(menu.key("key.keyboard.tab", 0));
+        assert!(menu.focus.is_none());
+        let _ = menu.activate(&model, 240.0, Control::Tab(Tab::Schematics));
+        assert!(menu.key("key.keyboard.tab", 0));
+        assert_eq!(menu.focus, Some(Field::SchematicOrigin));
     }
     #[test]
     fn users_are_invited_by_selection_without_exposing_codes() {
