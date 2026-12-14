@@ -331,7 +331,11 @@ mod tests {
         std::fs::write(&contacts, b"invalid-contacts").unwrap();
         let (failed, errors) = load(scope, 1, root.clone(), false, true, 4);
         assert!(failed.pins.is_none());
-        assert!(errors.iter().any(|e| e.starts_with("Relay contacts disabled:")));
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.starts_with("Relay contacts disabled:"))
+        );
         assert_eq!(std::fs::read(&contacts).unwrap(), b"invalid-contacts");
         assert_eq!(
             std::fs::read(&private).unwrap(),
