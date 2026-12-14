@@ -1,7 +1,9 @@
 use claim_borders_relay_client as websocket;
 // Horizon-only adapters. Pure models are compiled independently by Cargo tests.
 use crate::game::{
-    Game, claim_borders as claims, claim_borders_menu as menu,
+    Game, claim_borders as claims,
+    claim_borders_client_host::{RemoteSession, SessionHost},
+    claim_borders_menu as menu,
     claim_borders_menu_view as menu_view, claim_borders_overlay as overlay,
     claim_borders_party as party, claim_borders_relay_settings as relay_settings,
     claim_borders_visualization as visualization, claim_borders_waypoints as waypoints,
@@ -10,6 +12,33 @@ use crate::game::{
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use claim_borders_relay_client::translation::Language;
+
+struct GameSession<'a, 'g>(&'a mut Game<'g>);
+
+fn remote_session(game: &Game<'_>) -> Option<RemoteSession> {
+    let remote = game.remote.as_ref()?;
+    Some(RemoteSession {
+        address: remote.session.address.clone(),
+        uuid: remote.profile(),
+        name: remote.session.name.clone(),
+    })
+}
+
+impl SessionHost for GameSession<'_, '_> {
+    fn remote_session(&self) -> Option<RemoteSession> {
+        remote_session(self.0)
+    }
+
+    fn session_players(&mut self) -> Vec<(u128, String)> {
+        self.0.remote_tab_players()
+            .map(|(players, _, _)| players.into_iter().map(|p| (p.uuid, p.name)).collect())
+            .unwrap_or_default()
+    }
+
+    fn session_notice(&mut self, text: &str) {
+        self.0.native_chat(text);
+    }
+}
 
 pub(super) fn native_mod(language: Language) -> NativeMod {
     NativeMod {
@@ -297,12 +326,8 @@ pub(super) fn on_horizon(game: &Game<'_>) -> bool {
 }
 pub(super) fn scope(game: &Game<'_>) -> Option<(String, u128)> {
     game.native_player()?;
-    if let Some(remote) = &game.remote {
-        let own = remote.profile();
-        Some((
-            format!("{}#{own:032x}", remote.session.address.to_ascii_lowercase()),
-            own,
-        ))
+    if let Some(remote) = remote_session(game) {
+        Some((remote.scope(), remote.uuid))
     } else if !game.world_root.as_os_str().is_empty() {
         Some((format!("world:{}", game.world_root.to_string_lossy()), 0))
     } else {
@@ -388,20 +413,18 @@ fn now(c: &Client) -> u64 {
     c.started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
 }
 
-fn online(game: &mut Game<'_>) -> Vec<(u128, String)> {
-    game.remote_tab_players()
-        .map(|(players, _, _)| players.into_iter().map(|p| (p.uuid, p.name)).collect())
-        .unwrap_or_default()
+fn cached_online(game: &mut Game<'_>) -> Vec<(u128, String)> {
+    cached_online_with(&mut GameSession(game))
 }
 
-fn cached_online(game: &mut Game<'_>) -> Vec<(u128, String)> {
+fn cached_online_with(game: &mut impl SessionHost) -> Vec<(u128, String)> {
     if let Some(tab) = state(|c| {
         (!c.tab_cache.is_empty() && now(c).saturating_sub(c.tab_at) < 1000)
             .then(|| c.tab_cache.clone())
     }) {
         return tab;
     }
-    let tab = online(game);
+    let tab = game.session_players();
     state(|c| {
         c.tab_at = now(c);
         c.tab_cache = tab.clone();
@@ -2771,18 +2794,22 @@ pub(super) fn translation_relay() -> Option<claim_borders_relay_client::translat
 }
 
 fn start_network(game: &mut Game<'_>) -> Result<(), String> {
-    let tab = cached_online(game);
-    let remote = game.remote.as_ref().ok_or(tr!(
+    start_network_with(&mut GameSession(game))
+}
+
+fn start_network_with(game: &mut impl SessionHost) -> Result<(), String> {
+    let tab = cached_online_with(game);
+    let remote = game.remote_session().ok_or(tr!(
         "Relay работает после входа на игровой сервер.",
         "The relay works after joining a game server."
     ))?;
-    let uuid = remote.profile();
+    let uuid = remote.uuid;
     let name = tab
         .iter()
         .find(|(id, _)| *id == uuid)
         .map(|(_, n)| n.clone())
-        .unwrap_or_else(|| remote.session.name.clone());
-    let realm = websocket::realm_id(&remote.session.address);
+        .unwrap_or(remote.name);
+    let realm = websocket::realm_id(&remote.address);
     state(|c| {
         if c.network.is_some() {
             return Err(tr!(
@@ -2824,7 +2851,11 @@ fn start_network(game: &mut Game<'_>) -> Result<(), String> {
 }
 
 fn active_peers(game: &mut Game<'_>) -> Vec<(u128, String)> {
-    let tab = cached_online(game);
+    active_peers_with(&mut GameSession(game))
+}
+
+fn active_peers_with(game: &mut impl SessionHost) -> Vec<(u128, String)> {
+    let tab = cached_online_with(game);
     state(|c| {
         if !c.connected {
             return Vec::new();
@@ -2853,6 +2884,10 @@ const REKEY_HELLOS: u8 = 3;
 /// reset data folder): the new key is pinned automatically under the narrow rules of
 /// `relay_settings::rekey_target`, the session restarts, and the player is told.
 fn adopt_changed_identities(game: &mut Game<'_>) {
+    adopt_changed_identities_with(&mut GameSession(game));
+}
+
+fn adopt_changed_identities_with(game: &mut impl SessionHost) {
     // Once a second is plenty: a failed save must not retry on every game tick.
     if !state(|c| {
         let time = now(c);
@@ -2864,7 +2899,7 @@ fn adopt_changed_identities(game: &mut Game<'_>) {
     }) {
         return;
     }
-    let tab = cached_online(game);
+    let tab = cached_online_with(game);
     let notices = state(|c| {
         let mut found = Vec::new();
         if !c.connected {
@@ -2928,7 +2963,7 @@ fn adopt_changed_identities(game: &mut Game<'_>) {
     });
     for notice in notices {
         state(|c| c.menu_feedback = notice.clone());
-        game.native_chat(&format!("[Party] {notice}"));
+        game.session_notice(&format!("[Party] {notice}"));
     }
 }
 
@@ -3093,6 +3128,10 @@ fn receive_network(peer: websocket::Peer, body: String, tab: &[(u128, String)]) 
 }
 
 fn poll_network(game: &mut Game<'_>) {
+    poll_network_with(&mut GameSession(game));
+}
+
+fn poll_network_with(game: &mut impl SessionHost) {
     let events = state(|c| {
         let mut events = Vec::new();
         if let Some(handle) = &c.network {
@@ -3109,7 +3148,7 @@ fn poll_network(game: &mut Game<'_>) {
     if events.is_empty() {
         return;
     }
-    let tab = cached_online(game);
+    let tab = cached_online_with(game);
     for event in events {
         match event {
             websocket::Event::Connected { code } => {
@@ -3158,7 +3197,7 @@ fn poll_network(game: &mut Game<'_>) {
             websocket::Event::Message { peer, body } => {
                 if let Some(notice) = receive_network(peer, body, &tab) {
                     state(|c| c.menu_feedback = notice.clone());
-                    game.native_chat(&format!("[Party] {notice}"));
+                    game.session_notice(&format!("[Party] {notice}"));
                 }
             }
             websocket::Event::Disconnected { reason } => state(|c| {

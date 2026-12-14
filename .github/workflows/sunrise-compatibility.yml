@@ -1,5 +1,6 @@
 name: Validate Sunrise Dev client
-# Releases that change the Sunrise port wait for these checks. Two routes are checked:
+# Releases that change the Sunrise port wait for all these checks:
+#  - public-api: compile and test the public Hooks crate independently during adapter migration.
 #  - smod:  the shipping route. Generate the flat native project, pack the .smod and validate it offline
 #           with the SDK's cargo-sunrise-mod plus the SDK function index (what the launcher validates).
 #  - stage: the source route. Apply the bundle to the pinned Sunrise source and compile sunrise-client.
@@ -26,6 +27,28 @@ jobs:
           python-version: '3.12'
       - name: Sunrise must target the latest Dev release
         run: python3 tools/compatibility.py --sunrise-only --strict-sunrise
+  public-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Rust
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Compile and test public Hooks against the verified SDK API sources
+        run: python3 tools/sunrise.py public-check --fetch 2>&1 | tee sunrise-public-api.log
+      - name: Preserve public API diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sunrise-public-api-check
+          path: sunrise-public-api.log
   smod:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -69,7 +92,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev
       - name: Show the pins
-        run: python3 tools/compatibility.py
+        run: python3 tools/compatibility.py --sunrise-only --strict-sunrise
       - name: Fetch the pinned Sunrise Dev source
         run: |
           revision="$(python3 -c 'import json; print(json.load(open("compatibility.json"))["sunrise"]["revision"])')"

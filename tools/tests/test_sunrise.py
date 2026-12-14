@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 import zipfile
 
 spec = importlib.util.spec_from_file_location("sunrise", Path(__file__).resolve().parents[1] / "sunrise.py")
@@ -590,6 +591,19 @@ class SmodCheckTests(unittest.TestCase):
                 sunrise.command_smod_check(argparse.Namespace(smod=smod, sdk=tmp / "sdk", fetch=False))
             self.assertIn("pins differ", str(refused.exception))
             self.assertFalse(ran.exists())
+
+
+class PublicApiCheckTests(unittest.TestCase):
+    def test_another_sdk_is_refused_before_generating_or_compiling_the_public_crate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sdk = Path(temporary)
+            write(sdk, "sdk.json", json.dumps({"build": {"commit": "0" * 40}}))
+            write(sdk, "api/Cargo.toml", "[workspace]\n")
+            with patch.object(sunrise, "command_smod") as generate, patch.object(sunrise, "run") as compile:
+                with self.assertRaisesRegex(SystemExit, "another SDK build"):
+                    sunrise.command_public_check(argparse.Namespace(sdk=sdk, fetch=False))
+                generate.assert_not_called()
+                compile.assert_not_called()
 
 
 class StageAdaptationTests(unittest.TestCase):

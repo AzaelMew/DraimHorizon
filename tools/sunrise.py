@@ -9,6 +9,7 @@ bundle instead of keeping a second copy of the 88k lines:
   generate  write target/sunrise/mods/<id>/ (manifest + translated sources) for horizon-mixins
   smod      write the flat Sunrise native project (the shipping path, packed by tools/package_flat.py)
   smod-check  validation of the packed .smod with the SDK tool (compiles it) and function index
+  public-check  compile and test the public API crate independently of game-side mixins
   stage     generate, then apply it to the pinned Sunrise source with the pinned mixin tool
 
 Source of truth for differences: platforms/sunrise/platform.toml and platforms/sunrise/overlay/.
@@ -713,7 +714,7 @@ def sha256_file(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def fetch_sdk(compat, directory):
+def fetch_sdk(compat, directory, include_api=False):
     """The offline-check parts of the SDK release `sdk-<revision>`: sdk.json, the build data and the
     tool for this machine, each verified against the release's SHA256SUMS before it is unpacked."""
     base = f"{SDK_REPOSITORY}/releases/download/sdk-{compat['revision']}"
@@ -726,6 +727,8 @@ def fetch_sdk(compat, directory):
             sums[name.strip().lstrip("*")] = digest
     # Horizon's SDK release carries no prebuilt cargo-horizon-mod: its manifest rules are checked here instead.
     assets = [("sdk.json", None), ("build-data.tar.xz", "build-data")]
+    if include_api:
+        assets.append(("api-source.tar.xz", "api"))
     if S == "sunrise":
         assets.append((f"tool-{SDK_TARGET}.tar.xz", "tool"))
     for name, unpack in assets:
@@ -860,6 +863,30 @@ def command_smod_check(args):
             raise SystemExit(f"cargo-{S}-mod check refused {smod.name}:\n{result.stderr.strip()}")
     native = manifest["native"]
     print(f"{smod.name}: {len(native['mixin'])} mixins replaceable, {len(native['module'])} modules in the game crate")
+
+
+def command_public_check(args):
+    compat = target_compat()
+    sdk = args.sdk or sdk_directory(compat)
+    if args.fetch:
+        fetch_sdk(compat, sdk, include_api=True)
+    metadata = sdk / "sdk.json"
+    if not metadata.is_file() or not (sdk / "api" / "Cargo.toml").is_file():
+        raise SystemExit(f"no SDK API sources at {sdk}: pass --fetch")
+    if json.loads(metadata.read_text(encoding="utf-8"))["build"]["commit"] != compat["revision"]:
+        raise SystemExit("public API sources belong to another SDK build")
+    command_smod(argparse.Namespace(sunrise=None))
+    # Keep the shipping manifest and its complete native checks intact. This separate project
+    # checks only code registered through public Hooks; it is not acceptance of the package.
+    with tempfile.TemporaryDirectory(prefix="public-api-", dir=OUT) as temporary:
+        project = Path(temporary) / "mod"
+        shutil.copytree(OUT / "smod" / SMOD_ID, project)
+        cargo = project / "Cargo.toml"
+        cargo.write_text(cargo.read_text(encoding="utf-8") + "\n[workspace]\n", encoding="utf-8")
+        shutil.copytree(sdk / "api", project / f".{S}" / "sdk" / "api")
+        run(["cargo", "test", "--manifest-path", str(cargo), "--locked",
+             "--target-dir", str(OUT / "check-public")])
+    print("Public API crate tests passed; complete native package validation is still required.")
 
 
 def run(command, **kwargs):
@@ -1258,6 +1285,10 @@ def main():
     check_parser.add_argument("--sdk", type=Path, help="default: .local/sdk-<revision[:7]>")
     check_parser.add_argument("--fetch", action="store_true", help="download the SDK release sdk-<revision> first (SHA-256 verified)")
     check_parser.set_defaults(run=command_smod_check)
+    public_parser = sub.add_parser("public-check", help="compile and test public Hooks without game-side mixins")
+    public_parser.add_argument("--sdk", type=Path)
+    public_parser.add_argument("--fetch", action="store_true", help="fetch verified SDK API sources")
+    public_parser.set_defaults(run=command_public_check)
     resolve_parser = sub.add_parser("resolve")
     resolve_parser.add_argument("--sunrise", type=Path, required=True)
     resolve_parser.set_defaults(run=command_resolve)

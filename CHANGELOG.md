@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Introduce a shared session host for relay identity, player-list reads and local notices. Sunrise observes account/server boundaries through public `client_tick_pre` and `client_level_unload` events. Full social/menu dispatch migration remains pending.
+- Compile and test Sunrise's public API crate independently in CI without weakening the full native package and source-staging gates.
 - Validate native support-module destinations against the pinned SDK's indexed gameplay files, including Sunrise's split gameplay crates. Obsolete `sunrise-client/src/game.rs` destinations now fail preflight instead of being accepted by a path-prefix check.
 - Include same-name SDK candidates and their explicit refusal reasons in missing-hook diagnostics. Candidates are diagnostic hints only; no hook is automatically retargeted or accepted.
 

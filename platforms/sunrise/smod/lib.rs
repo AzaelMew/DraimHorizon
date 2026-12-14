@@ -1,7 +1,8 @@
 // Mod crate template: tools/sunrise.py smod appends `pub mod <name>;` for overlay/crate/*.rs.
 // Mod crate: runs in the game process. Game-side modules may call it as `mod_draimhorizon::...`.
 use mod_api::{
-    self, ClientHost, ClientLevelUnloadEvent, ComputeFovEvent, Hooks, HumanoidSetupAnimEvent,
+    self, ClientHost, ClientLevelUnloadEvent, ClientTickPreEvent, ComputeFovEvent, Hooks,
+    HumanoidSetupAnimEvent,
     MouseScrollingEvent, PlayerTurnEvent, RegisterClientCommandsEvent,
     RegisterClientTooltipComponentFactoriesEvent, Registrar, RegistrationContext,
     RenderFramePreEvent, RenderHandEvent, RenderTooltipGatherComponentsEvent,
@@ -9,10 +10,25 @@ use mod_api::{
 };
 
 #[derive(Default)]
-struct Mod;
+struct Mod {
+    session: std::sync::Mutex<client_host::SessionBoundary>,
+}
 
 #[mod_api::sunrise_mod]
 impl Hooks for Mod {
+    fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
+        use client_host::SessionHost as _;
+        let current = public_session::PublicSession(host).remote_session();
+        let changed = self
+            .session
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .observe(current.as_ref());
+        if changed {
+            pat::publish_hand(None);
+        }
+    }
+
     fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
         mod_entry::register(registrar);
     }
@@ -100,6 +116,7 @@ impl Hooks for Mod {
         mod_api::Flow::Continue
     }
     fn client_level_unload(&self, _: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
+        self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         pat::publish_hand(None);
     }
 }

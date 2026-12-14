@@ -44,6 +44,18 @@ rows, weaken the SDK gate or retarget to a different function merely to make val
 
 ## Next implementation boundary
 
+The first interface is implemented in `client_host.rs`: remote session metadata, player-list reads
+and local notices. Horizon's relay helpers now use it. Sunrise implements it with public
+`ClientSession`/`ClientTabList` reads and `chat_line`; public tick and level-unload events clear
+transient hand-render state on session changes. The concrete social state and menu controllers
+are still game-side and have not yet been connected to these public callbacks.
+
+The pinned public `ClientTabList::visit_entries` contract exposes at most the 80 drawn rows.
+That cannot establish a complete current-server roster on larger servers. The public adapter
+waits if the local UUID's name is unavailable; it does not invent an identity or substitute a
+display nickname. A full roster API or another verified public source is needed for complete
+Find Player and peer discovery on those servers.
+
 Move lifecycle, menu/input and social/relay dispatch onto public `Hooks` and `ClientHost` operations.
 That requires separating these shared controllers from their concrete `Game` field access, while
 keeping Horizon's adapter and persisted identity/consent data intact. Check each required host
