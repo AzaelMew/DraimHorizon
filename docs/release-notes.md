@@ -26,4 +26,6 @@ The approved native frame bridge now has a production foundation: it publishes o
 
 The outgoing direction button now uses only its public screen event, and the retired automation camera lease is removed. Other chat callbacks still include teleport, claim and completion observers and remain pending.
 
+HUD world markers and the live minimap now run on Sunrise's public path. The minimap reads terrain from the public chunk snapshots (no native hook), keeps the native look and colours, paints own and friends' claims, and shows waypoints, friends and coordinates. Mobs, the last-death marker, claim memory/observations and cave detection outside the Nether are not drawn yet, and the full-screen map is not ported.
+
 This is preparation work, not an installable public release. The Sunrise adapter still has 62 unsupported native hook rows. Those callbacks include gameplay behavior beyond the public J/Friends menu and cannot be removed without losing features. Horizon Nightly `7ec3f5b` passed SDK validation and staged compilation at the preceding menu revision; the generator changes require current-head verification. See `platforms/sunrise/dev-migration.md` for the current blockers.

@@ -2,6 +2,9 @@
 
 ## 1.0.1
 
+- Draw HUD world markers on Sunrise's public canvas: own waypoints and online friends with faces, crosshair distance, Lucide icons and scaled labels, hidden with F1. Horizon now builds the same markers through the shared `hud_markers` module.
+- Add the Sunrise public minimap: terrain scanned from public chunk snapshots within a per-tick budget, composed with the shared map shading, uploaded as a dynamic texture and drawn with the native frame, compass, scale bar, player arrow, claims, waypoints, friends and the coordinates chip. Mobs, the last-death marker, claim memory/observations and non-Nether cave detection are not yet included.
+- Restore formatting, Clippy and tests after retiring the automation tabs.
 - Keep the nickname-only chat hook on Sunrise's render crate after retiring the shared bot hook. Include it in the explicit SDK registry compilation probe.
 
 - Remove the entire Baritone tab and Experiments > Automation, including navigation, automatic mining/building, farm/drain/storage jobs and their input hooks, commands and hotkeys. Preserve existing saved data.
