@@ -25,12 +25,25 @@ const FAILURE_SHOWN: Duration = Duration::from_secs(60);
 /// Lines handed to `send_chat` whose `client_chat` echo has not come back yet.
 const OWN_LIMIT: usize = 16;
 
+fn packet_parts(prefix: &str, text: &str) -> Option<Vec<String>> {
+    if !prefix.is_empty() {
+        return model::split_after(prefix, text);
+    }
+    // ClientHost::send_chat interprets an initial slash as a command before firing client_chat.
+    // Reserve one UTF-16 unit so any split part can retain a space before a literal slash.
+    Some(model::split_after(" ", text)?.into_iter().map(|line| {
+        let body = line.strip_prefix(' ').expect("split prefix");
+        if body.starts_with('/') { line } else { body.to_owned() }
+    }).collect())
+}
+
 #[derive(Default)]
 struct State {
     scope: Option<String>,
     queue: model::Queue,
     worker: Option<Translator>,
     worker_targets: Option<TranslationTargets>,
+    worker_key: Option<String>,
     parts: VecDeque<String>,
     own: VecDeque<String>,
     clock: Option<Instant>,
@@ -62,9 +75,10 @@ impl State {
             .queue
             .push_after(prefix, body, now, translate, language)?;
         if translate {
-            if self.worker_targets != Some(targets) {
+            if self.worker_targets != Some(targets) || self.worker_key != key {
                 self.worker = None;
             }
+            self.worker_key = key.clone();
             let worker = self.worker.get_or_insert_with(|| {
                 Translator::with_policy(targets.outgoing, targets.policy(true), key, None)
             });
@@ -88,7 +102,7 @@ impl State {
         if self.parts.is_empty()
             && let Some((prefix, text, failed)) = self.queue.pop(now)
         {
-            let lines = model::split_after(&prefix, &text);
+            let lines = packet_parts(&prefix, &text);
             if failed || lines.is_none() {
                 self.failed_at = Some(Instant::now());
             }
@@ -135,16 +149,16 @@ fn settings_dir(host: &dyn ClientHost) -> std::path::PathBuf {
 }
 
 pub fn enabled(host: &dyn ClientHost) -> bool {
-    std::fs::read_to_string(settings_dir(host).join(ENABLED_SETTING))
-        .map(|v| v.trim() != "false")
-        .unwrap_or(true)
+    public_chat::settings(host).outgoing_enabled
 }
 
 fn set_enabled(host: &dyn ClientHost, on: bool) {
     let dir = settings_dir(host);
-    let _ = std::fs::create_dir_all(&dir).and_then(|()| {
+    if std::fs::create_dir_all(&dir).and_then(|()| {
         std::fs::write(dir.join(ENABLED_SETTING), if on { "true" } else { "false" })
-    });
+    }).is_ok() {
+        public_chat::state(|s| s.settings.outgoing_enabled = on);
+    }
 }
 
 /// Whether `body` goes through the provider: outgoing on, and the text needs this target.
@@ -330,6 +344,21 @@ pub fn pressed(host: &dyn ClientHost, size: [f32; 2], mouse: [f32; 2], button_in
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_text_and_split_parts_never_turn_into_commands() {
+        let mut state = State::default();
+        let id = state.queue.push("ordinary chat", 0, true).unwrap();
+        state.queue.complete(id, Some("/kill @a".into()));
+        state.clock = Some(Instant::now() - Duration::from_secs(5));
+        assert_eq!(state.next_part().as_deref(), Some(" /kill @a"));
+        let text = format!("{} /op Mallory", "x".repeat(255));
+        let parts = packet_parts("", &text).unwrap();
+        assert_eq!(parts.len(), 2);
+        assert_eq!(parts[1], " /op Mallory");
+        assert!(parts.iter().all(|p| !p.starts_with('/') && p.encode_utf16().count() <= 256));
+        assert_eq!(packet_parts("/msg Alex ", "/op Mallory").unwrap(), ["/msg Alex /op Mallory"]);
+    }
 
     fn targets() -> TranslationTargets {
         TranslationTargets::load(Some("en"), Some("en"), Language::English)

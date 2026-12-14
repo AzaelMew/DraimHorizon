@@ -1,6 +1,8 @@
 ## DraimHorizon 1.0.1 preparation
 
-The managed relay deployment candidate includes isolated Compose/TLS configuration on port 9443 and operator validation/rollback instructions in `relay/DEPLOY-MANAGED.md`. It has not been deployed to the owner's host. Deployment archives include templates but exclude local environment files and certificate keys.
+The managed relay is deployed on port 9443 with verified TLS, signed authentication, encrypted bidirectional routing and realm isolation using ephemeral protocol clients. Targeted certificate renewal passed its simulation. Operator validation/rollback instructions are in `relay/DEPLOY-MANAGED.md`. Deployment archives include templates but exclude local environment files and certificate keys. Actual cross-client gameplay acceptance is still pending.
+
+The Sunrise public adapter now includes a recorded GUI canvas, chat cards, account/server-scoped chat history, incoming translation and queued outgoing translation through the public host. Capture and reply handlers recheck the session before use. Translated text that begins a split packet with a slash stays chat text; it cannot execute as a command. Full package and launcher acceptance are still required.
 
 Both packages use `wss://relay-horizon.draimcido.net:9443/v1/relay` automatically after joining a game server, unless auto-connect was disabled. Network settings show connection status, retry, disconnect and auto-connect; players do not enter an address or token. Local identities, contacts, friendships and consent settings keep their existing storage. The former private relay settings file is retained for rollback and its credentials are not forwarded. Private Shared DeepL fallback is disabled; personal DeepL keys remain usable.
 

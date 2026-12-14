@@ -59,15 +59,7 @@ pub fn reset() {
 }
 
 fn appearance(host: &dyn ClientHost) -> style::Preferences {
-    let dir = crate::data_storage::settings_data_dir(|| {
-        host.instance_dir()
-            .join("sunrise-mods/.sunrise-mod-data")
-            .join(ID)
-    });
-    std::fs::read_to_string(dir.join("appearance"))
-        .ok()
-        .and_then(|raw| style::Preferences::decode(&raw).ok())
-        .unwrap_or_default()
+    public_chat::settings(host).appearance
 }
 
 /// Whether the cards replace the vanilla chat now.
@@ -75,7 +67,7 @@ fn active(host: &dyn ClientHost) -> Option<Settings> {
     if !host.on(ID) {
         return None;
     }
-    let settings = public_chat::state(|s| s.settings.clone());
+    let settings = public_chat::settings(host);
     settings.modern.then_some(settings)
 }
 

@@ -38,6 +38,8 @@ pub struct Settings {
     pub modern: bool,
     pub translate: bool,
     pub translation: TranslationTargets,
+    pub appearance: crate::ui_style::Preferences,
+    pub outgoing_enabled: bool,
     /// The player's own DeepL key, kept local; never shown or logged.
     deepl_key: Option<String>,
 }
@@ -51,6 +53,8 @@ impl Default for Settings {
             modern: true,
             translate: true,
             translation: TranslationTargets::load(None, None, Language::default()),
+            appearance: crate::ui_style::Preferences::default(),
+            outgoing_enabled: true,
             deepl_key: None,
         }
     }
@@ -75,6 +79,10 @@ impl Settings {
         Self {
             language,
             translation,
+            appearance: read("appearance")
+                .and_then(|raw| crate::ui_style::Preferences::decode(&raw).ok())
+                .unwrap_or_default(),
+            outgoing_enabled: read("chat_outgoing_en").as_deref() != Some("false"),
             deepl_key: read("deepl_api_key").filter(|key| valid_deepl_key(key)),
             preferences: read("chat_preferences")
                 .and_then(|raw| options::Preferences::decode(&raw).ok())
@@ -270,6 +278,16 @@ impl State {
         self.translator = None;
     }
 
+    fn follow_scope(&mut self, current: Option<String>) -> bool {
+        if self.archive_scope == current {
+            return false;
+        }
+        self.reset();
+        self.archive_generation = self.archive_generation.wrapping_add(1);
+        self.archive_scope = current;
+        true
+    }
+
     /// Take finished translations and offer new lines to the worker, as the native cards do
     /// each frame. The worker runs on its own threads; this only moves queued results.
     fn translate(&mut self, show_players: bool) {
@@ -384,6 +402,10 @@ fn load_settings(host: &dyn ClientHost) {
             .map(|v| v.trim().to_owned())
     });
     state(|s| {
+        if s.settings.translation != settings.translation || s.settings.deepl_key != settings.deepl_key {
+            s.translator = None;
+            s.plan.reset();
+        }
         s.feed.reconfigure(settings.preferences);
         s.settings = settings;
         s.loaded = true;
@@ -393,6 +415,11 @@ fn load_settings(host: &dyn ClientHost) {
 /// Forget the loaded settings so the next line reads the files again (after the menu saved them).
 pub fn reload_settings() {
     state(|s| s.loaded = false);
+}
+
+pub fn settings(host: &dyn ClientHost) -> Settings {
+    load_settings(host);
+    state(|s| s.settings.clone())
 }
 
 /// The connection's scope: the remote server and the account, `None` in singleplayer.
@@ -446,37 +473,38 @@ fn friends() -> Vec<String> {
 /// Once a client tick: follow the connection's history scope and save the feed every few seconds.
 pub fn tick(host: &dyn ClientHost) {
     if !host.on(ID) {
-        state(|s| {
-            if s.archive_scope.is_some() {
-                s.reset();
-            }
-        });
-        return;
-    }
-    let current = archive_scope(host);
-    let show_players = host.chat_options().visibility == 0;
-    if state(|s| s.archive_scope == current) {
-        state(|s| {
-            s.poll_archive();
-            if s.archive_saved.elapsed() >= SAVE_EVERY {
-                s.save_archive(false);
-            }
-            s.translate(show_players);
-        });
+        state(State::reset);
         return;
     }
     load_settings(host);
+    follow_scope(host);
+    let show_players = host.chat_options().visibility == 0;
+    state(|s| {
+        s.poll_archive();
+        if s.archive_saved.elapsed() >= SAVE_EVERY {
+            s.save_archive(false);
+        }
+        s.translate(show_players);
+    });
+}
+
+// Capture and commands can arrive before the first tick of a new account/server.
+fn follow_scope(host: &dyn ClientHost) {
+    let current = archive_scope(host);
+    if state(|s| s.archive_scope == current) {
+        return;
+    }
     let root = host.config_dir().join("claim_borders").join("chat-history");
     state(|s| {
-        s.reset();
-        if s.archive.is_none() {
+        if !s.follow_scope(current) {
+            return;
+        }
+        if s.archive_scope.is_some() && s.archive.is_none() {
             match archive::Worker::new(root) {
                 Ok(worker) => s.archive = Some(worker),
                 Err(_) => eprintln!("[DraimHorizon] Cannot initialize local chat history"),
             }
         }
-        s.archive_generation = s.archive_generation.wrapping_add(1);
-        s.archive_scope = current;
         if let (Some(worker), Some(scope)) = (&s.archive, &s.archive_scope) {
             s.archive_loading = worker.load(scope.clone(), s.archive_generation);
         }
@@ -495,6 +523,7 @@ pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Te
         return false;
     }
     load_settings(host);
+    follow_scope(host);
     let line = host.text_string(message);
     let component = text_json(message);
     let whisper = !system
@@ -525,7 +554,11 @@ pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Te
 
 /// `/r` and `/reply`: whisper the last player who whispered in this connection.
 pub fn reply_command(host: &mut dyn ClientHost, invocation: &CommandInvocation) -> Option<i32> {
+    if !host.on(ID) {
+        return None;
+    }
     load_settings(&*host);
+    follow_scope(&*host);
     let body = invocation
         .arguments
         .iter()
@@ -612,6 +645,24 @@ pub fn text_json(text: &Text) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_account_or_server_cannot_reuse_chat_or_reply_targets_before_its_first_tick() {
+        let mut state = State::default();
+        assert!(state.follow_scope(Some("server:first#account-a".into())));
+        let component = text_json(&whisper("commands.message.display.incoming", "Alex", "hi"));
+        state.capture("Alex whispers to you: hi", Some((&component, false)), true);
+        assert!(!state.follow_scope(Some("server:first#account-a".into())));
+        assert_eq!(state.feed.entries.len(), 1);
+        let generation = state.archive_generation;
+        assert!(state.follow_scope(Some("server:first#account-b".into())));
+        assert!(state.feed.entries.is_empty());
+        assert_eq!(state.feed.last_whisper_sender, None);
+        assert!(state.archive_generation > generation);
+        state.capture("<Sam> new account", None, true);
+        assert!(state.follow_scope(Some("server:second#account-b".into())));
+        assert!(state.feed.entries.is_empty());
+    }
 
     fn whisper(key: &str, name: &str, body: &str) -> Text {
         Text::translate(key, vec![Text::literal(name), Text::literal(body)])
