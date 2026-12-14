@@ -1,5 +1,7 @@
 ## DraimHorizon 1.0.1 preparation
 
+The Sunrise minimap checks the current account, server, world epoch and dimension before drawing cached terrain or marks. Missing player reads clear the transient cache; failed texture uploads cannot display a previous world's image. Long coordinate text stays within its chip and screen bounds.
+
 Nickname completion uses each client's own render-crate callback. The Sunrise SDK registry probe now compiles this adapter alongside the native frame bridge; complete shipping-package validation remains mandatory.
 
 - Remove the entire Baritone tab and Experiments > Automation, including navigation, automatic mining/building, farm/drain/storage jobs and their input hooks, commands and hotkeys. Preserve existing saved data.

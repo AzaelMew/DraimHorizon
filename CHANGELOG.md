@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Bind Sunrise's live minimap to the local player, server and world epoch, including single-player saves. Hide stale terrain across transitions or failed texture uploads, and clip coordinate chips within compact GUI bounds.
+
 - Draw HUD world markers on Sunrise's public canvas: own waypoints and online friends with faces, crosshair distance, Lucide icons and scaled labels, hidden with F1. Horizon now builds the same markers through the shared `hud_markers` module.
 - Add the Sunrise public minimap: terrain scanned from public chunk snapshots within a per-tick budget, composed with the shared map shading, uploaded as a dynamic texture and drawn with the native frame, compass, scale bar, player arrow, claims, waypoints, friends and the coordinates chip. Mobs, the last-death marker, claim memory/observations and non-Nether cave detection are not yet included.
 - Restore formatting, Clippy and tests after retiring the automation tabs.

@@ -30,12 +30,36 @@ const PREFERENCES_EVERY: Duration = Duration::from_secs(2);
 /// Chunks scanned around the player at most (the native radius is bounded by render distance).
 const RADIUS_LIMIT: i32 = 8;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Owner {
+    account: u128,
+    epoch: u64,
+    server: Option<String>,
+}
+
+fn owner(host: &dyn ClientHost) -> Option<Owner> {
+    let player = host.local_player()?;
+    Some(Owner {
+        account: player.uuid(),
+        epoch: player.entity().epoch().get(),
+        server: host
+            .client_session()
+            .client_server()
+            .and_then(|server| server.address)
+            .map(|address| address.to_ascii_lowercase()),
+    })
+}
+
+fn same_scope(scope: Option<&(Owner, String, Layer)>, current: &Owner, dimension: &str) -> bool {
+    scope.is_some_and(|(owner, saved_dimension, _)| owner == current && saved_dimension == dimension)
+}
+
 struct State {
     preferences: model::Preferences,
     preferences_at: Option<Instant>,
     scanner: Scanner,
     tiles: BTreeMap<(i32, i32), history::Tile>,
-    scope: Option<(String, String, Layer)>,
+    scope: Option<(Owner, String, Layer)>,
     palette: Vec<u32>,
     texture: bool,
     shown: Option<Shown>,
@@ -223,6 +247,7 @@ pub fn reset(host: &mut dyn ClientHost) {
         s.tiles.clear();
         s.scope = None;
         s.shown = None;
+        s.marks = std::sync::Arc::new(Vec::new());
         s.texture = false;
         had
     });
@@ -243,6 +268,7 @@ pub fn tick(host: &mut dyn ClientHost) {
         return;
     }
     let Some(player) = host.local_player() else {
+        reset(host);
         return;
     };
     let reads = (|| {
@@ -254,11 +280,15 @@ pub fn tick(host: &mut dyn ClientHost) {
         Some((position, dimension, level, yaw))
     })();
     let Some((position, dimension, level, yaw)) = reads else {
+        reset(host);
         return;
     };
-    let scope = crate::frame_bridge::scope(&*host)
-        .map(|s| format!("{}#{:032x}#{}", s.address, s.uuid, s.epoch))
-        .unwrap_or_else(|| "local".into());
+    let Some(scope) = owner(&*host) else {
+        reset(host);
+        return;
+    };
+    let expected_owner = scope.clone();
+    let expected_dimension = dimension.clone();
     let head = (position[1] + 1.62).floor() as i32;
     let covered = dimension == "minecraft:the_nether";
     let layer = p
@@ -284,6 +314,7 @@ pub fn tick(host: &mut dyn ClientHost) {
             s.scanner.clear();
             s.tiles.clear();
             s.shown = None;
+            s.marks = std::sync::Arc::new(Vec::new());
             s.scope = Some(key);
         }
         let before = Instant::now();
@@ -366,7 +397,20 @@ pub fn tick(host: &mut dyn ClientHost) {
     } else {
         host.create_dynamic_texture(&id, SIZE as u32, SIZE as u32, 1, &pixels)
     };
-    state(|s| s.texture = uploaded.is_ok() || created);
+    if owner(&*host).as_ref() != Some(&expected_owner) {
+        reset(host);
+        return;
+    }
+    state(|s| {
+        if same_scope(s.scope.as_ref(), &expected_owner, &expected_dimension) {
+            s.texture = uploaded.is_ok() || created;
+            if uploaded.is_err() {
+                // An old allocation can still contain the previous world's image.
+                // Keep it allocated for a later update, but do not draw it.
+                s.shown = None;
+            }
+        }
+    });
 }
 
 /// The minimap's rectangle on a GUI of `size`, in its corner (0 top left, 1 top right,
@@ -391,11 +435,21 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
     if !host.on(ID) || host.hud_mode() != HudMode::AllVisible {
         return;
     }
+    let Some(current) = owner(host) else {
+        return;
+    };
+    let Some(dimension) = host
+        .local_player()
+        .and_then(|player| player.dimension(host))
+        .map(|dimension| dimension.to_string())
+    else {
+        return;
+    };
     let (p, shown, texture, marks, friend_color) = state(|s| {
         (
             s.preferences,
             s.shown,
-            s.texture,
+            s.texture && same_scope(s.scope.as_ref(), &current, &dimension),
             s.marks.clone(),
             s.friend_color,
         )
@@ -406,12 +460,7 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
     let measure = HostMeasure(host);
     let prefs = crate::public_chat::settings(host).appearance;
     let language = crate::public_chat::state(|s| s.settings.language);
-    let uuid = host.local_player().map(|player| player.uuid());
-    let dimension = host
-        .local_player()
-        .and_then(|player| player.dimension(host))
-        .map(|d| d.to_string())
-        .unwrap_or_default();
+    let uuid = Some(current.account);
     let mouse = host.cursor();
     let _ = draw.draw_gui(&mut |canvas| {
         let mut recording = Canvas::new(canvas.size());
@@ -589,21 +638,12 @@ fn coordinates(
         .map(|(_, _, axes)| tag_w + row_w(ui, axes))
         .fold(0.0, f32::max);
     let screen = ui.canvas.size();
-    let width = (inner + 14.0).min(screen[0] - 12.0);
     let height = if rows.len() > 1 { 30.0 } else { 16.0 };
-    let x = if corner % 2 == 0 {
-        map[0]
-    } else {
-        map[0] + map[2] - width
-    };
-    let y = if corner < 2 {
-        map[1] + map[3] + 3.0
-    } else {
-        map[1] - height - 3.0
-    };
+    let [x, y, width, height] = coordinate_rect(screen, map, corner, inner + 14.0, height);
     ui.rounded([x, y, width, height], 4.0, 0xe0182230);
     let accent = ui.prefs.accent.color();
     ui.fill([x + 5.0, y + 4.0, 2.0, height - 8.0], 0xff000000 | accent);
+    ui.canvas.push_clip([x + 9.0, y, x + width - 3.0, y + height]);
     for (i, (tag, tag_color, axes)) in rows.iter().enumerate() {
         let ty = y + 4.0 + i as f32 * 13.0;
         let mut tx = x + 10.0;
@@ -618,6 +658,34 @@ fn coordinates(
             tx += ui.width(value) + 9.0;
         }
     }
+    ui.canvas.pop();
+}
+
+fn coordinate_rect(
+    screen: [f32; 2],
+    map: [f32; 4],
+    corner: u8,
+    width: f32,
+    height: f32,
+) -> [f32; 4] {
+    let width = width.min((screen[0] - 12.0).max(1.0));
+    let height = height.min((screen[1] - 8.0).max(1.0));
+    let x = if corner % 2 == 0 {
+        map[0]
+    } else {
+        map[0] + map[2] - width
+    };
+    let y = if corner < 2 {
+        map[1] + map[3] + 3.0
+    } else {
+        map[1] - height - 3.0
+    };
+    [
+        x.clamp(0.0, (screen[0] - width).max(0.0)),
+        y.clamp(0.0, (screen[1] - height).max(0.0)),
+        width,
+        height,
+    ]
 }
 
 /// Waypoint icons and friends' faces, as the native minimap draws them; a friend under the
@@ -707,6 +775,59 @@ mod tests {
     impl Measure for Fixed {
         fn width(&self, text: &str) -> f32 {
             text.chars().count() as f32 * 6.0
+        }
+    }
+
+    #[test]
+    fn terrain_cannot_cross_accounts_servers_worlds_or_dimensions() {
+        let current = Owner {
+            account: 1,
+            epoch: 2,
+            server: Some("play.example".into()),
+        };
+        let scope = (current.clone(), "minecraft:overworld".into(), Layer::Surface);
+        assert!(same_scope(Some(&scope), &current, "minecraft:overworld"));
+        assert!(!same_scope(None, &current, "minecraft:overworld"));
+        assert!(!same_scope(Some(&scope), &current, "minecraft:the_nether"));
+        for other in [
+            Owner { account: 3, ..current.clone() },
+            Owner { epoch: 4, ..current.clone() },
+            Owner { server: Some("other.example".into()), ..current.clone() },
+        ] {
+            assert!(!same_scope(Some(&scope), &other, "minecraft:overworld"));
+        }
+        let local = Owner { server: None, ..current };
+        let local_scope = (local.clone(), "minecraft:overworld".into(), Layer::Surface);
+        let another_save = Owner { epoch: 5, ..local.clone() };
+        assert!(same_scope(Some(&local_scope), &local, "minecraft:overworld"));
+        assert!(!same_scope(Some(&local_scope), &another_save, "minecraft:overworld"));
+    }
+
+    #[test]
+    fn long_coordinates_stay_clipped_inside_a_compact_gui() {
+        for corner in 0..4 {
+            let screen = [240.0, 200.0];
+            let map = rect(screen, &model::Preferences {
+                corner,
+                size: 192,
+                ..model::Preferences::default()
+            });
+            let mut canvas = Canvas::new(screen);
+            let mut ui = Ui {
+                canvas: &mut canvas,
+                measure: &Fixed,
+                prefs: crate::ui_style::Preferences::default(),
+            };
+            coordinates(&mut ui, map, corner, "minecraft:the_nether",
+                [-29_999_999.0, -64.0, 29_999_999.0], crate::language::Language::Russian);
+            let ops = canvas.finish();
+            let (clip, children) = ops.iter().find_map(|op| match op {
+                Op::Scope { scissor: Some(clip), children, .. } => Some((*clip, children)),
+                _ => None,
+            }).expect("coordinate text must have its own clip");
+            assert!(clip[0] >= 0.0 && clip[1] >= 0.0);
+            assert!(clip[0] + clip[2] <= screen[0] && clip[1] + clip[3] <= screen[1]);
+            assert!(children.iter().any(|op| matches!(op, Op::Text { .. })));
         }
     }
 
