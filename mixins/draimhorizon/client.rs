@@ -2636,7 +2636,7 @@ fn start_network_with(game: &mut impl SessionHost) -> Result<(), String> {
             access_token: settings.access_token.clone(),
         })?;
         c.manual_off = false;
-        c.network = Some(handle);
+        c.network = Some(Box::new(handle));
         c.relay = Relay::WebSocket;
         c.connected = false;
         c.network_status = NetStatus::Connecting;

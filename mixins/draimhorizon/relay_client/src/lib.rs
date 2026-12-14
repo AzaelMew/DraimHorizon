@@ -2,6 +2,8 @@
 //! UUIDs and names are self-claimed. Callers must pair identity codes out of band.
 mod crypto;
 pub mod language;
+pub mod relay_types;
+pub use relay_types::{Event, Peer};
 pub mod translation;
 mod websocket;
 use crypto::{Identity, Verified, string};
@@ -26,20 +28,6 @@ pub struct Config {
     pub name: String,
     pub identity_path: PathBuf,
     pub access_token: Option<String>,
-}
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Peer {
-    pub code: String,
-    pub uuid: u128,
-    pub name: String,
-}
-#[derive(Clone, Debug)]
-pub enum Event {
-    Connected { code: String },
-    Peers(Vec<Peer>),
-    Message { peer: Peer, body: String },
-    Disconnected { reason: String },
-    Notice { message: String },
 }
 struct Command {
     peer_code: String,
@@ -135,6 +123,16 @@ impl Handle {
             .map_err(|e| format!("relay queue unavailable: {e}"))
     }
 }
+impl relay_types::Transport for Handle {
+    fn try_event(&self) -> Option<Event> {
+        Handle::try_event(self)
+    }
+
+    fn send(&self, peer_code: &str, body: &str) -> Result<(), String> {
+        Handle::send(self, peer_code, body)
+    }
+}
+
 impl Drop for Handle {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);

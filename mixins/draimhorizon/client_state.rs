@@ -1,7 +1,7 @@
 // Shared process-local state. Both native adapters use this one owner; persisted formats stay unchanged.
-use claim_borders_relay_client as websocket;
-use claim_borders_relay_client::translation::Language;
 use crate::{claims, party, relay_settings, visualization, waypoints};
+use claim_borders_relay_client::relay_types as websocket;
+use claim_borders_relay_client::translation::Language;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
@@ -65,7 +65,7 @@ pub struct Client {
     pub own_claims: Option<Vec<claims::Claim>>,
     pub controls: VecDeque<party::Outbound>,
     pub pages: VecDeque<party::Outbound>,
-    pub network: Option<websocket::Handle>,
+    pub network: Option<Box<dyn websocket::Transport>>,
     pub pins: Option<relay_settings::PinStore>,
     pub connected: bool,
     pub own_code: String,
@@ -172,7 +172,23 @@ mod tests {
             name: "Player".into(),
         };
         assert!(observe(&mut boundary, Some(&session)));
+        let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        struct TestTransport(std::sync::Arc<std::sync::atomic::AtomicBool>);
+        impl websocket::Transport for TestTransport {
+            fn try_event(&self) -> Option<websocket::Event> {
+                None
+            }
+            fn send(&self, _: &str, _: &str) -> Result<(), String> {
+                Ok(())
+            }
+        }
+        impl Drop for TestTransport {
+            fn drop(&mut self) {
+                self.0.store(true, std::sync::atomic::Ordering::Release);
+            }
+        }
         state(|c| {
+            c.network = Some(Box::new(TestTransport(cancelled.clone())));
             c.scope = session.scope();
             c.connected = true;
             c.pending_codes.insert(2, "unaccepted-key".into());
@@ -181,8 +197,10 @@ mod tests {
         });
         assert!(!observe(&mut boundary, Some(&session)));
         state(|c| assert!(c.connected && c.pending_codes.contains_key(&2)));
+        assert!(!cancelled.load(std::sync::atomic::Ordering::Acquire));
         session.uuid = 3;
         assert!(observe(&mut boundary, Some(&session)));
+        assert!(cancelled.load(std::sync::atomic::Ordering::Acquire));
         state(|c| {
             assert!(!c.connected && c.scope.is_empty());
             assert!(c.pending_codes.is_empty() && c.tab_cache.is_empty());

@@ -1,3 +1,5 @@
+crate_move = ["relay_client/src/relay_types.rs"]
+
 # Public callbacks and native adapters share one state owner and the same model types.
 [module_override.client-state]
 to_crate = true
@@ -61,3 +63,13 @@ id = "public-state-waypoints"
 file = "crates/sunrise-client-gameplay/src/game.rs"
 name = "claim_borders_waypoints"
 source = "public_state/waypoints.rs"
+
+[[rewrite]]
+pattern = 'claim_borders_relay_client::relay_types'
+replace = 'crate::relay_types'
+files = ["client_state.rs"]
+
+[[rewrite]]
+pattern = '(?m)^pub mod relay_types;$'
+replace = 'pub use mod_draimhorizon::relay_types;'
+files = ["relay_client/src/lib.rs"]

@@ -10,7 +10,7 @@ reason = "the pat gesture's pure model belongs to the mod crate"
 [[rewrite]]
 pattern = '''claim_borders_relay_client::translation::Language'''
 replace = '''crate::language::Language'''
-files = ["patting.rs"]
+files = ["patting.rs", "client_state.rs", "runtime.rs", "waypoints.rs"]
 
 [[rewrite]]
 pattern = '''(crate::game|super)::claim_borders_patting::'''
