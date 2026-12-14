@@ -1,7 +1,10 @@
 // Mod crate template: tools/sunrise.py smod appends `pub mod <name>;` for overlay/crate/*.rs.
 // Mod crate: runs in the game process. Game-side modules may call it as `mod_draimhorizon::...`.
 use mod_api::{
-    self, ClientHost, ClientLevelUnloadEvent, ClientTickPreEvent, ComputeFovEvent, Hooks,
+    self, ClientChatEvent, ClientChatReceivedEvent, ClientHost, ClientLevelUnloadEvent,
+    ClientTickPreEvent,
+    ComputeFovEvent, GuiLayerPreEvent, Hooks, ScreenClosingEvent, ScreenInitPostEvent,
+    ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent,
     HumanoidSetupAnimEvent,
     MouseScrollingEvent, PlayerTurnEvent, RegisterClientCommandsEvent,
     RegisterClientTooltipComponentFactoriesEvent, Registrar, RegistrationContext,
@@ -28,6 +31,88 @@ impl Hooks for Mod {
         }
         if let Some(session) = current.as_ref() {
             public_session::initialize(host, session);
+        }
+        public_chat::tick(&*host);
+        public_outgoing::tick(host);
+    }
+
+    fn client_chat(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut ClientChatEvent<'_>,
+    ) -> mod_api::Flow {
+        if public_outgoing::typed(host, event.message.as_str()) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+
+    fn client_chat_received(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut ClientChatReceivedEvent<'_>,
+    ) -> mod_api::Flow {
+        if public_chat::received(&*host, event.system, event.overlay, event.message) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+
+    // Chat cards replace the vanilla chat layer; the screen hooks track the chat screen and its
+    // wheel and clicks over the cards. Other screen features chain their own calls here.
+    fn gui_layer_pre(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut GuiLayerPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if public_chat_view::gui_layer(host, event.layer, event.draw) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+    fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        public_chat_view::screen_shown(event.screen, true);
+        if event.screen.id == "chat" && host.on("draimhorizon") {
+            public_outgoing::layout_input(event.screen, event.widgets);
+        }
+    }
+    fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
+        public_chat_view::screen_shown(event.screen, false);
+    }
+    fn screen_mouse_scrolled_pre(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut ScreenMouseScrolledPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if public_chat_view::scrolled(&*host, event.screen, event.scroll[1]) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+    fn screen_mouse_button_pressed_pre(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut ScreenMouseButtonPressedPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if event.screen.id == "chat"
+            && host.on("draimhorizon")
+            && public_outgoing::pressed(
+                &*host,
+                [event.screen.rect[2], event.screen.rect[3]],
+                event.screen.mouse,
+                event.button,
+            )
+        {
+            return mod_api::Flow::Cancel;
+        }
+        if public_chat_view::pressed(&*host, event.screen, event.button) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
         }
     }
 
@@ -96,7 +181,14 @@ impl Hooks for Mod {
     }
     // Sunrise builds the screen-render view (and calls `native_screen_render_post`, where the
     // `menu-render` injection draws the mod screens) only while a mod listens to the hook.
-    fn screen_render_post(&self, _: &dyn ClientHost, _: &mut ScreenRenderPostEvent<'_>) {}
+    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+        // The outgoing-translation button on the chat screen.
+        if event.screen.id == "chat" && host.on("draimhorizon") {
+            public_chat_view::draw_on_screen(host, event.draw, |host, ui| {
+                public_outgoing::draw(host, ui, event.screen.mouse)
+            });
+        }
+    }
     // Likewise the humanoid observer, where the `pat-arm` injection blends the patting arm.
     fn humanoid_setup_anim(&self, _: &dyn ClientHost, _: &mut HumanoidSetupAnimEvent<'_>) {}
     // The menu mixin receives typed characters only while a mod listens.
@@ -120,6 +212,9 @@ impl Hooks for Mod {
     fn client_level_unload(&self, _: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
+        public_chat::level_unload();
+        public_chat_view::reset();
+        public_outgoing::reset();
         pat::publish_hand(None);
     }
 }

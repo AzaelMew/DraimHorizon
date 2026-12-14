@@ -217,17 +217,17 @@ class SmodTests(unittest.TestCase):
     def test_relay_files_become_nested_modules_with_rewritten_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp)
-            write(src, "lib.rs", "//! doc\nmod crypto;\npub mod translation;\nmod websocket;\npub struct Config;\n")
+            write(src, "lib.rs", "//! doc\nmod crypto;\npub mod translation;\npub mod translation_languages;\nmod websocket;\npub struct Config;\n")
             write(src, "crypto.rs", "use crate::Config;\n")
             write(src, "websocket.rs", f"fn r() {{ {sunrise.ROOTS_OLD}; }}\n")
-            write(src, "translation.rs", 'use crate::websocket::Url;\n#[path = "translation_languages.rs"]\nmod languages;\n')
-            write(src, "translation_languages.rs", "use super::Language;\n")
+            write(src, "translation.rs", "use crate::websocket::Url;\n")
+            write(src, "translation_languages.rs", "use crate::translation_text::Language;\n")
             out = sunrise.inline_relay(src)
             public = sunrise.inline_relay(src, "crate::relay_transport", public=True)
         prefix = "crate::game::claim_borders_relay_client"
         self.assertIn(f"mod crypto {{\nuse {prefix}::Config;", out)
         self.assertIn(f"pub mod translation {{\nuse {prefix}::websocket::Url;", out)
-        self.assertIn("mod languages {\nuse super::Language;", out)
+        self.assertIn(f"pub mod translation_languages {{\nuse {prefix}::translation_text::Language;", out)
         self.assertIn("mod_draimhorizon::tls_roots_der()", out)
         self.assertNotIn("webpki_roots", out)
         self.assertNotIn("mod crypto;", out)

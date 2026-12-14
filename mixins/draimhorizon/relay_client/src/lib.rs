@@ -5,6 +5,8 @@ pub mod language;
 pub mod relay_types;
 pub use relay_types::{Event, Peer};
 pub mod translation;
+pub mod translation_languages;
+pub mod translation_text;
 mod websocket;
 use crypto::{Identity, Verified, string};
 use serde_json::{Value, json};

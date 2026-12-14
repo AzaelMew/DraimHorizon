@@ -583,10 +583,10 @@ def inline_relay(src, relay_path=RELAY_PATH, public=False):
 
     nested = {
         "crypto": "crypto.rs", "language": "language.rs", "translation": "translation.rs",
+        "translation_languages": "translation_languages.rs", "translation_text": "translation_text.rs",
         "relay_types": "relay_types.rs",
         "websocket": "websocket.rs",
     }
-    parts = {"languages": "translation_languages.rs"}
 
     def expand(text, files):
         text = re.sub(r"^#\[path\s*=\s*\"[^\"]+\"\]\n", "", text, flags=re.M)
@@ -594,10 +594,7 @@ def inline_relay(src, relay_path=RELAY_PATH, public=False):
             file = files.get(match["name"])
             if file is None:
                 return match[0]
-            body = load(file)
-            if file == "translation.rs":
-                body = expand(body, parts)
-            return f"{match['pub'] or ''}mod {match['name']} {{\n{body}\n}}"
+            return f"{match['pub'] or ''}mod {match['name']} {{\n{load(file)}\n}}"
         return INLINE_DECL.sub(swap, text)
 
     return expand(load("lib.rs"), nested)

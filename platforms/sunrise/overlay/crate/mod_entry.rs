@@ -155,7 +155,13 @@ pub fn register(registrar: &mut dyn Registrar) {
 pub fn commands(out: &mut Vec<ClientCommandRegistration>) {
     // Game-side handlers consume these before the dispatcher. Fail locally if
     // a declared command ever reaches its executor instead of forwarding it.
-    out.extend(
-        USAGES.iter().map(|usage| Command::new(usage).executes_client(|_, _| None)),
-    );
+    out.extend(USAGES.iter().map(|usage| {
+        let command = Command::new(usage);
+        // The public chat answers /r itself: no game-side handler can take it on this build.
+        if usage.starts_with("r ") || usage.starts_with("reply ") {
+            command.executes_client(crate::public_chat::reply_command)
+        } else {
+            command.executes_client(|_, _| None)
+        }
+    }));
 }
