@@ -7,7 +7,6 @@ use super::Game;
 use horizon_core::random::LegacyRandom;
 use horizon_client::items::ItemStack;
 use std::collections::HashSet;
-use std::sync::Arc;
 
 /// Every block state id the lookup stands for (`getAllBlockStates` of each of its blocks).
 pub fn lookup_state_ids(game: &Game<'_>, lookup: &BlockOptionalMetaLookup) -> HashSet<u32> {
@@ -79,7 +78,7 @@ pub fn scan_chunk_radius(game: &Game<'_>, ids: &HashSet<u32>, feet: Pos, max: us
 pub fn block_drops(game: &Game<'_>, block: &str) -> HashSet<String> {
     let Some(state) = game.res.facts().states.iter().position(|s| &*s.name == block) else { return HashSet::new() };
     let id = horizon_world::registry::BlockStateId(state as _);
-    let pickaxe = ItemStack { item: Arc::from("minecraft:netherite_pickaxe"), count: 1, damage: 0, extra: None };
+    let pickaxe = ItemStack::new("minecraft:netherite_pickaxe", 1);
     let mut random = LegacyRandom::new(1);
     game.res
         .items()

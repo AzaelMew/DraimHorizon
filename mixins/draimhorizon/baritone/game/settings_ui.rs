@@ -12,7 +12,6 @@ use horizon_client::{
     text::Text,
     ui, widgets,
 };
-use std::sync::Arc;
 
 fn c(rgb: u32) -> u32 {
     rgba((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255)
@@ -231,7 +230,7 @@ fn picture(game: &Game<'_>, batch: &mut HudBatch, item: &str, x: f32, y: f32, si
     if game.res.items().get(&id).is_none() {
         return;
     }
-    let stack = ItemStack { item: Arc::from(id.as_str()), count: 1, damage: 0, extra: None };
+    let stack = ItemStack::new(id.as_str(), 1);
     let start = batch.vertices.len();
     game.draw_item_model(batch, &stack, x, y);
     batch.scale_since(start, x, y, size * f / 16.0, size * f / 16.0);

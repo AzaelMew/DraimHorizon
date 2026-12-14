@@ -2442,7 +2442,7 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
                     "Requests are only available on a server"
                 ))?
                 .profile();
-            let command = kind.resolve(uuid, &name, own, &online(game), language())?;
+            let command = kind.resolve(uuid, &name, own, &cached_online(game), language())?;
             if !game.chat_abilities().send_commands {
                 return Err(tr!(
                     "Отправка команд отключена в настройках чата",
