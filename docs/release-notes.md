@@ -1,5 +1,7 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise hides the vanilla scoreboard sidebar through its public HUD-layer event. The shared policy preserves Custom Sidebar and Hide Server Sidebar preferences; only the exact vanilla layer is cancelled. Settings reads run on one bounded background worker and refresh within two seconds. Custom server cards keep their separate renderer pending the HUD migration.
+
 The Sunrise minimap checks the current account, server, world epoch and dimension before drawing cached terrain or marks. Missing player reads clear the transient cache; failed texture uploads cannot display a previous world's image. Long coordinate text stays within its chip and screen bounds.
 
 Nickname completion uses each client's own render-crate callback. The Sunrise SDK registry probe now compiles this adapter alongside the native frame bridge; complete shipping-package validation remains mandatory.

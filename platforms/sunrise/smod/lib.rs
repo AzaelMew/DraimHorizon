@@ -38,6 +38,7 @@ impl Hooks for Mod {
         public_outgoing::tick(host);
         public_translation_editor::tick(host);
         public_menu::tick(host);
+        public_economy::tick(&*host);
         public_hud::tick(host);
         public_minimap::tick(host);
     }
@@ -79,7 +80,8 @@ impl Hooks for Mod {
         host: &dyn ClientHost,
         event: &mut GuiLayerPreEvent<'_>,
     ) -> mod_api::Flow {
-        if public_chat_view::gui_layer(host, event.layer, event.draw) {
+        if public_economy::gui_layer(host, event.layer)
+            || public_chat_view::gui_layer(host, event.layer, event.draw) {
             mod_api::Flow::Cancel
         } else {
             mod_api::Flow::Continue

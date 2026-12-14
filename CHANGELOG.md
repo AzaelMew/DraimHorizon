@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Replace Sunrise's vanilla-sidebar suppression hook with public `gui_layer_pre`, using the same economy preferences as native commerce. Refresh bounded settings on a background worker; retain the independent custom sidebar renderer.
+
 - Bind Sunrise's live minimap to the local player, server and world epoch, including single-player saves. Hide stale terrain across transitions or failed texture uploads, and clip coordinate chips within compact GUI bounds.
 
 - Draw HUD world markers on Sunrise's public canvas: own waypoints and online friends with faces, crosshair distance, Lucide icons and scaled labels, hidden with F1. Horizon now builds the same markers through the shared `hud_markers` module.
