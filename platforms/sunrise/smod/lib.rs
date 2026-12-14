@@ -9,7 +9,7 @@ use mod_api::{
     MouseScrollingEvent, PlayerTurnEvent, RegisterClientCommandsEvent,
     RegisterClientTooltipComponentFactoriesEvent, Registrar, RegistrationContext,
     RenderFramePreEvent, RenderHandEvent, RenderTooltipGatherComponentsEvent,
-    RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenRenderPostEvent, ScreenKeyPressedPreEvent,
+    RenderGuiPostEvent, RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenRenderPostEvent, ScreenKeyPressedPreEvent,
 };
 
 #[derive(Default)]
@@ -38,6 +38,14 @@ impl Hooks for Mod {
         public_outgoing::tick(host);
         public_translation_editor::tick(host);
         public_menu::tick(host);
+        public_hud::tick(host);
+        public_minimap::tick(host);
+    }
+
+    // The HUD's world markers, over the finished HUD.
+    fn render_gui_post(&self, host: &dyn ClientHost, event: &mut RenderGuiPostEvent<'_>) {
+        public_minimap::draw(host, event.draw);
+        public_hud::draw(host, event.draw);
     }
 
     fn client_chat(
@@ -235,8 +243,9 @@ impl Hooks for Mod {
         }
         mod_api::Flow::Continue
     }
-    fn client_level_unload(&self, _: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
+    fn client_level_unload(&self, host: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
         frame_bridge::reset();
+        public_minimap::reset(host);
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
         public_chat::level_unload();

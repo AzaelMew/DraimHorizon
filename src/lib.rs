@@ -12,6 +12,8 @@ pub mod client_host;
 pub mod client_state;
 #[path = "../mixins/draimhorizon/data_storage.rs"]
 pub mod data_storage;
+#[path = "../mixins/draimhorizon/hud_markers.rs"]
+pub mod hud_markers;
 #[path = "../mixins/draimhorizon/overlay.rs"]
 pub mod overlay;
 #[path = "../mixins/draimhorizon/party.rs"]
