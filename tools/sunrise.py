@@ -884,7 +884,10 @@ def command_public_check(args):
         cargo = project / "Cargo.toml"
         cargo.write_text(cargo.read_text(encoding="utf-8") + "\n[workspace]\n", encoding="utf-8")
         shutil.copytree(sdk / "api", project / f".{S}" / "sdk" / "api")
-        run(["cargo", "test", "--manifest-path", str(cargo), "--locked",
+        # The shipping lock covers the SDK's prebuilt API. Source API dependencies have a
+        # different graph: preserve the SDK source lock's versions and add this mod locally.
+        shutil.copyfile(sdk / "api" / "Cargo.lock", project / "Cargo.lock")
+        run(["cargo", "test", "--manifest-path", str(cargo),
              "--target-dir", str(OUT / "check-public")])
     print("Public API crate tests passed; complete native package validation is still required.")
 
