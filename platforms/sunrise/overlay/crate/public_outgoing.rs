@@ -317,8 +317,8 @@ pub fn draw(host: &dyn ClientHost, ui: &mut Ui<'_>, mouse: [f32; 2]) {
     if crate::ui_style::contains(rect, mouse) {
         let mut tip = language
             .text(
-                "ЛКМ: перевод исходящих вкл./выкл. · Языки: меню J",
-                "Left click: outgoing on/off · Languages: J menu",
+                "ЛКМ: перевод исходящих вкл./выкл. · ПКМ: языки",
+                "Left click: outgoing on/off · Right click: languages",
             )
             .to_owned();
         if failed {
@@ -333,11 +333,15 @@ pub fn draw(host: &dyn ClientHost, ui: &mut Ui<'_>, mouse: [f32; 2]) {
 }
 
 /// A left click on the button toggles outgoing translation. True when the click was the button's.
-pub fn pressed(host: &dyn ClientHost, size: [f32; 2], mouse: [f32; 2], button_index: i32) -> bool {
-    if button_index != 0 || !crate::ui_style::contains(button(size), mouse) {
+pub fn pressed(host: &mut dyn ClientHost, size: [f32; 2], mouse: [f32; 2], button_index: i32) -> bool {
+    if !matches!(button_index, 0 | 1) || !crate::ui_style::contains(button(size), mouse) {
         return false;
     }
-    set_enabled(host, !enabled(host));
+    if button_index == 1 {
+        crate::public_translation_editor::open(host);
+    } else {
+        set_enabled(host, !enabled(host));
+    }
     true
 }
 

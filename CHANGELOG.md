@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Open Sunrise translation-language preferences with a right click on the chat direction button. Preserve the actual chat parent, cancel unsaved drafts across session changes, and retain selections when saving fails.
+
 - Integrate Sunrise public canvas drawing, chat cards/history, incoming translation and queued outgoing translation. Recheck account/server scope before chat capture and replies, cache appearance/toggle settings outside frame drawing, and keep translated slash-prefixed text in signed chat rather than executing commands.
 
 - Expose the existing relay and translation workers to Sunrise public controllers with explicitly pinned registry dependencies. Add an isolated official-SDK registry build without changing the full package acceptance gates.

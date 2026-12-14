@@ -34,6 +34,7 @@ impl Hooks for Mod {
         }
         public_chat::tick(&*host);
         public_outgoing::tick(host);
+        public_translation_editor::tick(host);
     }
 
     fn client_chat(
@@ -81,6 +82,7 @@ impl Hooks for Mod {
     }
     fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
         public_chat_view::screen_shown(event.screen, false);
+        public_translation_editor::closing(event.screen);
     }
     fn screen_mouse_scrolled_pre(
         &self,
@@ -98,10 +100,13 @@ impl Hooks for Mod {
         host: &mut dyn ClientHost,
         event: &mut ScreenMouseButtonPressedPreEvent<'_>,
     ) -> mod_api::Flow {
+        if public_translation_editor::pressed(host, event.screen, event.button) {
+            return mod_api::Flow::Cancel;
+        }
         if event.screen.id == "chat"
             && host.on("draimhorizon")
             && public_outgoing::pressed(
-                &*host,
+                host,
                 [event.screen.rect[2], event.screen.rect[3]],
                 event.screen.mouse,
                 event.button,
@@ -182,6 +187,9 @@ impl Hooks for Mod {
     // Sunrise builds the screen-render view (and calls `native_screen_render_post`, where the
     // `menu-render` injection draws the mod screens) only while a mod listens to the hook.
     fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+        if public_translation_editor::draw(host, event.screen, event.draw) {
+            return;
+        }
         // The outgoing-translation button on the chat screen.
         if event.screen.id == "chat" && host.on("draimhorizon") {
             public_chat_view::draw_on_screen(host, event.draw, |host, ui| {
@@ -215,6 +223,7 @@ impl Hooks for Mod {
         public_chat::level_unload();
         public_chat_view::reset();
         public_outgoing::reset();
+        public_translation_editor::reset();
         pat::publish_hand(None);
     }
 }

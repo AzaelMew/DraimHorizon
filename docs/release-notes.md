@@ -4,6 +4,8 @@ The managed relay is deployed on port 9443 with verified TLS, signed authenticat
 
 The Sunrise public adapter now includes a recorded GUI canvas, chat cards, account/server-scoped chat history, incoming translation and queued outgoing translation through the public host. Capture and reply handlers recheck the session before use. Translated text that begins a split packet with a slash stays chat text; it cannot execute as a command. Full package and launcher acceptance are still required.
 
+Right-clicking the chat direction button opens the public translation-language editor. Closing it returns to the actual chat parent with its input preserved. Save applies the selected directions and source policy; Cancel or Escape discards the draft. Account/server changes also discard an open draft.
+
 Both packages use `wss://relay-horizon.draimcido.net:9443/v1/relay` automatically after joining a game server, unless auto-connect was disabled. Network settings show connection status, retry, disconnect and auto-connect; players do not enter an address or token. Local identities, contacts, friendships and consent settings keep their existing storage. The former private relay settings file is retained for rollback and its credentials are not forwarded. Private Shared DeepL fallback is disabled; personal DeepL keys remain usable.
 
 The first shared session-host boundary separates relay identity, player-list reads and local notices from the concrete game receiver. Sunrise's public tick and level-unload events now invalidate transient hand-render state across account/server changes. Public API compilation has its own CI check; full social/menu dispatch migration is still pending.
