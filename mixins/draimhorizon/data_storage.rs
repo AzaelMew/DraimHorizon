@@ -1,4 +1,8 @@
-use std::{io::ErrorKind, path::PathBuf, sync::OnceLock};
+use std::{
+    io::{ErrorKind, Read},
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 const LEGACY_SETTINGS_ID: &str = "claim_borders";
 
@@ -8,6 +12,26 @@ pub fn settings_data_dir(current: impl FnOnce() -> PathBuf) -> PathBuf {
     DATA_DIR
         .get_or_init(|| migrate_settings_data(current()))
         .clone()
+}
+
+/// The typed settings snapshot may predate the launcher directory migration.
+/// Read only this bounded preference; malformed data must not enable auto-connect.
+pub fn saved_relay_autoconnect(data_dir: &Path) -> std::io::Result<Option<bool>> {
+    let file = match std::fs::File::open(data_dir.join("relay_autoconnect")) {
+        Ok(file) => file,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut value = String::new();
+    file.take(17).read_to_string(&mut value)?;
+    match value.trim() {
+        "false" if value.len() <= 16 => Ok(Some(false)),
+        "true" if value.len() <= 16 => Ok(Some(true)),
+        _ => Err(std::io::Error::new(
+            ErrorKind::InvalidData,
+            "Invalid relay auto-connect preference",
+        )),
+    }
 }
 
 fn migrate_settings_data(current: PathBuf) -> PathBuf {
@@ -45,9 +69,11 @@ mod tests {
 
         std::fs::create_dir_all(legacy.join("schematics")).unwrap();
         std::fs::write(legacy.join("pat_notify"), "false").unwrap();
+        std::fs::write(legacy.join("relay_autoconnect"), "false").unwrap();
         std::fs::write(legacy.join("schematics").join("example"), b"player data").unwrap();
         assert_eq!(migrate_settings_data(current.clone()), current);
         assert!(!legacy.exists());
+        assert_eq!(saved_relay_autoconnect(&current).unwrap(), Some(false));
         assert_eq!(std::fs::read(current.join("pat_notify")).unwrap(), b"false");
         assert_eq!(
             std::fs::read(current.join("schematics").join("example")).unwrap(),
@@ -56,9 +82,24 @@ mod tests {
 
         std::fs::create_dir(&legacy).unwrap();
         std::fs::write(legacy.join("pat_notify"), "true").unwrap();
+        std::fs::write(legacy.join("relay_autoconnect"), "true").unwrap();
         assert_eq!(migrate_settings_data(current.clone()), current);
         assert_eq!(std::fs::read(current.join("pat_notify")).unwrap(), b"false");
         assert_eq!(std::fs::read(legacy.join("pat_notify")).unwrap(), b"true");
+        assert_eq!(saved_relay_autoconnect(&current).unwrap(), Some(false));
+        for invalid in ["maybe", "false             "] {
+            std::fs::write(current.join("relay_autoconnect"), invalid).unwrap();
+            assert_eq!(
+                saved_relay_autoconnect(&current).unwrap_err().kind(),
+                ErrorKind::InvalidData
+            );
+            assert_eq!(
+                std::fs::read_to_string(current.join("relay_autoconnect")).unwrap(),
+                invalid
+            );
+        }
+        std::fs::remove_file(current.join("relay_autoconnect")).unwrap();
+        assert_eq!(saved_relay_autoconnect(&current).unwrap(), None);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

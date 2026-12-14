@@ -3,9 +3,24 @@ use mod_api::{ClientCommandRegistration, Command, KeyRegistration, Registrar, Se
 
 static RELAY_AUTO: std::sync::Mutex<Option<mod_api::SettingKey>> = std::sync::Mutex::new(None);
 
-pub fn relay_autoconnect(host: &dyn mod_api::ClientHost) -> Option<bool> {
+pub fn relay_autoconnect(host: &mut dyn mod_api::ClientHost) -> Option<bool> {
     let key = (*RELAY_AUTO.lock().unwrap_or_else(|e| e.into_inner()))?;
-    host.setting_bool(key).ok()
+    // Pinned Dev's mod_data_root is instance/sunrise-mods/.sunrise-mod-data.
+    // Use the existing migration resolver before trusting the pre-migration typed snapshot.
+    let data = crate::data_storage::settings_data_dir(|| {
+        host.instance_dir()
+            .join("sunrise-mods")
+            .join(".sunrise-mod-data")
+            .join("draimhorizon")
+    });
+    let live = host.setting_bool(key).ok()?;
+    let saved = crate::data_storage::saved_relay_autoconnect(&data).ok()?;
+    let value = saved.unwrap_or(live);
+    if value != live {
+        host.set_setting(key, mod_api::SettingValue::Toggle(value))
+            .ok()?;
+    }
+    Some(value)
 }
 
 /// One usage per client command, as `mod_api::Command` spells it. Every handler takes the words after
