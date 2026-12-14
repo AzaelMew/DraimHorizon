@@ -402,7 +402,9 @@ fn load_settings(host: &dyn ClientHost) {
             .map(|v| v.trim().to_owned())
     });
     state(|s| {
-        if s.settings.translation != settings.translation || s.settings.deepl_key != settings.deepl_key {
+        if s.settings.translation != settings.translation
+            || s.settings.deepl_key != settings.deepl_key
+        {
             s.translator = None;
             s.plan.reset();
         }
@@ -525,6 +527,7 @@ pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Te
     load_settings(host);
     follow_scope(host);
     let line = host.text_string(message);
+    crate::public_claims::observe(system, &line);
     let component = text_json(message);
     let whisper = !system
         && component["translate"]
@@ -537,6 +540,9 @@ pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Te
         if preferences.hide_global
             && model::line_hidden_by_global_off(preferences, &line, |name| s.important(name))
         {
+            return true;
+        }
+        if crate::public_claims::deliver(system, &line) {
             return true;
         }
         let component = if system {

@@ -76,9 +76,8 @@ impl RelayHost for PublicSession<'_> {
             .remote_session()
             .is_some_and(|remote| crate::runtime::is_horizon_smp(&remote.address));
         if horizon {
-            crate::runtime::with_state(|s| s.begin_refresh());
-            // No lock is held: the command path runs every mod's command hooks.
-            if let Err(error) = self.0.send_chat("/claims") {
+            let scope = crate::public_chat::session_scope(&*self.0);
+            if let Some(error) = crate::public_claims::refresh(&mut *self.0, scope.as_deref()) {
                 self.session_notice(&format!("[Party] {error}"));
             }
         }

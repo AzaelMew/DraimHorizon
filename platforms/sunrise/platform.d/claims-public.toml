@@ -1,0 +1,39 @@
+# Claims on the public Sunrise path (AzaelMew's area of the 814d486 port): the reply to the
+# mod's own background `/claims` is parsed into the claim state and hidden through the same
+# bounded reply window as on Horizon. The window and its economy timing constants are pure, so
+# the mod crate owns them; game-side code keeps its `claim_borders_*` paths through re-exports.
+
+[module_override.claim-replies]
+to_crate = true
+reason = "the public chat capture hides the automatic claims list with the same reply window"
+
+[[module]]
+id = "public-claim-replies"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_claim_replies"
+source = "public_state/claim_replies.rs"
+
+[module_override.economy-requests]
+to_crate = true
+reason = "the claims reply window shares the routine reply budget and expiry"
+
+[[module]]
+id = "public-economy-requests"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_economy_requests"
+source = "public_state/economy_requests.rs"
+
+[[rewrite]]
+pattern = '''super::claim_borders_economy_requests::'''
+replace = '''crate::economy_requests::'''
+files = ["claim_replies.rs"]
+
+[[rewrite]]
+pattern = '''(?:super::)+claim_borders\b'''
+replace = '''crate::runtime'''
+files = ["claim_replies.rs"]
+
+[[rewrite]]
+pattern = '''(?m)^use super::claim_borders_economy as model;$'''
+replace = '''use crate::economy as model;'''
+files = ["economy_requests.rs"]

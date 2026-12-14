@@ -249,6 +249,7 @@ impl Hooks for Mod {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
         public_chat::level_unload();
+        public_claims::leave();
         public_chat_view::reset();
         public_outgoing::reset();
         public_translation_editor::reset();

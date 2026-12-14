@@ -98,6 +98,13 @@ UUID/key-bound actions and a child translation editor. Other menu sections remai
 `ClientSession`/`ClientTabList` reads and `chat_line`; public tick and level-unload events clear
 transient state on session changes. Complete package and live-client acceptance remain blocked.
 
+Own claims use the public path: the per-connection `/claims` refresh on Horizon SMP goes through
+`send_chat`, `client_chat_received` parses a complete reply into the claim state, and the shared
+`claim_replies` window hides only the automatic list when the Economy quiet preference is on.
+The pinned API has no hook for commands the player types (they run the local dispatcher, not
+`client_chat`) and no read of the chat input field, so a typed `/claims` neither cancels the
+window nor requests a parse there. Claim memory, observations and auto-trust remain unported.
+
 The pinned public `ClientTabList::visit_entries` contract exposes at most the 80 drawn rows.
 That cannot establish a complete current-server roster on larger servers. The public adapter
 waits if the local UUID's name is unavailable; it does not invent an identity or substitute a
