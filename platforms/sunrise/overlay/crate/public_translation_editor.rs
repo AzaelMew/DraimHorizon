@@ -130,6 +130,14 @@ fn paint(e: &Editor, ui: &mut Ui<'_>, mouse: [f32; 2]) {
             if style::contains(widget.rect, mouse) {
                 tooltip = Some(field.hint(e.language));
             }
+        } else if matches!(widget.control, TranslationControl::Previous | TranslationControl::Next) {
+            ui.button(widget.rect, "", false, mouse);
+            let [x, y, w, h] = widget.rect;
+            ui.icon(
+                if widget.control == TranslationControl::Previous { Icon::Back } else { Icon::Next },
+                [x + (w - 10.0) * 0.5, y + (h - 10.0) * 0.5, 10.0, 10.0],
+                style::TEXT,
+            );
         } else {
             ui.button(widget.rect, &widget.text, widget.selected, mouse);
         }

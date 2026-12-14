@@ -56,7 +56,7 @@ impl BoundAction {
 #[derive(Clone)]
 enum Action {
     Tab(Tab), Page(isize), Search, Close, Friend(BoundAction), Relay(bool), Auto(bool),
-    Setting(&'static str, bool), Languages, Confirm(BoundAction), CancelConfirm,
+    Setting(&'static str, bool), Language(Language), Languages, Confirm(BoundAction), CancelConfirm,
 }
 
 #[derive(Clone)]
@@ -319,9 +319,11 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
             }
             top += 44.0;
         }
-        button(ui, &mut m.hits, [left, footer, 30.0, 16.0], "<", false, mouse, Some(Action::Page(-1)));
+        button(ui, &mut m.hits, [left, footer, 30.0, 16.0], "", false, mouse, Some(Action::Page(-1)));
+        ui.icon(style::Icon::Back, [left + 10.0, footer + 3.0, 10.0, 10.0], style::TEXT);
         ui.text(&format!("{}/{}", m.page + 1, pages), [left + 36.0, footer + 4.0], style::MUTED, 1.0);
-        button(ui, &mut m.hits, [left + inner - 30.0, footer, 30.0, 16.0], ">", false, mouse, Some(Action::Page(1)));
+        button(ui, &mut m.hits, [left + inner - 30.0, footer, 30.0, 16.0], "", false, mouse, Some(Action::Page(1)));
+        ui.icon(style::Icon::Next, [left + inner - 20.0, footer + 3.0, 10.0, 10.0], style::TEXT);
         let hint = if m.tab == Tab::Find { l.text("Поиск: до 80 игроков из списка сервера.", "Search: up to 80 players from the server list.") }
             else { l.text("Дружба разрешает обмен данными. Удаление отзывает доступ.", "Friendship permits sharing. Remove revokes access.") };
         ui.text(&ui.clip(hint, inner), [left, footer + 19.0], style::MUTED, 1.0);
@@ -342,6 +344,7 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
             button(ui, &mut m.hits, [left, top + i as f32 * 24.0, inner, 20.0], &format!("{name}: {}", on_off(l, on)), on, mouse, Some(Action::Setting(key, !on)));
         }
         button(ui, &mut m.hits, [left, top + 72.0, inner, 20.0], l.text("Языки перевода", "Translation languages"), false, mouse, Some(Action::Languages));
+        button(ui, &mut m.hits, [left, top + 96.0, inner, 20.0], &format!("Language / Язык: {}", l.code().to_ascii_uppercase()), false, mouse, Some(Action::Language(l.other())));
     }
     if !m.feedback.is_empty() {
         ui.tooltip(&m.feedback, [left, height - 54.0]);
@@ -360,18 +363,22 @@ pub fn draw(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawC
     true
 }
 
-fn save_toggle(host: &dyn ClientHost, key: &str, on: bool) -> Result<(), String> {
+fn save_preference(host: &dyn ClientHost, key: &str, value: &str) -> Result<(), String> {
     let l = public_chat::settings(host).language;
     let error = || l.text("Не удалось сохранить настройку. Прежнее значение сохранено.", "Could not save the setting. The previous value is retained.").to_owned();
     let dir = crate::data_storage::settings_data_dir(|| host.instance_dir().join("sunrise-mods/.sunrise-mod-data").join(ID));
     let path = dir.join(key);
+    let valid = |raw: &str| raw.len() <= 16 && match key {
+        "language" => matches!(raw.trim(), "ru" | "en"),
+        _ => matches!(raw.trim(), "true" | "false"),
+    };
     let saved = std::fs::File::open(&path).and_then(|file| {
         let mut raw = String::new();
         file.take(17).read_to_string(&mut raw)?;
         Ok(raw)
     });
     match saved {
-        Ok(raw) if raw.len() > 16 || !matches!(raw.trim(), "true" | "false") => return Err(l.text("Существующая настройка повреждена; файл не изменён.", "The existing preference is invalid; its file was preserved.").into()),
+        Ok(raw) if !valid(&raw) => return Err(l.text("Существующая настройка повреждена; файл не изменён.", "The existing preference is invalid; its file was preserved.").into()),
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(error()),
         _ => {}
     }
@@ -379,7 +386,7 @@ fn save_toggle(host: &dyn ClientHost, key: &str, on: bool) -> Result<(), String>
     let pending = path.with_extension(format!("{}.pending", std::process::id()));
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&pending).map_err(|_| error())?;
     let result = (|| {
-        file.write_all(if on { b"true" } else { b"false" })?;
+        file.write_all(value.as_bytes())?;
         file.sync_all()?;
         drop(file);
         std::fs::rename(&pending, &path)
@@ -428,7 +435,8 @@ pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) 
         Action::CancelConfirm => { menu(|m| if let Some(m) = m { m.confirm = None; }); Ok(()) }
         Action::Relay(on) => public_relay::command(host, "party", if on { "relay on" } else { "relay off" }).map(|_| ()).ok_or_else(|| public_chat::settings(&*host).language.text("Действие relay не выполнено.", "Relay action failed.").into()),
         Action::Auto(on) => crate::mod_entry::set_relay_autoconnect(host, on),
-        Action::Setting(key, on) => save_toggle(&*host, key, on),
+        Action::Setting(key, on) => save_preference(&*host, key, if on { "true" } else { "false" }),
+        Action::Language(language) => save_preference(&*host, "language", language.code()),
         Action::Languages => {
             menu(|m| if let Some(m) = m { m.suspended = true; });
             public_translation_editor::open(host);
@@ -528,6 +536,9 @@ mod tests {
                     let actions = m.hits.iter().filter_map(|(_, a)| match a { Action::Friend(a) => Some(a), _ => None }).collect::<Vec<_>>();
                     assert!(!actions.is_empty());
                     assert!(actions.iter().all(|a| a.name.contains("Player1")));
+                }
+                if tab == Tab::Chat {
+                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Language(Language::Russian))));
                 }
                 m.confirm = Some(BoundAction { stamp: stamp.clone(), uuid: 2, name: "Alex".into(), code: Some("a".repeat(24)), action: FriendAction::Accept });
                 paint(&mut m, &s, &mut ui, [0.0, 0.0]);
