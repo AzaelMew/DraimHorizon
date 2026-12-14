@@ -10,7 +10,10 @@ The probe on 2026-12-14 received TCP connection refused on port 9443.
 - DNS A/AAAA records for the endpoint that reach this host and inbound TCP 9443.
 - An existing dedicated TLS directory containing a publicly trusted certificate chain in
   `fullchain.pem` and its matching `privkey.pem`, valid for `relay-horizon.draimcido.net`.
-  Keep the private key readable only by the operator and the container runtime. Keep this directory
+  Use root ownership for this dedicated directory and both files: directory mode `0700`,
+  private key `0600`, certificate chain `0644`. Caddy runs as root with all capabilities dropped
+  except `NET_BIND_SERVICE`, so it must own the protected files; it cannot bypass their permissions.
+  Copy the actual files here, since symlink targets outside this bind mount are unavailable. Keep this directory
   outside the release folder. Set up renewal with the owner's certificate manager.
 - A free Docker subnet. The template uses `172.29.51.0/24`; check host routes and existing Docker
   networks, then adjust the subnet and both static addresses together if needed.

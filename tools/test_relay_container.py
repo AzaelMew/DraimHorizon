@@ -52,8 +52,9 @@ def validate_managed(docker, env):
         assert caddy['ports'][0]['target'] == 443 and str(caddy['ports'][0]['published']) == '9443'
         mount = next(v for v in caddy['volumes'] if v['target'] == '/run/relay-tls')
         assert mount['read_only'] and not mount['bind']['create_host_path']
+        # Match the protected certificate's owner; production uses root-owned TLS files.
         try:
-            subprocess.run(compose + ['run', '--rm', '--no-deps', 'caddy', 'validate',
+            subprocess.run(compose + ['run', '--rm', '--no-deps', '--user', f'{os.getuid()}:{os.getgid()}', 'caddy', 'validate',
                            '--config', '/etc/caddy/Caddyfile', '--adapter', 'caddyfile'],
                            env=managed_env, check=True)
             print('PASS: managed Compose isolation, empty shared credentials and Caddy TLS loading')
