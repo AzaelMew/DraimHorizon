@@ -207,7 +207,6 @@ struct Client {
     controls: VecDeque<party::Outbound>,
     pages: VecDeque<party::Outbound>,
     network: Option<websocket::Handle>,
-    network_settings: Option<relay_settings::Settings>,
     pins: Option<relay_settings::PinStore>,
     connected: bool,
     own_code: String,
@@ -253,7 +252,6 @@ impl Default for Client {
             controls: VecDeque::new(),
             pages: VecDeque::new(),
             network: None,
-            network_settings: None,
             pins: None,
             connected: false,
             own_code: String::new(),
@@ -389,10 +387,6 @@ fn ensure(game: &mut Game<'_>) -> bool {
             ));
         }
     }
-    match relay_settings::Settings::load(&client.root.join("relay.json")) {
-        Ok(settings) => client.network_settings = Some(settings),
-        Err(error) => errors.push(format!("Relay configuration disabled: {error}")),
-    }
     match relay_settings::PinStore::load(&client.root.join("relay-contacts.json")) {
         Ok(pins) => client.pins = Some(pins),
         Err(error) => errors.push(format!("Relay contacts disabled: {error}")),
@@ -501,9 +495,6 @@ pub(super) fn frame(game: &mut Game<'_>) {
                 c.auto_relay
                     && !c.manual_off
                     && c.network.is_none()
-                    && c.network_settings
-                        .as_ref()
-                        .is_some_and(|s| !s.url.is_empty())
                     && (c.last_auto == 0 || now(c).saturating_sub(c.last_auto) >= 3000)
             });
             if auto {
@@ -1232,6 +1223,21 @@ fn party_command(game: &mut Game<'_>, args: &[&str]) -> Result<Vec<String>, Stri
     if action == "relay" && args.len() == 2 {
         return match args[1] {
             "on" | "connect" => {
+                let retry = state(|c| {
+                    let time = now(c);
+                    if c.last_auto != 0 && time.saturating_sub(c.last_auto) < 3000 {
+                        return false;
+                    }
+                    stop_network(c);
+                    c.last_auto = time.max(1);
+                    true
+                });
+                if !retry {
+                    return Err(tr!(
+                        "Повторите подключение через несколько секунд.",
+                        "Retry the connection in a few seconds."
+                    ));
+                }
                 start_network(game)?;
                 crate::game::claim_borders_chat_view::refresh_translators();
                 Ok(vec![tr!(
@@ -1251,8 +1257,8 @@ fn party_command(game: &mut Game<'_>, args: &[&str]) -> Result<Vec<String>, Stri
                 )])
             }
             _ => Err(tr!(
-                "/party relay on|off. URL настраивается в меню M → Party → Relay.",
-                "/party relay on|off. The URL is set in the M menu → Party → Relay."
+                "/party relay on|off. Состояние подключения: J → Настройки → Сеть.",
+                "/party relay on|off. Connection status: J → Settings → Network."
             )),
         };
     }
@@ -1795,18 +1801,9 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
             waypoints,
             party: rows,
             relay: c.network_status.text(),
-            relay_url: c
-                .network_settings
-                .as_ref()
-                .map(|s| s.url.clone())
-                .unwrap_or_default(),
             relay_connected: c.connected,
             relay_auto: c.auto_relay,
             auto_trust: crate::game::claim_borders_auto_trust_view::enabled(game),
-            relay_token_present: c
-                .network_settings
-                .as_ref()
-                .is_some_and(|s| s.access_token.is_some()),
             claims: menu::ClaimsSettings {
                 enabled: borders_enabled,
                 own_visible: settings.own_visible,
@@ -2519,17 +2516,6 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
             Ok(Vec::new())
         }
         Action::RelayConnect => party_command(game, &["relay", "on"]),
-        Action::ConfigureRelay { url, access_token } => {
-            configure_network(url, access_token, false)?;
-            Ok(vec![tr!(
-                "Настройки relay сохранены. Нажмите «Подключить».",
-                "Relay settings saved. Press Connect."
-            )])
-        }
-        Action::ClearRelayToken => {
-            configure_network(String::new(), None, true)?;
-            Ok(vec![tr!("Токен relay удалён.", "Relay token removed.")])
-        }
         Action::OpenMap => {
             let source = map_snapshot(game);
             crate::game::claim_borders_map_view::open(game, source, None, true);
@@ -2754,44 +2740,10 @@ fn stop_network(c: &mut Client) {
     }
 }
 
-fn configure_network(url: String, token: Option<String>, clear_token: bool) -> Result<(), String> {
-    state(|c| {
-        let mut settings = c
-            .network_settings
-            .as_ref()
-            .ok_or(tr!(
-                "Файл relay.json недоступен; исправьте его перед настройкой.",
-                "relay.json is unavailable; fix it before configuring."
-            ))?
-            .clone();
-        if clear_token {
-            settings.access_token = None;
-        } else {
-            settings.url = url.trim().to_owned();
-            if let Some(token) = token {
-                settings.access_token = (!token.is_empty()).then_some(token);
-            }
-        }
-        settings.save(&c.root.join("relay.json"))?;
-        stop_network(c);
-        c.network_settings = Some(settings);
-        Ok::<_, String>(())
-    })?;
-    crate::game::claim_borders_chat_view::refresh_translators();
-    Ok(())
-}
-
 pub(super) fn translation_relay() -> Option<claim_borders_relay_client::translation::SharedDeepL> {
-    state(|c| {
-        if c.manual_off {
-            return None;
-        }
-        let settings = c.network_settings.as_ref()?;
-        claim_borders_relay_client::translation::SharedDeepL::new(
-            &settings.url,
-            settings.access_token.clone()?,
-        )
-    })
+    // Private relay credentials are retained for rollback, never sent to the managed endpoint.
+    // Personal DeepL keys remain available through the existing provider configuration.
+    None
 }
 
 fn start_network(game: &mut Game<'_>) -> Result<(), String> {
@@ -2824,16 +2776,7 @@ fn start_network_with(game: &mut impl SessionHost) -> Result<(), String> {
                 "Friends or trusted key storage is unavailable."
             ));
         }
-        let settings = c.network_settings.as_ref().ok_or(tr!(
-            "Настройки relay недоступны.",
-            "Relay settings are unavailable."
-        ))?;
-        if settings.url.is_empty() {
-            return Err(tr!(
-                "Укажите URL своего relay в M → Party → Настроить relay.",
-                "Set your relay URL in M → Party → Configure relay."
-            ));
-        }
+        let settings = relay_settings::Settings::managed();
         let handle = websocket::Handle::spawn(websocket::Config {
             url: settings.url.clone(),
             realm,

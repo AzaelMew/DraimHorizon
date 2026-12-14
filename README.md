@@ -17,7 +17,7 @@ The public release is being prepared in [PR #94](https://github.com/DraimCiDo/Dr
 
 Both packages are derived from the same mod sources. Before publication, CI compares the pins in `compatibility.json` with the latest official Horizon Nightly and latest published Sunrise Dev. A client update requires a package validated for that build.
 
-The release checklist also covers automatic connection to the project's relay, the Friends interface, installation and upgrade tests, and the Sunrise listing. Current relay configuration still asks for an operator's address and any required token.
+The release checklist also covers the project's relay, the Friends interface, installation and upgrade tests, and the Sunrise listing. This branch uses the managed endpoint automatically; production availability and complete cross-client operation still need verification.
 
 ## Install a published version
 
@@ -44,13 +44,13 @@ The detailed guide includes illustrated controls and feature-specific limits. Ga
 
 ## Friends and relay
 
-Open **J → Friends** to manage friends. Both players need compatible mod versions and the same relay for shared information. Configure the current relay under **J → Settings → Network**, using the WSS address and token supplied by its operator.
+Open **J → Friends** to manage friends. Compatible clients automatically use the project-operated `wss://relay-horizon.draimcido.net:9443/v1/relay` after joining a game server, unless auto-connect was disabled. **J → Settings → Network** shows connection status, retry, disconnect and auto-connect controls. No address or access token is required from players.
 
 Relay peer identities use local cryptographic keys. Nicknames and UUIDs in relay certificates are self-claimed. Verify a new friend's key code through a trusted channel. Review the recipient and sharing settings before exchanging data.
 
 Party message contents are end-to-end encrypted. The operator can observe connection metadata, including IP addresses, peer identities, realms and traffic destinations. The current service keeps presence and queues in memory. A restart clears those queues and clients reconnect automatically.
 
-Shared DeepL fallback sends translation text through the configured private relay to DeepL. The provider key stays on that relay. A personal DeepL key is stored locally.
+The former private-relay Shared DeepL fallback is disabled for this migration. Personal DeepL keys remain local and usable. Existing private relay settings, including their token, stay in the original file for rollback and are not sent to the managed endpoint. Relay identity files, contacts, friendships and sharing preferences retain their existing paths and formats.
 
 [Relay operation and data handling](relay/README.md) · [Protocol](relay/PROTOCOL.md)
 
@@ -66,7 +66,7 @@ For an installation from before 0.25.0, remove the old `claim_borders` mod entry
 | --- | --- |
 | The launcher refuses the package or native build fails | Confirm the package matches your exact game build. Include the native build log in your report. |
 | The mod menu does not open | Confirm the mod is enabled, join a world and check the menu key binding. |
-| A friend is unavailable | Check that both players use the same relay, have accepted the friendship and are on the intended game server. |
+| A friend is unavailable | Check relay status under J → Settings → Network, mutual acceptance and that both players are on the intended game server. Retry after an outage. |
 | Relay connection was interrupted | Read the status in Network settings. The client retries automatically. |
 | Settings appear different after an upgrade | Check whether both launcher data directories exist. Include the previous mod version in your report. |
 

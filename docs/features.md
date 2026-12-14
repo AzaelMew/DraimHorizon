@@ -62,6 +62,6 @@ While you are near the storage, the sorter indexes its containers and the item f
 ![Auto Eat, Auto Totem, Auto Fill, Auto Tools, Auto Click, Auto Resume, Human Look and shulker peek](showcase/helpers.svg)
 ![Zoom, interface customization and opt-in features](showcase/customize.svg)
 
-**Shared DeepL** — Add `RELAY_DEEPL_API_KEY` to the private relay's server environment. Friends configure its address and access token under **J → Settings → Network**. [Operator instructions](../relay/README.md#общий-резервный-перевод-deepl)
+**Managed relay** — Clients automatically use the project's relay after joining a game server. **J → Settings → Network** shows status, retry, disconnect and auto-connect. Existing private relay files are retained for rollback, but their endpoint and token are not used by the managed connection. The former private Shared DeepL fallback is disabled; personal DeepL keys remain available.
 
 **Compatibility** — Friends' telemetry requires the relay and both clients to use the mod. Seed Map predicts generation and can differ from modified or previously generated terrain. Baritone acts only through normal client input; the server stays the authority and can refuse any action. Player-supplied text remains unchanged by interface localization.

@@ -277,8 +277,6 @@ pub struct ViewModel {
     pub waypoints: Vec<WaypointRow>,
     pub party: Vec<PartyRow>,
     pub relay: String,
-    pub relay_url: String,
-    pub relay_token_present: bool,
     pub relay_connected: bool,
     pub relay_auto: bool,
     pub auto_trust: bool,
@@ -547,11 +545,6 @@ pub enum Action {
     RelayOff,
     RelayConnect,
     ToggleAutoRelay,
-    ConfigureRelay {
-        url: String,
-        access_token: Option<String>,
-    },
-    ClearRelayToken,
     CopyText(String),
     OpenMap,
     FocusClaim {
@@ -721,11 +714,6 @@ impl std::fmt::Debug for Action {
             Self::ToggleChat => f.write_str("ToggleChat"),
             Self::ToggleTranslation => f.write_str("ToggleTranslation"),
             Self::CopyText(_) => f.write_str("CopyText"),
-            Self::ConfigureRelay { url, access_token } => f
-                .debug_struct("ConfigureRelay")
-                .field("url", url)
-                .field("access_token", &access_token.as_ref().map(|_| "[REDACTED]"))
-                .finish(),
             Self::AddWaypoint { name, color } => f
                 .debug_struct("AddWaypoint")
                 .field("name", name)
@@ -761,7 +749,6 @@ impl std::fmt::Debug for Action {
             Self::RefreshClaims => f.write_str("RefreshClaims"),
             Self::RelayOff => f.write_str("RelayOff"),
             Self::RelayConnect => f.write_str("RelayConnect"),
-            Self::ClearRelayToken => f.write_str("ClearRelayToken"),
             Self::PasteFromClipboard => f.write_str("PasteFromClipboard"),
             Self::Close => f.write_str("Close"),
         }
@@ -826,8 +813,6 @@ pub enum Field {
     Name,
     Color,
     PeerCode,
-    RelayUrl,
-    RelayToken,
     DeepLKey,
     OwnClaimColor,
     FriendClaimColor,
@@ -1328,10 +1313,8 @@ pub enum Control {
     Refresh,
     RelayOff,
     RelaySetup,
-    RelaySave,
     RelayConnect,
     RelayBack,
-    ClearRelayToken,
     BordersEnabled,
     OwnVisible,
     FriendsVisible,
@@ -1437,8 +1420,6 @@ pub struct Menu {
     pub priority_picker: Option<Picker>,
     pub peer_code: String,
     pub relay_setup: bool,
-    pub relay_url: String,
-    pub access_token: String,
     pub notice: String,
     pub caret: usize,
     pub anchor: Option<usize>,
@@ -1521,8 +1502,6 @@ impl Default for Menu {
             priority_picker: None,
             peer_code: String::new(),
             relay_setup: false,
-            relay_url: String::new(),
-            access_token: String::new(),
             notice: String::new(),
             caret: usize::MAX,
             anchor: None,
@@ -6502,47 +6481,31 @@ impl Menu {
             out.push(widget(
                 [x, 54.0, w, 12.0],
                 self.language.text(
-                    "Адрес вашего relay (ws:// или wss://)",
-                    "Relay address (ws:// or wss://)",
+                    "Управляемый relay DraimHorizon",
+                    "DraimHorizon managed relay",
                 ),
                 None,
                 false,
             ));
             out.push(widget(
-                [x, 68.0, w, 20.0],
-                &self.relay_url,
-                Some(Control::Field(Field::RelayUrl)),
-                self.focus == Some(Field::RelayUrl),
+                [x, 72.0, w, 12.0],
+                &model.relay,
+                None,
+                false,
             ));
             out.push(widget(
                 [x, 94.0, w, 12.0],
-                if model.relay_token_present {
-                    self.language.text(
-                        "Токен сохранён; пустое поле сохраняет его",
-                        "Token saved. Leave blank to keep it.",
-                    )
-                } else {
-                    self.language
-                        .text("Токен доступа (если нужен)", "Access token (if required)")
-                },
+                self.language.text(
+                    "Адрес и токен вводить не нужно.",
+                    "No address or token is needed.",
+                ),
                 None,
                 false,
             ));
-            out.push(widget(
-                [x, 108.0, w, 20.0],
-                "*".repeat(self.access_token.chars().count()),
-                Some(Control::Field(Field::RelayToken)),
-                self.focus == Some(Field::RelayToken),
-            ));
             for (i, (control, label)) in [
-                (Control::RelaySave, self.language.text("Сохранить", "Save")),
-                (
-                    Control::ClearRelayToken,
-                    self.language.text("Удалить токен", "Remove token"),
-                ),
                 (
                     Control::RelayConnect,
-                    self.language.text("Подключить", "Connect"),
+                    self.language.text("Повторить подключение", "Retry connection"),
                 ),
                 (
                     Control::RelayOff,
@@ -6581,8 +6544,8 @@ impl Menu {
             out.push(widget(
                 [x, 212.0, w, 10.0],
                 self.language.text(
-                    "После сохранения relay подключается автоматически.",
-                    "Relay connects automatically after saving.",
+                    "Автоподключение при входе на сервер.",
+                    "Connect automatically after joining a server.",
                 ),
                 None,
                 false,
@@ -7413,9 +7376,6 @@ impl Menu {
                 self.settings_page = 0;
                 self.focus = None;
                 self.deepl_key.clear();
-                if self.settings_section == 1 {
-                    self.relay_url = model.relay_url.clone();
-                }
                 None
             }
             Control::SettingsSection(dir) => {
@@ -7429,9 +7389,6 @@ impl Menu {
                     sections[(index as i8 + dir).rem_euclid(sections.len() as i8) as usize];
                 self.settings_page = 0;
                 self.focus = None;
-                if self.settings_section == 1 {
-                    self.relay_url = model.relay_url.clone();
-                }
                 None
             }
             Control::SettingsContentPage(page) => {
@@ -7897,7 +7854,6 @@ impl Menu {
                 self.selected = None;
                 self.focus = None;
                 self.relay_setup = false;
-                self.access_token.clear();
                 // The schematics folder is read again whenever its tab is opened.
                 (t == Tab::Schematics).then_some(Action::RefreshSchematics)
             }
@@ -8053,40 +8009,14 @@ impl Menu {
             Control::RelayConnect => Some(Action::RelayConnect),
             Control::RelaySetup => {
                 self.relay_setup = true;
-                self.relay_url = model.relay_url.clone();
-                self.access_token.clear();
                 self.focus = None;
                 None
             }
             Control::RelayBack => {
                 self.settings_section = 0;
                 self.relay_setup = false;
-                self.access_token.clear();
                 self.focus = None;
                 None
-            }
-            Control::RelaySave => {
-                let url = self.relay_url.trim().to_owned();
-                if url.is_empty() {
-                    self.notice = self
-                        .language
-                        .text(
-                            "Введите адрес ws:// или wss://.",
-                            "Enter a ws:// or wss:// address.",
-                        )
-                        .into();
-                    return None;
-                }
-                let access_token = if self.access_token.is_empty() {
-                    None
-                } else {
-                    Some(std::mem::take(&mut self.access_token))
-                };
-                Some(Action::ConfigureRelay { url, access_token })
-            }
-            Control::ClearRelayToken => {
-                self.access_token.clear();
-                Some(Action::ClearRelayToken)
             }
             _ => {
                 let mut s = model.claims.clone();
@@ -8239,8 +8169,6 @@ impl Menu {
             Field::Name => &mut self.name,
             Field::Color => &mut self.color,
             Field::PeerCode => &mut self.peer_code,
-            Field::RelayUrl => &mut self.relay_url,
-            Field::RelayToken => &mut self.access_token,
             Field::DeepLKey => &mut self.deepl_key,
             Field::OwnClaimColor => &mut self.own_claim_color,
             Field::FriendClaimColor => &mut self.friend_claim_color,
@@ -8263,8 +8191,6 @@ impl Menu {
             Some(Field::Name) => &self.name,
             Some(Field::Color) => &self.color,
             Some(Field::PeerCode) => &self.peer_code,
-            Some(Field::RelayUrl) => &self.relay_url,
-            Some(Field::RelayToken) => &self.access_token,
             Some(Field::DeepLKey) => &self.deepl_key,
             Some(Field::OwnClaimColor) => &self.own_claim_color,
             Some(Field::FriendClaimColor) => &self.friend_claim_color,
@@ -8344,8 +8270,6 @@ impl Menu {
             Field::PriorityName | Field::ClaimOwner => 16,
             Field::PriorityColor => 7,
             Field::PeerCode => 24,
-            Field::RelayUrl => 2048,
-            Field::RelayToken => 1024,
             Field::DeepLKey => DEEPL_KEY_LIMIT,
         };
         if (matches!(
@@ -8404,7 +8328,6 @@ impl Menu {
                 self.navigation_menu = false;
                 return true;
             }
-            self.access_token.clear();
             self.deepl_key.clear();
             if self.relay_setup {
                 self.relay_setup = false;
@@ -8435,14 +8358,12 @@ impl Menu {
                 self.anchor = None;
                 return true;
             }
+            if self.relay_setup || self.section() == 1 {
+                self.focus = None;
+                return true;
+            }
             self.focus = Some(if self.tab == Tab::Schematics {
                 Field::SchematicOrigin
-            } else if self.relay_setup || self.section() == 1 {
-                if self.focus == Some(Field::RelayUrl) {
-                    Field::RelayToken
-                } else {
-                    Field::RelayUrl
-                }
             } else if self.section() == 2 && self.claims_section == ClaimsSection::Colours {
                 if self.focus == Some(Field::OwnClaimColor) {
                     Field::FriendClaimColor
@@ -8826,11 +8747,6 @@ mod tests {
     fn keyboard_focus_reveals_a_field_on_a_different_settings_page() {
         let model = ViewModel::default();
         for (section, chat_section, fields) in [
-            (
-                1,
-                ChatSection::Appearance,
-                vec![Field::RelayUrl, Field::RelayToken],
-            ),
             (3, ChatSection::DeepL, vec![Field::DeepLKey]),
             (
                 2,
@@ -11245,15 +11161,14 @@ mod tests {
         }
     }
     #[test]
-    fn relay_setup_fits_minimum_gui_and_masks_token() {
+    fn managed_relay_status_fits_minimum_gui_without_text_inputs() {
         let model = ViewModel {
-            relay_token_present: true,
+            relay: "Connecting to WebSocket relay…".into(),
             ..ViewModel::default()
         };
         let menu = Menu {
             tab: Tab::Party,
             relay_setup: true,
-            access_token: "never-display-this-secret".into(),
             ..Menu::default()
         };
         let widgets = menu.layout(&model, 320.0, 240.0);
@@ -11264,14 +11179,11 @@ mod tests {
                     && w.rect[0] + w.rect[2] <= 320.0
                     && w.rect[1] + w.rect[3] <= 240.0
             );
-            assert!(!w.text.contains("never-display"));
+            assert!(!matches!(w.control, Some(Control::Field(_))));
         }
-        let token = widgets
-            .iter()
-            .find(|w| w.control == Some(Control::Field(Field::RelayToken)))
-            .unwrap();
-        assert_eq!(token.text, "*".repeat(menu.access_token.len()));
-        assert!(!format!("{model:?}").contains("never-display"));
+        assert!(widgets.iter().any(|w| w.text == model.relay));
+        assert!(widgets.iter().any(|w| w.control == Some(Control::RelayConnect)));
+        assert!(widgets.iter().any(|w| w.control == Some(Control::ToggleAutoRelay)));
     }
     #[test]
     fn selecting_an_invitation_does_not_accept_until_explicit_click() {
@@ -11328,13 +11240,13 @@ mod tests {
         );
     }
     #[test]
-    fn relay_save_and_navigation_never_connect_automatically() {
+    fn relay_navigation_does_not_retry_until_explicit_click() {
         let old = ViewModel {
-            relay_url: "wss://relay.example/ws".into(),
+            relay: "Disconnected".into(),
             ..ViewModel::default()
         };
         let next = ViewModel {
-            relay_url: "wss://other.example/ws".into(),
+            relay: "Connecting".into(),
             ..ViewModel::default()
         };
         let mut menu = Menu {
@@ -11342,28 +11254,13 @@ mod tests {
             ..Menu::default()
         };
         assert_eq!(menu.activate(&old, 240.0, Control::RelaySetup), None);
-        assert_eq!(menu.relay_url, old.relay_url);
-        menu.relay_url = "wss://edited.example/ws".into();
         menu.reconcile(&old, &next, 240.0);
-        assert_eq!(menu.relay_url, "wss://edited.example/ws");
-        assert_eq!(
-            menu.activate(&next, 240.0, Control::RelaySave),
-            Some(Action::ConfigureRelay {
-                url: menu.relay_url.clone(),
-                access_token: None
-            })
-        );
-        menu.access_token = "secret".into();
-        assert!(
-            matches!(menu.activate(&next,240.0,Control::RelaySave),Some(Action::ConfigureRelay{access_token:Some(token),..}) if token=="secret")
-        );
-        assert!(menu.access_token.is_empty());
-        menu.access_token = "unsaved-secret".into();
+        assert!(menu.key("key.keyboard.tab", 0));
+        assert!(menu.focus.is_none());
         assert_eq!(
             menu.activate(&next, 240.0, Control::Tab(Tab::Waypoints)),
             None
         );
-        assert!(menu.access_token.is_empty());
         assert_eq!(
             menu.activate(&next, 240.0, Control::RelayConnect),
             Some(Action::RelayConnect)
@@ -11401,23 +11298,13 @@ mod tests {
         assert_eq!(menu.activate(&model, 240.0, Control::Invite), None);
     }
     #[test]
-    fn pasted_code_is_bounded_and_token_debug_is_redacted() {
+    fn pasted_code_is_bounded() {
         let mut menu = Menu {
             focus: Some(Field::PeerCode),
             ..Menu::default()
         };
         menu.paste("ABCDEF0123456789abcdef01NOT_HEX_extra");
         assert_eq!(menu.peer_code, "ABCDEF0123456789abcdef01");
-        menu.focus = Some(Field::RelayToken);
-        menu.paste(&"s".repeat(2000));
-        assert_eq!(menu.access_token.len(), 1024);
-        let action = Action::ConfigureRelay {
-            url: "wss://relay.example".into(),
-            access_token: Some("neverlogsecret".into()),
-        };
-        let debug = format!("{action:?}");
-        assert!(!debug.contains("neverlogsecret"));
-        assert!(debug.contains("[REDACTED]"));
     }
     #[test]
     fn unicode_backspace_is_safe_and_bounded() {
@@ -11765,8 +11652,6 @@ mod tests {
             Field::Name,
             Field::Color,
             Field::PeerCode,
-            Field::RelayUrl,
-            Field::RelayToken,
             Field::OwnClaimColor,
             Field::FriendClaimColor,
             Field::PriorityName,

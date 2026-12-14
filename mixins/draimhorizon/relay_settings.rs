@@ -9,6 +9,8 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+pub const MANAGED_RELAY_URL: &str = "wss://relay-horizon.draimcido.net:9443/v1/relay";
+
 /// UUID and nickname are only metadata. Consent is bound to the selected peer key, not its displayed name.
 pub fn permits_frame(
     pinned: Option<&str>,
@@ -66,6 +68,14 @@ pub struct Settings {
     pub access_token: Option<String>,
 }
 impl Settings {
+    /// Connection policy is independent of the retained private-relay settings file.
+    pub fn managed() -> Self {
+        Self {
+            url: MANAGED_RELAY_URL.into(),
+            access_token: None,
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if !self.url.is_empty() {
             validate_url(&self.url)?;
@@ -406,6 +416,28 @@ mod tests {
                 0o600
             );
         }
+    }
+
+    #[test]
+    fn managed_connection_preserves_legacy_storage_and_never_reuses_its_token() {
+        let temp = Temp::new();
+        let path = temp.path();
+        let fresh = Settings::managed();
+        assert_eq!(fresh.url, MANAGED_RELAY_URL);
+        assert_eq!(fresh.access_token, None);
+        assert!(!path.exists());
+        let legacy = Settings {
+            url: "wss://private.example/v1/relay".into(),
+            access_token: Some("private-relay-secret".into()),
+        };
+        legacy.save(&path).unwrap();
+        let before = fs::read(&path).unwrap();
+        let managed = Settings::managed();
+        assert_eq!(managed.url, MANAGED_RELAY_URL);
+        assert_eq!(managed.access_token, None);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert!(Settings::load(&path).unwrap() == legacy);
+        validate_url(MANAGED_RELAY_URL).unwrap();
     }
     #[test]
     fn strict_websocket_urls_and_tokens() {

@@ -1032,10 +1032,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                 if widget.selected && matches!(widget.control, Some(model::Control::Field(_))) {
                     let cursor = s.menu.cursor();
                     let prefix_len = s.menu.text()[..cursor].chars().count();
-                    let secret = matches!(
-                        s.menu.focus,
-                        Some(model::Field::RelayToken | model::Field::DeepLKey)
-                    );
+                    let secret = matches!(s.menu.focus, Some(model::Field::DeepLKey));
                     let shown = if secret {
                         "*".repeat(prefix_len)
                     } else {
@@ -1120,10 +1117,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                     let caret_x = x + 4.0 + game.native_text_width(&text[..caret]);
                     let value = s.menu.text();
                     let measure = |part: &str| {
-                        if matches!(
-                            s.menu.focus,
-                            Some(model::Field::RelayToken | model::Field::DeepLKey)
-                        ) {
+                        if matches!(s.menu.focus, Some(model::Field::DeepLKey)) {
                             game.native_text_width(&"*".repeat(part.chars().count()))
                         } else {
                             game.native_text_width(part)

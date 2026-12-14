@@ -4,6 +4,20 @@
 
 Сертификаты самоподписанные: имя и Minecraft UUID — заявления владельца ключа, а не проверка владения аккаунтом. При добавлении друга сверяйте его код ключа через доверенный канал. Realm разделяет каталоги и маршруты; это не пароль. При необходимости ограничьте доступ общим токеном оператора.
 
+## Managed release endpoint
+
+The release client uses `wss://relay-horizon.draimcido.net:9443/v1/relay` on the owner's host.
+It authenticates using its existing local Ed25519 identity; it sends no shared bearer token.
+For this public instance, leave `RELAY_ACCESS_TOKEN` empty and retain the normal signed challenge
+authentication, realm isolation and queue/rate limits. Do not copy service secrets into a client package.
+
+The release client does not use the former private Shared DeepL fallback. Existing private client
+settings remain untouched for rollback; personal DeepL keys remain local. The private deployment
+instructions below describe the separate token-protected service mode.
+
+Embedding this endpoint does not deploy or verify the production service. TLS, real client authentication,
+delivery monitoring, capacity, recovery/failover and the release soak test still require acceptance.
+
 ## Запуск через Docker Compose и HTTPS
 
 Нужны собственный сервер с Docker Compose, домен с DNS A/AAAA на этот сервер и доступные TCP 80/443 (UDP 443 необязателен). Скопируйте **весь каталог `relay/`** на свой сервер и выполните в нём:
