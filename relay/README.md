@@ -6,6 +6,8 @@
 
 ## Managed release endpoint
 
+Use the [managed deployment guide](DEPLOY-MANAGED.md) and `compose.managed.yaml` for the project endpoint on TCP 9443. The generic private deployment below remains separate.
+
 The release client uses `wss://relay-horizon.draimcido.net:9443/v1/relay` on the owner's host.
 It authenticates using its existing local Ed25519 identity; it sends no shared bearer token.
 For this public instance, leave `RELAY_ACCESS_TOKEN` empty and retain the normal signed challenge
