@@ -1,0 +1,8 @@
+[package]
+name = "mod-frame_bridge_spike"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+sunrise-mod-api = { path = ".sunrise/sdk/api/crates/sunrise-mod-api" }

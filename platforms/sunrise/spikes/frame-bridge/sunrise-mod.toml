@@ -1,0 +1,38 @@
+id = "frame_bridge_spike"
+name = "Frame bridge spike"
+version = "0.1.0"
+description = "Spike: a per-frame ClientGame bridge through finish_render_frame on Sunrise Dev 814d486."
+authors = ["AzaelMew"]
+license = "MIT"
+side = "client"
+
+[native]
+game = "26.3"
+sunrise = "814d486a73389a36d02a4e5b1e04e43edd13a439"
+
+# HEAD of finish_render_frame: once per rendered frame, after Game::render and before flip_frame,
+# and before this frame's render_frame_post listeners. Not cancellable: the body's partial-tick
+# take and its native_render_frame_post dispatch run unchanged after the helper.
+[[native.mixin]]
+id = "frame-bridge"
+target = "sunrise_client_gameplay::game::native_hooks::render_frame_post::crate::game::ClientGame<'_>::finish_render_frame"
+kind = "HEAD"
+helper = "src/mixins/frame_bridge.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::ClientGame<'_>", value = "&mut *self" },
+  { name = "elapsed", ty = "::std::time::Duration", value = "elapsed" },
+]
+
+# Game-side reads live beside the target, so they see the gameplay crate's private items.
+[[native.module]]
+id = "frame-bridge-reads"
+file = "crates/sunrise-client-gameplay/src/game/native_hooks/render_frame_post_client.rs"
+name = "fbs_bridge"
+source = "src/bridge.rs"
+
+# Operations need client_side's private items, so their module is mounted in client_side.
+[[native.module]]
+id = "frame-bridge-ops"
+file = "crates/sunrise-client-gameplay/src/game/client_side.rs"
+name = "fbs_ops"
+source = "src/ops.rs"
