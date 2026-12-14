@@ -1,0 +1,29 @@
+# Map and HUD on the public Sunrise path (AzaelMew's area of the 814d486 port): the HUD's world
+# markers and friend rows come from the shared hud_markers builder and are drawn through the
+# public canvas from render_gui_post. Game-side readers keep the native paths through
+# re-export modules, as client-state.toml does.
+
+[module_override.overlay]
+to_crate = true
+reason = "the public HUD projects and lays out markers with the same pure model"
+
+[[module]]
+id = "public-overlay"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_overlay"
+source = "public_state/overlay.rs"
+
+[module_override.hud-markers]
+to_crate = true
+reason = "the public HUD builds markers from the same shared state"
+
+[[module]]
+id = "public-hud-markers"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_hud_markers"
+source = "public_state/hud_markers.rs"
+
+[[rewrite]]
+pattern = '(?m)^use crate::claims;$'
+replace = 'use crate::runtime as claims;'
+files = ["hud_markers.rs"]

@@ -9,7 +9,7 @@ use mod_api::{
     MouseScrollingEvent, PlayerTurnEvent, RegisterClientCommandsEvent,
     RegisterClientTooltipComponentFactoriesEvent, Registrar, RegistrationContext,
     RenderFramePreEvent, RenderHandEvent, RenderTooltipGatherComponentsEvent,
-    RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenRenderPostEvent, ScreenKeyPressedPreEvent,
+    RenderGuiPostEvent, RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenRenderPostEvent, ScreenKeyPressedPreEvent,
 };
 
 #[derive(Default)]
@@ -38,6 +38,12 @@ impl Hooks for Mod {
         public_outgoing::tick(host);
         public_translation_editor::tick(host);
         public_menu::tick(host);
+        public_hud::tick(host);
+    }
+
+    // The HUD's world markers, over the finished HUD.
+    fn render_gui_post(&self, host: &dyn ClientHost, event: &mut RenderGuiPostEvent<'_>) {
+        public_hud::draw(host, event.draw);
     }
 
     fn client_chat(

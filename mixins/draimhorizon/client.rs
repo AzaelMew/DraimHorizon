@@ -3,8 +3,9 @@ use claim_borders_relay_client as websocket;
 use crate::game::{
     Game, claim_borders as claims,
     claim_borders_client_host::{RemoteSession, SessionHost},
-    claim_borders_menu as menu, claim_borders_menu_view as menu_view,
-    claim_borders_overlay as overlay, claim_borders_party as party,
+    claim_borders_hud_markers as hud_markers, claim_borders_menu as menu,
+    claim_borders_menu_view as menu_view, claim_borders_overlay as overlay,
+    claim_borders_party as party,
     claim_borders_relay_dispatch::{self as dispatch, RelayHost},
     claim_borders_relay_settings as relay_settings, claim_borders_visualization as visualization,
     claim_borders_waypoints as waypoints,
@@ -760,68 +761,12 @@ pub(super) fn visuals(
         Vec::new()
     };
     let ids: Vec<_> = tab.iter().map(|(id, _)| *id).collect();
-    let position = [player.x, player.y, player.z];
-    state(|c| {
-        let mut rows = Vec::new();
-        let mut markers = Vec::new();
-        let mut territories = Vec::new();
-        if let Some(store) = &c.waypoints {
-            for w in store.list(&c.scope, player.dimension) {
-                if let Some(distance) = w.distance_from(position) {
-                    markers.push(overlay::Marker {
-                        player: None,
-                        label: w.name.clone(),
-                        position: w.position,
-                        color: w.color,
-                        alpha: w.opacity_from(position).unwrap_or(0.0),
-                        distance,
-                    });
-                }
-            }
-        }
-        if c.relay != Relay::Off
-            && let Some(p) = &c.party
-        {
-            let time = now(c);
-            for friend in p.online(&ids, time) {
-                if friend.uuid == c.own {
-                    continue;
-                }
-                if !crate::game::claim_borders_claim_memory::known(friend.uuid) {
-                    territories.extend(friend.claims.clone().unwrap_or_default().into_iter().map(
-                        |c| claims::Claim {
-                            dimension: c.dimension,
-                            x: c.x,
-                            z: c.z,
-                        },
-                    ));
-                }
-                rows.push(overlay::FriendRow {
-                    name: friend.name.clone(),
-                    health_percent: Some(friend.health_percent.round().clamp(0.0, 100.0) as u8),
-                });
-                if friend.snapshot.dimension == player.dimension {
-                    if let Some(distance) = waypoints::distance(friend.snapshot.position, position)
-                    {
-                        let mut anchor = friend.snapshot.position;
-                        anchor[1] += 2.3;
-                        markers.push(overlay::Marker {
-                            player: Some(friend.uuid),
-                            label: friend.name.clone(),
-                            position: anchor,
-                            color: 0x55bbff,
-                            alpha: waypoints::opacity(distance),
-                            distance,
-                        });
-                    }
-                }
-            }
-        }
-
-        c.cached_at = now(c);
-        c.cached_territories = territories.clone();
-        (rows, markers, territories)
-    })
+    hud_markers::visuals(
+        [player.x, player.y, player.z],
+        player.dimension,
+        &ids,
+        crate::game::claim_borders_claim_memory::known,
+    )
 }
 
 /// The menu's waypoint actions, through the shared controller.
@@ -2392,12 +2337,5 @@ pub(super) fn delete_own_waypoint(id: u64) -> Result<(), String> {
     })
 }
 pub(super) fn waypoint_kind(dimension: &str, position: [f64; 2]) -> waypoints::MarkerKind {
-    own_waypoints()
-        .iter()
-        .find(|w| {
-            w.dimension == dimension
-                && (w.position[0] - position[0]).abs() < 0.01
-                && (w.position[2] - position[1]).abs() < 0.01
-        })
-        .map_or(waypoints::MarkerKind::Pin, |w| w.kind)
+    hud_markers::waypoint_kind(dimension, position)
 }

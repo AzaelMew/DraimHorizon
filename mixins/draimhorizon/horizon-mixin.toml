@@ -65,6 +65,12 @@ name = "claim_borders_relay_dispatch"
 source = "relay_dispatch.rs"
 
 [[module]]
+id = "hud-markers"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_hud_markers"
+source = "hud_markers.rs"
+
+[[module]]
 id = "navigation"
 file = "crates/horizon-client/src/game.rs"
 name = "claim_borders_navigation"
