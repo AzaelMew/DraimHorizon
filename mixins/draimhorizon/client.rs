@@ -3,10 +3,10 @@ use claim_borders_relay_client as websocket;
 use crate::game::{
     Game, claim_borders as claims,
     claim_borders_client_host::{RemoteSession, SessionHost},
-    claim_borders_menu as menu,
-    claim_borders_menu_view as menu_view, claim_borders_overlay as overlay,
-    claim_borders_party as party, claim_borders_relay_settings as relay_settings,
-    claim_borders_visualization as visualization, claim_borders_waypoints as waypoints,
+    claim_borders_menu as menu, claim_borders_menu_view as menu_view,
+    claim_borders_overlay as overlay, claim_borders_party as party,
+    claim_borders_relay_settings as relay_settings, claim_borders_visualization as visualization,
+    claim_borders_waypoints as waypoints,
     native_hooks::NativeMod,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -30,7 +30,8 @@ impl SessionHost for GameSession<'_, '_> {
     }
 
     fn session_players(&mut self) -> Vec<(u128, String)> {
-        self.0.remote_tab_players()
+        self.0
+            .remote_tab_players()
             .map(|(players, _, _)| players.into_iter().map(|p| (p.uuid, p.name)).collect())
             .unwrap_or_default()
     }
