@@ -134,21 +134,57 @@ class SourceTreeTests(unittest.TestCase):
 
 
 class SmodTests(unittest.TestCase):
-    def test_horizon_sdk_dependencies_have_one_declaration_and_a_complete_lock_graph(self):
-        platform = sunrise.ROOT / "platforms/horizon"
-        with patch.object(sunrise, "S", "horizon"), patch.object(sunrise, "PLATFORM", platform):
-            dependencies = tomllib.loads("[dependencies]\n" + sunrise.mod_dependencies())["dependencies"]
-        lock = tomllib.loads((platform / "smod/Cargo.lock").read_text(encoding="utf-8"))["package"]
-        for name, spec in dependencies.items():
-            version = spec["version"] if isinstance(spec, dict) else spec
-            self.assertTrue(version.startswith("="), name)
-            self.assertTrue(any(p["name"] == name and p["version"] == version[1:] for p in lock), name)
-        for package in lock:
-            for dependency in package.get("dependencies", []):
-                parts = dependency.split()
-                candidates = [p for p in lock if p["name"] == parts[0]
-                              and (len(parts) == 1 or p["version"] == parts[1])]
-                self.assertEqual(len(candidates), 1, (package["name"], dependency))
+    def test_registry_probe_is_outside_the_workspace_and_keeps_shipping_native_rows(self):
+        compat = sunrise.target_compat()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "workspace"
+            out = root / "target/sunrise"
+            sdk = root / "sdk"
+            generated = out / "smod/draimhorizon"
+            write(root, "Cargo.toml", '[workspace]\nmembers = []\n')
+            write(root, "LICENSE", "fixture")
+            write(sdk, "sdk.json", json.dumps({"build": {"commit": compat["revision"]}}))
+            tool = write(sdk, "tool/cargo-sunrise-mod", "fixture")
+            write(generated, "Cargo.toml", '[package]\nname="mod-draimhorizon"\nversion="1.0.1"\n')
+            write(generated, "src/lib.rs", "// fixture public crate\n")
+            shipping = write(generated, "sunrise-mod.toml", "// shipping rows stay untouched\n")
+            write(out, "mods/draimhorizon/horizon-mixin.toml", '[mod]\nid="draimhorizon"\nversion="1.0.1"\n')
+            def build(command, **kwargs):
+                project = kwargs["cwd"]
+                self.assertFalse(project.resolve().is_relative_to(root.resolve()))
+                self.assertEqual(command, [str(tool.resolve()), "sunrise-mod", "build", "--update-lock"])
+                self.assertEqual(kwargs["timeout"], 25 * 60)
+                manifest = tomllib.loads((project / "sunrise-mod.toml").read_text())
+                self.assertRegex(manifest["id"], r"^[a-z0-9_]{1,64}$")
+                self.assertFalse(manifest["native"].get("mixin"))
+                self.assertFalse(manifest["native"].get("module"))
+                self.assertEqual(manifest["native"]["sunrise"], compat["revision"])
+                self.assertNotIn("[workspace]", (project / "Cargo.toml").read_text())
+                (project / "Cargo.lock").write_text("version = 4\n")
+            with patch.object(sunrise, "ROOT", root), patch.object(sunrise, "OUT", out), \
+                    patch.object(sunrise, "command_smod"), patch.object(sunrise, "target_compat", return_value=compat), \
+                    patch.object(sunrise, "run", side_effect=build), contextlib.redirect_stdout(io.StringIO()):
+                sunrise.command_registry_check(argparse.Namespace(sdk=sdk, fetch=False))
+            self.assertEqual(shipping.read_text(), "// shipping rows stay untouched\n")
+            self.assertEqual((out / "registry-probe-Cargo.lock").read_text(), "version = 4\n")
+
+
+    def test_sdk_dependencies_have_one_declaration_and_a_complete_lock_graph(self):
+        for target in ("horizon", "sunrise"):
+            platform = sunrise.ROOT / "platforms" / target
+            with patch.object(sunrise, "S", target), patch.object(sunrise, "PLATFORM", platform):
+                dependencies = tomllib.loads("[dependencies]\n" + sunrise.mod_dependencies())["dependencies"]
+            lock = tomllib.loads((platform / "smod/Cargo.lock").read_text(encoding="utf-8"))["package"]
+            for name, spec in dependencies.items():
+                version = spec["version"] if isinstance(spec, dict) else spec
+                self.assertTrue(version.startswith("="), name)
+                self.assertTrue(any(p["name"] == name and p["version"] == version[1:] for p in lock), name)
+            for package in lock:
+                for dependency in package.get("dependencies", []):
+                    parts = dependency.split()
+                    candidates = [p for p in lock if p["name"] == parts[0]
+                                  and (len(parts) == 1 or p["version"] == parts[1])]
+                    self.assertEqual(len(candidates), 1, (package["name"], dependency))
 
     def test_manifest_keeps_native_fields_and_pins(self):
         bundle = {"mod": {"id": "draimhorizon", "version": "1.2.3"}}
@@ -187,6 +223,7 @@ class SmodTests(unittest.TestCase):
             write(src, "translation.rs", "use crate::websocket::Url;\n")
             write(src, "translation_languages.rs", "use crate::translation_text::Language;\n")
             out = sunrise.inline_relay(src)
+            public = sunrise.inline_relay(src, "crate::relay_transport", public=True)
         prefix = "crate::game::claim_borders_relay_client"
         self.assertIn(f"mod crypto {{\nuse {prefix}::Config;", out)
         self.assertIn(f"pub mod translation {{\nuse {prefix}::websocket::Url;", out)
@@ -196,6 +233,10 @@ class SmodTests(unittest.TestCase):
         self.assertNotIn("mod crypto;", out)
         self.assertNotIn("#[path", out)
         self.assertNotIn("//!", out)
+        self.assertIn("use crate::relay_transport::Config;", public)
+        self.assertIn("crate::tls_roots_der()", public)
+        self.assertNotIn("mod_draimhorizon::", public)
+        self.assertNotIn("crate::game::", public)
 
     def test_counts_report_porting_problems(self):
         modules = [{"file": "crates/sunrise-client/src/game.rs"}, {"file": "crates/sunrise-client/src/mobs/a.rs"}]

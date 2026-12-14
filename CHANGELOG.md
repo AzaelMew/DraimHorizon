@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Expose the existing relay and translation workers to Sunrise public controllers with explicitly pinned registry dependencies. Add an isolated official-SDK registry build without changing the full package acceptance gates.
+
 - Prepare a separate managed relay Compose deployment on TCP 9443 with externally managed TLS, explicit empty shared credentials, config validation and rollback instructions. Include managed templates while excluding real environment files and TLS keys from deployment archives.
 
 - Keep friends pinned to their accepted identity across the public-relay migration. A matching UUID/nickname no longer causes automatic key replacement or transfers existing consent to a new key.

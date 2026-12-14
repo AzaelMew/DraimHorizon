@@ -406,6 +406,11 @@ def command_generate(args):
     for source in platform.get("crate_move", []):
         (out / "crate").mkdir(exist_ok=True)
         shutil.move(out / source, out / "crate" / Path(source).name)
+    if platform.get("smod", {}).get("public_relay"):
+        (out / "crate" / "relay_transport.rs").write_text(
+            inline_relay(out / "relay_client" / "src", "crate::relay_transport", public=True),
+            encoding="utf-8",
+        )
     derive_mouse_helpers(out, rules)
     traits = traitify_game_impls(out, modules, args.sunrise)
     import_traits(out, modules, injections, traits)
@@ -535,8 +540,8 @@ license = "MIT"
 [dependencies]
 {S}-mod-api = {{ path = ".{S}/sdk/api/crates/{S}-mod-api" }}
 """
-# Horizon's prebuilt game does not link the relay's key-exchange crates, so the mod crate carries them
-# (exact versions, as relay_client pins them) and the game-side relay module reaches them through it.
+# Horizon's existing adapter links these key-exchange crates through the mod crate
+# (exact versions, as relay_client pins them). Each platform adds the dependencies it actually owns.
 # The lock must keep the game's dependency graph of every pinned package, so curve25519-dalek takes the
 # feature set the game resolves (platforms/horizon/smod/Cargo.lock: the game's lock pruned to this crate).
 HORIZON_CRYPTO = (
@@ -563,14 +568,16 @@ CRYPTO_PATH = re.compile(r"(?<![\w:])(curve25519_dalek|chacha20poly1305|hkdf|sha
 INLINE_DECL = re.compile(r"^(?P<pub>pub\s+)?mod\s+(?P<name>\w+);[ \t]*$", re.M)
 
 
-def inline_relay(src):
-    """The relay_client crate as the items of one game module: files become nested `mod x { }`."""
+def inline_relay(src, relay_path=RELAY_PATH, public=False):
+    """Inline the existing background client into a game module or its public mod counterpart."""
     def load(name):
         text = (src / name).read_text(encoding="utf-8")
         text = re.sub(r"^//!", "//", text, flags=re.M)
-        text = re.sub(r"\bcrate::", RELAY_PATH + "::", text)
+        text = re.sub(r"\bcrate::", relay_path + "::", text)
         text = text.replace(ROOTS_OLD, ROOTS_NEW)
-        if S == "horizon":
+        if public:
+            text = text.replace("mod_draimhorizon::", "crate::")
+        if S == "horizon" and not public:
             text = CRYPTO_PATH.sub(lambda m: f"mod_draimhorizon::{m[1]}::", text)
         return text
 
@@ -897,6 +904,41 @@ def command_public_check(args):
         run(["cargo", "test", "--manifest-path", str(cargo),
              "--target-dir", str(OUT / "check-public")])
     print("Public API crate tests passed; complete native package validation is still required.")
+
+
+
+def command_registry_check(args):
+    """Build an isolated public-only project through the official SDK registry route."""
+    if S != "sunrise":
+        raise SystemExit("registry-check currently targets Sunrise only")
+    compat = target_compat()
+    sdk = args.sdk or sdk_directory(compat)
+    if args.fetch:
+        fetch_sdk(compat, sdk)
+    metadata = json.loads((sdk / "sdk.json").read_text(encoding="utf-8"))
+    if metadata["build"]["commit"] != compat["revision"]:
+        raise SystemExit("registry probe SDK belongs to another build")
+    tool = sdk / "tool" / "cargo-sunrise-mod"
+    if not tool.is_file():
+        raise SystemExit("no SDK tool: pass --fetch")
+    command_smod(argparse.Namespace(sunrise=None))
+    generated = OUT / "smod" / SMOD_ID
+    bundle = tomllib.loads((OUT / "mods" / SMOD_ID / "horizon-mixin.toml").read_text(encoding="utf-8"))
+    # This project has no game-side modules/mixins. The shipping manifest and its failed gates stay intact.
+    probe = {**bundle, "mod": {**bundle["mod"], "id": "draimhorizon_registry_probe"}}
+    # Native projects cannot declare [workspace], so keep the probe outside the repository workspace.
+    with tempfile.TemporaryDirectory(prefix="draimhorizon-registry-probe-") as temporary:
+        project = Path(temporary)
+        (project / "src").mkdir()
+        for path in (generated / "src").glob("*.rs"):
+            shutil.copyfile(path, project / "src" / path.name)
+        shutil.copyfile(generated / "Cargo.toml", project / "Cargo.toml")
+        shutil.copyfile(ROOT / "LICENSE", project / "LICENSE")
+        (project / MANIFEST).write_text(smod_manifest(probe, compat, [], []), encoding="utf-8")
+        # A fresh isolated lock lets the official tool resolve its registry/SDK graph. Never overwrite the shipping lock.
+        run([str(tool.resolve()), "sunrise-mod", "build", "--update-lock"], cwd=project, timeout=25 * 60)
+        shutil.copyfile(project / "Cargo.lock", OUT / "registry-probe-Cargo.lock")
+    print("Isolated public registry build passed; complete native package validation is still required.")
 
 
 def run(command, **kwargs):
@@ -1297,6 +1339,10 @@ def main():
     public_parser.add_argument("--sdk", type=Path)
     public_parser.add_argument("--fetch", action="store_true", help="fetch verified SDK API sources")
     public_parser.set_defaults(run=command_public_check)
+    registry_parser = sub.add_parser("registry-check", help="build an isolated public-only package through the official SDK registry route")
+    registry_parser.add_argument("--sdk", type=Path)
+    registry_parser.add_argument("--fetch", action="store_true", help="fetch the verified SDK tool/build data")
+    registry_parser.set_defaults(run=command_registry_check)
     resolve_parser = sub.add_parser("resolve")
     resolve_parser.add_argument("--sunrise", type=Path, required=True)
     resolve_parser.set_defaults(run=command_resolve)
