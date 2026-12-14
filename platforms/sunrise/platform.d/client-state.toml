@@ -1,0 +1,63 @@
+# Public callbacks and native adapters share one state owner and the same model types.
+[module_override.client-state]
+to_crate = true
+reason = "session invalidation must drop the same transport state on both adapter paths"
+
+[[rewrite]]
+pattern = 'crate::game::claim_borders_client_state'
+replace = 'mod_draimhorizon::client_state'
+
+[[rewrite]]
+pattern = 'use crate::\{claims, party, relay_settings, visualization, waypoints\};'
+replace = 'use crate::{runtime as claims, party, relay_settings, visualization, waypoints};'
+files = ["client_state.rs"]
+
+[module_override.runtime]
+to_crate = true
+reason = "share the lifecycle state model without duplicating process-local or persisted state"
+
+[[module]]
+id = "public-state-runtime"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders"
+source = "public_state/runtime.rs"
+
+[module_override.party]
+to_crate = true
+reason = "share the lifecycle state model without duplicating process-local or persisted state"
+
+[[module]]
+id = "public-state-party"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_party"
+source = "public_state/party.rs"
+
+[module_override.relay-settings]
+to_crate = true
+reason = "share the lifecycle state model without duplicating process-local or persisted state"
+
+[[module]]
+id = "public-state-relay-settings"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_relay_settings"
+source = "public_state/relay_settings.rs"
+
+[module_override.visualization]
+to_crate = true
+reason = "share the lifecycle state model without duplicating process-local or persisted state"
+
+[[module]]
+id = "public-state-visualization"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_visualization"
+source = "public_state/visualization.rs"
+
+[module_override.waypoints]
+to_crate = true
+reason = "share the lifecycle state model without duplicating process-local or persisted state"
+
+[[module]]
+id = "public-state-waypoints"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_waypoints"
+source = "public_state/waypoints.rs"

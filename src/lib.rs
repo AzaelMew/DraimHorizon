@@ -8,6 +8,8 @@ pub mod block_protection;
 pub mod claims;
 #[path = "../mixins/draimhorizon/client_host.rs"]
 pub mod client_host;
+#[path = "../mixins/draimhorizon/client_state.rs"]
+pub mod client_state;
 #[path = "../mixins/draimhorizon/data_storage.rs"]
 pub mod data_storage;
 #[path = "../mixins/draimhorizon/overlay.rs"]

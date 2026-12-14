@@ -19,11 +19,10 @@ impl Hooks for Mod {
     fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
         use client_host::SessionHost as _;
         let current = public_session::PublicSession(host).remote_session();
-        let changed = self
-            .session
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .observe(current.as_ref());
+        let changed = client_state::observe(
+            &mut self.session.lock().unwrap_or_else(|e| e.into_inner()),
+            current.as_ref(),
+        );
         if changed {
             pat::publish_hand(None);
         }
@@ -117,6 +116,7 @@ impl Hooks for Mod {
     }
     fn client_level_unload(&self, _: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        client_state::reset();
         pat::publish_hand(None);
     }
 }

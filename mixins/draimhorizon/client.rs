@@ -146,137 +146,10 @@ macro_rules! tr {
     };
 }
 
-/// Relay status kept language-neutral so switching language re-renders it.
-#[derive(Clone)]
-enum NetStatus {
-    Off,
-    Connecting,
-    Connected,
-    Lost(String),
-    Text(String),
-}
-impl NetStatus {
-    fn text(&self) -> String {
-        match self {
-            Self::Off => tr!("Relay отключён", "Relay disconnected"),
-            Self::Connecting => tr!(
-                "Подключение к WebSocket relay…",
-                "Connecting to WebSocket relay…"
-            ),
-            Self::Connected => tr!("WebSocket подключён · E2E", "WebSocket connected · E2E"),
-            Self::Lost(reason) => tr!(
-                "Нет связи с relay: {reason}",
-                "No relay connection: {reason}"
-            ),
-            Self::Text(text) => text.clone(),
-        }
-    }
-}
+use crate::game::claim_borders_client_state::{Client, NetStatus, Relay, state};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
-
-#[derive(Clone, Copy, PartialEq)]
-enum Relay {
-    Off,
-    WebSocket,
-}
-
-struct Client {
-    /// The game tick the map's source was last rebuilt at (see `frame`).
-    map_tick: u64,
-    reconnect_initialized: bool,
-    scope: String,
-    own: u128,
-    root: PathBuf,
-    waypoints: Option<waypoints::WaypointStore>,
-    party: Option<party::Party>,
-    relay: Relay,
-    started: Instant,
-    last_send: u64,
-    last_status: BTreeMap<u128, u64>,
-    last_snapshots: BTreeMap<u128, party::Snapshot>,
-    status_cursor: usize,
-    last_hello: BTreeMap<u128, u64>,
-    last_claims: BTreeMap<u128, u64>,
-    claim_revision: u64,
-    own_claims: Option<Vec<claims::Claim>>,
-    controls: VecDeque<party::Outbound>,
-    pages: VecDeque<party::Outbound>,
-    network: Option<websocket::Handle>,
-    pins: Option<relay_settings::PinStore>,
-    connected: bool,
-    own_code: String,
-    auto_relay: bool,
-    manual_off: bool,
-    last_auto: u64,
-    avatars: BTreeMap<u128, String>,
-    network_status: NetStatus,
-    peers: Vec<websocket::Peer>,
-    pending_codes: BTreeMap<u128, String>,
-    cached_territories: Vec<claims::Claim>,
-    cached_at: u64,
-    tab_cache: Vec<(u128, String)>,
-    tab_at: u64,
-    share_warning: bool,
-    visual: visualization::Settings,
-    visual_writable: bool,
-    menu_feedback: String,
-}
-
-impl Default for Client {
-    fn default() -> Self {
-        Self {
-            map_tick: u64::MAX,
-            reconnect_initialized: false,
-            scope: String::new(),
-            own: 0,
-            root: PathBuf::new(),
-            waypoints: None,
-            party: None,
-            relay: Relay::Off,
-            started: Instant::now(),
-            last_send: 0,
-            last_status: BTreeMap::new(),
-            last_snapshots: BTreeMap::new(),
-            status_cursor: 0,
-            last_hello: BTreeMap::new(),
-            last_claims: BTreeMap::new(),
-            claim_revision: 1,
-            own_claims: None,
-            controls: VecDeque::new(),
-            pages: VecDeque::new(),
-            network: None,
-            pins: None,
-            connected: false,
-            own_code: String::new(),
-            auto_relay: true,
-            manual_off: false,
-            last_auto: 0,
-            avatars: BTreeMap::new(),
-            network_status: NetStatus::Off,
-            peers: Vec::new(),
-            pending_codes: BTreeMap::new(),
-            cached_territories: Vec::new(),
-            cached_at: 0,
-            tab_cache: Vec::new(),
-            tab_at: 0,
-            share_warning: false,
-            visual: visualization::Settings::default(),
-            visual_writable: true,
-            menu_feedback: String::new(),
-        }
-    }
-}
-
-fn state<T>(f: impl FnOnce(&mut Client) -> T) -> T {
-    static CLIENT: OnceLock<Mutex<Client>> = OnceLock::new();
-    let mut client = CLIENT
-        .get_or_init(|| Mutex::new(Client::default()))
-        .lock()
-        .unwrap_or_else(|poison| poison.into_inner());
-    f(&mut client)
-}
+use std::sync::Mutex;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Every block the Mining picker lists, worked out once per game (the registry does not change
 /// while it runs) and shared.
@@ -424,7 +297,7 @@ fn cached_online_with(game: &mut impl SessionHost) -> Vec<(u128, String)> {
 
 pub(super) fn reset() {
     menu_view::reset();
-    state(|c| *c = Client::default());
+    crate::game::claim_borders_client_state::reset();
 }
 
 pub(super) fn frame(game: &mut Game<'_>) {
@@ -1262,7 +1135,7 @@ fn party_command(game: &mut Game<'_>, args: &[&str]) -> Result<Vec<String>, Stri
         if action == "list" && args.len() == 1 {
             let mut lines = vec![format!(
                 "[Party] {}. Ваш код: {}",
-                c.network_status.text(),
+                c.network_status.text(language()),
                 c.own_code
             )];
             lines.extend(p.friends().iter().map(|f| format!("[Party] {}", f.name)));
@@ -1777,7 +1650,7 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
             language,
             waypoints,
             party: rows,
-            relay: c.network_status.text(),
+            relay: c.network_status.text(language()),
             relay_connected: c.connected,
             relay_auto: c.auto_relay,
             auto_trust: crate::game::claim_borders_auto_trust_view::enabled(game),

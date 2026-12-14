@@ -53,6 +53,12 @@ name = "claim_borders_client_host"
 source = "client_host.rs"
 
 [[module]]
+id = "client-state"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_client_state"
+source = "client_state.rs"
+
+[[module]]
 id = "navigation"
 file = "crates/horizon-client/src/game.rs"
 name = "claim_borders_navigation"
