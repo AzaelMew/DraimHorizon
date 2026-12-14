@@ -11273,7 +11273,10 @@ mod tests {
 
     #[test]
     fn network_status_has_no_text_focus_and_does_not_block_schematic_fields() {
-        let model = ViewModel::default();
+        let model = ViewModel {
+            experiments_accepted: true,
+            ..ViewModel::default()
+        };
         let mut menu = Menu {
             tab: Tab::Settings,
             settings_section: 1,
