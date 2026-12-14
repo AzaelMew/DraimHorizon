@@ -6487,12 +6487,7 @@ impl Menu {
                 None,
                 false,
             ));
-            out.push(widget(
-                [x, 72.0, w, 12.0],
-                &model.relay,
-                None,
-                false,
-            ));
+            out.push(widget([x, 72.0, w, 12.0], &model.relay, None, false));
             out.push(widget(
                 [x, 94.0, w, 12.0],
                 self.language.text(
@@ -6505,7 +6500,8 @@ impl Menu {
             for (i, (control, label)) in [
                 (
                     Control::RelayConnect,
-                    self.language.text("Повторить подключение", "Retry connection"),
+                    self.language
+                        .text("Повторить подключение", "Retry connection"),
                 ),
                 (
                     Control::RelayOff,
@@ -11182,8 +11178,16 @@ mod tests {
             assert!(!matches!(w.control, Some(Control::Field(_))));
         }
         assert!(widgets.iter().any(|w| w.text == model.relay));
-        assert!(widgets.iter().any(|w| w.control == Some(Control::RelayConnect)));
-        assert!(widgets.iter().any(|w| w.control == Some(Control::ToggleAutoRelay)));
+        assert!(
+            widgets
+                .iter()
+                .any(|w| w.control == Some(Control::RelayConnect))
+        );
+        assert!(
+            widgets
+                .iter()
+                .any(|w| w.control == Some(Control::ToggleAutoRelay))
+        );
     }
     #[test]
     fn selecting_an_invitation_does_not_accept_until_explicit_click() {
