@@ -1068,10 +1068,18 @@ mod tests {
             c.party = Some(party::Party::new(&c.scope, 1));
         });
         assert!(!session_matches(&remote));
-        assert!(start_network(&mut host).unwrap_err().contains("session changed"));
+        assert!(
+            start_network(&mut host)
+                .unwrap_err()
+                .contains("session changed")
+        );
         state(|c| c.scope = remote.scope());
         assert!(session_matches(&remote));
-        assert!(start_network(&mut host).unwrap_err().contains("session changed"));
+        assert!(
+            start_network(&mut host)
+                .unwrap_err()
+                .contains("session changed")
+        );
         assert!(state(|c| c.network.is_none() && c.scope.is_empty()));
         crate::client_state::reset();
     }
