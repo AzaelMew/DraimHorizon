@@ -1610,7 +1610,7 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
             language,
             waypoints,
             party: rows,
-            relay: c.network_status.text(language()),
+            relay: c.network_status.text(language),
             relay_connected: c.connected,
             relay_auto: c.auto_relay,
             auto_trust: crate::game::claim_borders_auto_trust_view::enabled(game),
