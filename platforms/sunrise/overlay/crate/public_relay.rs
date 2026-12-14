@@ -109,11 +109,13 @@ pub fn command(host: &mut dyn ClientHost, name: &str, args: &str) -> Option<i32>
         return None;
     }
     let mut session = PublicSession(host);
-    if let Some(remote) = session.remote_session() {
-        crate::public_session::initialize(session.0, &remote);
-    }
-    if crate::client_state::state(|c| c.scope.is_empty()) {
+    let Some(remote) = session.remote_session() else {
         session.session_notice("[Horizon] Join a world first.");
+        return None;
+    };
+    crate::public_session::initialize(session.0, &remote);
+    if !dispatch::session_matches(&remote) {
+        session.session_notice("[Horizon] The session changed or its settings are unavailable.");
         return None;
     }
     let words: Vec<&str> = args.split_whitespace().collect();
@@ -164,7 +166,11 @@ pub fn tick(host: &mut dyn ClientHost) {
         return;
     }
     let mut session = PublicSession(host);
-    if session.remote_session().is_none() {
+    let Some(remote) = session.remote_session() else {
+        dispatch::disable();
+        return;
+    };
+    if !dispatch::session_matches(&remote) {
         return;
     }
     dispatch::auto_connect(&mut session);

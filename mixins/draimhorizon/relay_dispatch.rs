@@ -3,7 +3,7 @@
 // transport and the frames of the mod's other features; the process-local state stays in
 // client_state, so both callback paths drive one owner.
 use crate::claims;
-use crate::client_host::SessionHost;
+use crate::client_host::{RemoteSession, SessionHost};
 use crate::client_state::{Client, NetStatus, Relay, party_path, state};
 use crate::party;
 use crate::relay_settings;
@@ -61,6 +61,10 @@ pub fn now(c: &Client) -> u64 {
     c.started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
 }
 
+pub fn session_matches(remote: &RemoteSession) -> bool {
+    state(|c| c.scope == remote.scope() && c.own == remote.uuid)
+}
+
 /// The server's player list (UUID, name), cached for a second.
 pub fn cached_online(host: &mut impl SessionHost) -> Vec<(u128, String)> {
     if let Some(tab) = state(|c| {
@@ -113,6 +117,17 @@ pub fn start_network(host: &mut impl RelayHost) -> Result<(), String> {
         "The relay works after joining a game server."
     ))?;
     let uuid = remote.uuid;
+    let scope = remote.scope();
+    let changed = || {
+        tr!(
+            language,
+            "Подключение изменилось. Повторите действие.",
+            "The session changed. Try again."
+        )
+    };
+    if !session_matches(&remote) {
+        return Err(changed());
+    }
     let name = tab
         .iter()
         .find(|(id, _)| *id == uuid)
@@ -133,7 +148,10 @@ pub fn start_network(host: &mut impl RelayHost) -> Result<(), String> {
                 "Friends or trusted key storage is unavailable."
             ));
         }
-        Ok(c.root.join(format!("relay-identity-{uuid:032x}.json")))
+        Ok((
+            c.root.join(format!("relay-identity-{uuid:032x}.json")),
+            c.started,
+        ))
     })?;
     let settings = relay_settings::Settings::managed();
     // Spawned outside the lock: the host may touch the network stack.
@@ -142,17 +160,26 @@ pub fn start_network(host: &mut impl RelayHost) -> Result<(), String> {
         address: remote.address,
         uuid,
         name,
-        identity_path: ready,
+        identity_path: ready.0,
         access_token: settings.access_token.clone(),
     })?;
+    if !host
+        .remote_session()
+        .is_some_and(|remote| remote.scope() == scope && remote.uuid == uuid)
+    {
+        return Err(changed());
+    }
     state(|c| {
+        if c.scope != scope || c.own != uuid || c.started != ready.1 || c.network.is_some() {
+            return Err(changed());
+        }
         c.manual_off = false;
         c.network = Some(handle);
         c.relay = Relay::WebSocket;
         c.connected = false;
         c.network_status = NetStatus::Connecting;
-    });
-    Ok(())
+        Ok(())
+    })
 }
 
 /// Connect on its own when the player wants that, at most every three seconds.
@@ -888,6 +915,7 @@ mod tests {
         tab: Vec<(u128, String)>,
         notices: Vec<String>,
         features: Vec<String>,
+        reset_during_spawn: bool,
     }
 
     impl SessionHost for Fake {
@@ -911,6 +939,10 @@ mod tests {
             Language::English
         }
         fn spawn_transport(&mut self, _: TransportConfig) -> Result<Box<dyn Transport>, String> {
+            if self.reset_during_spawn {
+                crate::client_state::reset();
+                return Ok(Box::new(Events(StdMutex::new(VecDeque::new()))));
+            }
             Err("no network in tests".into())
         }
         fn deliver_feature(
@@ -964,6 +996,7 @@ mod tests {
             tab: vec![(2, "Alex".into())],
             notices: Vec::new(),
             features: Vec::new(),
+            reset_during_spawn: false,
         };
         let events = VecDeque::from([
             websocket::Event::Connected {
@@ -1007,10 +1040,39 @@ mod tests {
             tab: Vec::new(),
             notices: Vec::new(),
             features: Vec::new(),
+            reset_during_spawn: false,
         };
         // Without storage the party is unavailable rather than silently ignored.
         assert!(party_command(&mut host, &["invite", "Alex"]).is_err());
         let help = party_command(&mut host, &["relay", "bogus"]).unwrap_err();
         assert!(help.contains("/party relay on|off"));
+    }
+
+    #[test]
+    fn a_stale_scope_cannot_start_transport_and_a_reset_during_spawn_cannot_restore_it() {
+        let _serial = crate::client_state::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        crate::client_state::reset();
+        let mut host = Fake {
+            tab: Vec::new(),
+            notices: Vec::new(),
+            features: Vec::new(),
+            reset_during_spawn: true,
+        };
+        let remote = host.remote_session().unwrap();
+        state(|c| {
+            c.scope = "previous.example#account".into();
+            c.own = remote.uuid;
+            c.pins = Some(relay_settings::PinStore::default());
+            c.party = Some(party::Party::new(&c.scope, 1));
+        });
+        assert!(!session_matches(&remote));
+        assert!(start_network(&mut host).unwrap_err().contains("session changed"));
+        state(|c| c.scope = remote.scope());
+        assert!(session_matches(&remote));
+        assert!(start_network(&mut host).unwrap_err().contains("session changed"));
+        assert!(state(|c| c.network.is_none() && c.scope.is_empty()));
+        crate::client_state::reset();
     }
 }

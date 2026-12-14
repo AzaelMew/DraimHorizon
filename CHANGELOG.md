@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Share relay lifecycle, consent processing, paced message delivery and party/friend/waypoint commands between Horizon and Sunrise public ticks. Recheck account/server ownership before commands and transport creation, including state reset during host callbacks.
+
 - Open Sunrise translation-language preferences with a right click on the chat direction button. Preserve the actual chat parent, cancel unsaved drafts across session changes, and retain selections when saving fails.
 
 - Integrate Sunrise public canvas drawing, chat cards/history, incoming translation and queued outgoing translation. Recheck account/server scope before chat capture and replies, cache appearance/toggle settings outside frame drawing, and keep translated slash-prefixed text in signed chat rather than executing commands.
