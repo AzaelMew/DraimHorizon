@@ -1,7 +1,8 @@
 // Mod crate template: tools/sunrise.py smod appends `pub mod <name>;` for overlay/crate/*.rs.
 // Mod crate: runs in the game process. Game-side modules may call it as `mod_draimhorizon::...`.
 use mod_api::{
-    self, ClientHost, ClientLevelUnloadEvent, ClientTickPreEvent, ComputeFovEvent, Hooks,
+    self, ClientChatReceivedEvent, ClientHost, ClientLevelUnloadEvent, ClientTickPreEvent,
+    ComputeFovEvent, Hooks,
     HumanoidSetupAnimEvent,
     MouseScrollingEvent, PlayerTurnEvent, RegisterClientCommandsEvent,
     RegisterClientTooltipComponentFactoriesEvent, Registrar, RegistrationContext,
@@ -28,6 +29,19 @@ impl Hooks for Mod {
         }
         if let Some(session) = current.as_ref() {
             public_session::initialize(host, session);
+        }
+        public_chat::tick(&*host);
+    }
+
+    fn client_chat_received(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut ClientChatReceivedEvent<'_>,
+    ) -> mod_api::Flow {
+        if public_chat::received(&*host, event.system, event.overlay, event.message) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
         }
     }
 
@@ -120,6 +134,7 @@ impl Hooks for Mod {
     fn client_level_unload(&self, _: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
+        public_chat::level_unload();
         pat::publish_hand(None);
     }
 }
