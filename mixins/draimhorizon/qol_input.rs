@@ -81,8 +81,8 @@ pub(super) fn scope(game: &Game<'_>) -> Option<String> {
     })
 }
 
-/// The world the player is in, for what is kept across sessions (farm plots, schematic
-/// previews): the server (or the save in single player) and the dimension. Unlike `scope`, no
+/// The world the player is in, for schematic previews kept across sessions:
+/// the server (or the save in single player) and the dimension. Unlike `scope`, no
 /// account and no resource generation (which counts up at every resource reload and starts again
 /// with the game), so it is the same after a reconnect and after a restart.
 pub(super) fn world_key(game: &Game<'_>) -> Option<String> {
@@ -228,7 +228,7 @@ pub(super) fn auto_eat_setting(game: &Game<'_>) -> bool {
 }
 
 /// Whether Auto Eat may act: the saved switch (on by default) and the experimental warning
-/// accepted. Selecting foods ahead of time is allowed; eating, farm food restocking and pending
+/// accepted. Selecting foods ahead of time is allowed; eating and pending
 /// meals all go through this, so a default-on switch cannot eat before consent.
 pub(super) fn auto_eat_enabled(game: &Game<'_>) -> bool {
     crate::game::claim_borders_auto_eat::active(
@@ -295,7 +295,7 @@ pub(super) fn auto_eat_foods(game: &Game<'_>) -> Vec<String> {
 }
 
 /// Use the same stack-aware food resolver as Horizon's actual consumption path, including
-/// food overrides and removals. Shared by selection, pending meals and farm supplies.
+/// food overrides and removals. Shared by selection and pending meals.
 pub(super) fn stack_nutrition(
     stack: &horizon_client::items::ItemStack,
     default: Option<(u32, f32)>,
@@ -305,7 +305,7 @@ pub(super) fn stack_nutrition(
         .filter(|nutrition| *nutrition > 0)
 }
 
-/// Eats selected food only when every hunger point fits, during tasks or manual play; with
+/// Eats selected food only when every hunger point fits during manual play; with
 /// "Eat to heal" on and the player injured, a food that overfills the bar is accepted too
 /// (never at a full bar). Holds the use button until the bar rises, then takes the old slot back.
 fn auto_eat(game: &mut Game<'_>) -> bool {
@@ -313,7 +313,7 @@ fn auto_eat(game: &mut Game<'_>) -> bool {
     let level = game.player.as_ref().map(|p| p.health.food.food as i32);
     let allowed = auto_eat_foods(game);
     let heal = healing(game);
-    // Eating is not only for tasks: by hand it waits while the attack or the use button is held
+    // Wait while the attack or the use button is held
     // (a fight, a block being broken, a bow drawn) and gives way if one is pressed during a meal.
     let running = level.is_some()
         && game.native_on(claims::ID)
@@ -414,7 +414,7 @@ fn auto_eat(game: &mut Game<'_>) -> bool {
     true
 }
 
-/// Auto Tools: while the attack button is held by hand and no task runs, the hotbar tool that
+/// Auto Tools: while the attack button is held by hand, the hotbar tool that
 /// fits the block under the crosshair is selected (the held one stays if it fits). With the
 /// held-tool trigger on, it only acts while the main hand holds a pickaxe, axe or shovel. It
 /// searches the hotbar only, unless "Allow from inventory" is on.

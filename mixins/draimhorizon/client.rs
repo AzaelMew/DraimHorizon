@@ -1306,8 +1306,7 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
                     .display()
                     .to_string()
             } else {
-                // The selected preview's list (with what is missing and what you hold); a
-                // loaded build's own totals when there is no preview.
+                // Materials for the selected preview, including missing and held blocks.
                 crate::game::claim_borders_schematic_materials::report(game)?
             };
             game.clipboard.set(&text);

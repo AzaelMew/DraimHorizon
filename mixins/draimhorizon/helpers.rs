@@ -123,10 +123,9 @@ pub(super) fn click_rate(game: &Game<'_>) -> u8 {
         .filter(|i| usize::from(*i) < pace::RATES.len())
         .unwrap_or(pace::DEFAULT_RATE)
 }
-/// The auto-clicker: while it is on and the player is playing by hand (no screen, no task
-/// running), the chosen mouse button is pressed in pulses at the chosen pace, on top of whatever
-/// the player holds. Called last, after the tasks have read the buttons, so that its presses
-/// are not taken for the player. A key (unbound until the player binds one) switches it.
+/// During manual play with no screen open, pulse the chosen button at the selected pace,
+/// on top of physical input. The input adapter restores that physical state afterwards.
+/// A key, unbound until the player binds one, switches it.
 pub(super) fn autoclick(game: &mut Game<'_>) {
     let playing = game.native_on(claims::ID)
         && game.native_playing()

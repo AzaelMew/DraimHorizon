@@ -3722,24 +3722,12 @@ impl Menu {
         mut out: Vec<Widget>,
     ) -> Vec<Widget> {
         // Ore highlighting is the remaining experimental page.
-        let selector_width = w;
-        for (index, section, label) in [(
-            0,
-            ExperimentalSection::Ores,
+        out.push(widget(
+            [x, 56.0, w, 20.0],
             self.language.text("Руды", "Ores"),
-        )] {
-            out.push(widget(
-                [
-                    x + index as f32 * (selector_width + 4.0),
-                    56.0,
-                    selector_width,
-                    20.0,
-                ],
-                label,
-                Some(Control::ExperimentalTab(section)),
-                self.experimental_section == section,
-            ));
-        }
+            Some(Control::ExperimentalTab(ExperimentalSection::Ores)),
+            true,
+        ));
 
         let p = model.experimental;
         for (index, (label, control, on)) in [
