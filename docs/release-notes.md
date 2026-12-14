@@ -1,5 +1,7 @@
 ## DraimHorizon 1.0.1 preparation
 
+Nickname completion uses each client's own render-crate callback. The Sunrise SDK registry probe now compiles this adapter alongside the native frame bridge; complete shipping-package validation remains mandatory.
+
 - Remove the entire Baritone tab and Experiments > Automation, including navigation, automatic mining/building, farm/drain/storage jobs and their input hooks, commands and hotkeys. Preserve existing saved data.
 - Keep Auto Eat, Auto Tools and Auto Click. Replace the former Controls helper category with Auto Click only; remove Auto Resume and Human Look.
 - Keep manual schematic loading, previews, editing, materials, layers, capture, sharing, verification and map art; remove only Build. Keep nickname suggestions independent of the retired bot handler.

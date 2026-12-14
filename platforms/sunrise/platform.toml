@@ -496,7 +496,7 @@ files = ["tick.rs"]
 [injection.chat-nickname-suggestions]
 kind = "HEAD"
 cancellable = true
-target = "horizon_client_render::chat::ChatScreen::update_command_info"
+target = "sunrise_client_render::chat::ChatScreen::update_command_info"
 helper = "nickname_suggestions_hook.rs"
 bindings = [
   { name = "screen", ty = "&mut ChatScreen", value = "&mut *self" },

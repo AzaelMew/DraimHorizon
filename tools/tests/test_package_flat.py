@@ -169,6 +169,17 @@ class FlatPackageTests(unittest.TestCase):
             self.assertFalse(any("baritone" in str(p.relative_to(project)).lower()
                                  for p in project.rglob("*") if p.is_file()))
 
+    def test_nickname_completion_targets_each_clients_render_crate(self):
+        for platform, package in self.each():
+            hook = next(row for row in package["manifest"]["native"]["mixin"]
+                        if row["id"] == "chat-nickname-suggestions")
+            self.assertEqual(hook["target"],
+                             f"{platform}_client_render::chat::ChatScreen::update_command_info")
+            self.assertEqual(hook["kind"], "HEAD")
+            self.assertTrue(hook["cancellable"])
+            self.assertEqual([(b["name"], b["value"]) for b in hook["bindings"]],
+                             [("screen", "&mut *self"), ("m", "m")])
+
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():
             manifest_name = package_flat.PLATFORMS[platform]["manifest"]
