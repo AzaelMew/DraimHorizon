@@ -160,6 +160,12 @@ pub fn commands(out: &mut Vec<ClientCommandRegistration>) {
         // The public chat answers /r itself: no game-side handler can take it on this build.
         if usage.starts_with("r ") || usage.starts_with("reply ") {
             command.executes_client(crate::public_chat::reply_command)
+        } else if let Some(name) = ["party", "friend", "wp", "waypoint"]
+            .into_iter()
+            .find(|name| usage.starts_with(&format!("{name} ")))
+        {
+            // Relay, friends and waypoints run the shared controller on the public path.
+            command.executes_client(crate::public_relay::executor(name))
         } else {
             command.executes_client(|_, _| None)
         }

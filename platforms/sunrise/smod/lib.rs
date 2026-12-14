@@ -32,6 +32,7 @@ impl Hooks for Mod {
         if let Some(session) = current.as_ref() {
             public_session::initialize(host, session);
         }
+        public_relay::tick(host);
         public_chat::tick(&*host);
         public_outgoing::tick(host);
         public_translation_editor::tick(host);

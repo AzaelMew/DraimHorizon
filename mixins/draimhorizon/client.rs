@@ -5,6 +5,7 @@ use crate::game::{
     claim_borders_client_host::{RemoteSession, SessionHost},
     claim_borders_menu as menu, claim_borders_menu_view as menu_view,
     claim_borders_overlay as overlay, claim_borders_party as party,
+    claim_borders_relay_dispatch::{self as dispatch, RelayHost},
     claim_borders_relay_settings as relay_settings, claim_borders_visualization as visualization,
     claim_borders_waypoints as waypoints,
     native_hooks::NativeMod,
@@ -22,6 +23,110 @@ fn remote_session(game: &Game<'_>) -> Option<RemoteSession> {
         uuid: remote.profile(),
         name: remote.session.name.clone(),
     })
+}
+
+impl RelayHost for GameSession<'_, '_> {
+    fn language(&self) -> Language {
+        language()
+    }
+
+    fn spawn_transport(
+        &mut self,
+        config: dispatch::TransportConfig,
+    ) -> Result<Box<dyn websocket::relay_types::Transport>, String> {
+        let handle = websocket::Handle::spawn(websocket::Config {
+            url: config.url,
+            realm: websocket::realm_id(&config.address),
+            uuid: config.uuid,
+            name: config.name,
+            identity_path: config.identity_path,
+            access_token: config.access_token,
+        })?;
+        Ok(Box::new(handle))
+    }
+
+    fn deliver_feature(
+        &mut self,
+        peer: &websocket::Peer,
+        body: &str,
+        tab: &[(u128, String)],
+        single: bool,
+        friend: bool,
+    ) -> bool {
+        if body.starts_with("[DHO1] ") {
+            if single {
+                crate::game::claim_borders_claim_observations_view::receive(peer, body);
+            }
+            return true;
+        }
+        if body.starts_with("[DHC1] ") {
+            if single {
+                crate::game::claim_borders_claim_memory::receive(peer, body, tab);
+            }
+            return true;
+        }
+        // Shared schematic previews: only from a friend (its pinned identity, its only session).
+        if body.starts_with(crate::game::claim_borders_schematic_share::PREFIX) {
+            if friend {
+                crate::game::claim_borders_schematic_share_view::receive(peer, body);
+            }
+            return true;
+        }
+        // Found POIs of the seed map: only from a friend (its pinned identity, its only session).
+        if body.starts_with(crate::game::claim_borders_seed_poi::PREFIX) {
+            if friend {
+                crate::game::claim_borders_seed_found_view::receive(peer, body);
+            }
+            return true;
+        }
+        if body.starts_with(crate::game::claim_borders_patting::PREFIX) {
+            let trust = pat_trust(peer, tab);
+            if let Some((_, name)) = tab
+                .iter()
+                .find(|(uuid, name)| *uuid == peer.uuid && name.eq_ignore_ascii_case(&peer.name))
+            {
+                crate::game::claim_borders_pat_view::receive(
+                    peer.uuid,
+                    name.clone(),
+                    body.to_owned(),
+                    trust,
+                );
+            }
+            return true;
+        }
+        false
+    }
+
+    fn network_connected(&mut self) {
+        crate::game::claim_borders_claim_memory::network_reset();
+        crate::game::claim_borders_claim_observations_view::network_reset();
+        crate::game::claim_borders_seed_found_view::network_reset();
+        crate::game::claim_borders_schematic_share_view::network_reset();
+    }
+
+    fn claims_sync(&mut self) {
+        if on_horizon(self.0) {
+            // A refresh the player asked for: its list is shown, not hidden as a background one.
+            crate::game::claim_borders_claim_replies::manual();
+            claims::with_state(|s| s.begin_refresh());
+            self.0.send_unattended_command("claims");
+        }
+    }
+
+    fn translators_changed(&mut self) {
+        crate::game::claim_borders_chat_view::refresh_translators();
+    }
+
+    fn party_snapshot(&mut self) -> Option<party::Snapshot> {
+        let player = self.0.native_player()?;
+        let body = self.0.player.as_mut()?;
+        Some(party::Snapshot {
+            dimension: player.dimension.into(),
+            position: [player.x, player.y, player.z],
+            health: f64::from(body.health.health()),
+            max_health: body.attribute("minecraft:max_health").unwrap_or(20.0),
+        })
+    }
 }
 
 impl SessionHost for GameSession<'_, '_> {
@@ -233,7 +338,7 @@ fn ensure(game: &mut Game<'_>) -> bool {
 }
 
 fn now(c: &Client) -> u64 {
-    c.started.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
+    dispatch::now(c)
 }
 
 fn cached_online(game: &mut Game<'_>) -> Vec<(u128, String)> {
@@ -241,18 +346,7 @@ fn cached_online(game: &mut Game<'_>) -> Vec<(u128, String)> {
 }
 
 fn cached_online_with(game: &mut impl SessionHost) -> Vec<(u128, String)> {
-    if let Some(tab) = state(|c| {
-        (!c.tab_cache.is_empty() && now(c).saturating_sub(c.tab_at) < 1000)
-            .then(|| c.tab_cache.clone())
-    }) {
-        return tab;
-    }
-    let tab = game.session_players();
-    state(|c| {
-        c.tab_at = now(c);
-        c.tab_cache = tab.clone();
-    });
-    tab
+    dispatch::cached_online(game)
 }
 
 pub(super) fn reset() {
@@ -319,18 +413,7 @@ pub(super) fn frame(game: &mut Game<'_>) {
     }
     if game.native_on(claims::ID) && game.native_player().is_some() && ensure(game) {
         if game.remote.is_some() {
-            let auto = state(|c| {
-                c.auto_relay
-                    && !c.manual_off
-                    && c.network.is_none()
-                    && (c.last_auto == 0 || now(c).saturating_sub(c.last_auto) >= 3000)
-            });
-            if auto {
-                state(|c| c.last_auto = now(c).max(1));
-                if let Err(error) = start_network(game) {
-                    state(|c| c.network_status = NetStatus::Text(error));
-                }
-            }
+            dispatch::auto_connect(&mut GameSession(game));
             poll_network(game);
         }
         // The map's source (every claim, mark and mob, the avatars) is built again a tick at a
@@ -652,171 +735,10 @@ pub(super) fn tick(game: &mut Game<'_>) {
     if game.remote.is_none() {
         return;
     }
-    poll_network(game);
+    let mut session = GameSession(game);
+    dispatch::poll(&mut session);
     // Sample at the game tick rate; transport work stays on its background thread.
-    if !state(|c| {
-        c.relay == Relay::WebSocket && c.connected && now(c).saturating_sub(c.last_send) >= 50
-    }) {
-        return;
-    }
-    let tab = active_peers(game);
-    let Some(player) = game.native_player() else {
-        return;
-    };
-    let Some(body) = game.player.as_mut() else {
-        return;
-    };
-    let snapshot = party::Snapshot {
-        dimension: player.dimension.into(),
-        position: [player.x, player.y, player.z],
-        health: f64::from(body.health.health()),
-        max_health: body.attribute("minecraft:max_health").unwrap_or(20.0),
-    };
-    let own_claims = claims::with_state(|s| s.shared_claims());
-    let warn = state(|c| {
-        let exceeds = own_claims.as_ref().is_some_and(|claims| claims.len() > 64);
-        if exceeds && !c.share_warning {
-            c.share_warning = true;
-            true
-        } else {
-            false
-        }
-    });
-    if warn {
-        game.native_chat("[Party] Sharing supports at most 64 claims. Your full private list is retained locally; friend territory sharing is cleared for this update.");
-    }
-    for _ in 0..16 {
-        let outgoing = state(|c| {
-            let time = now(c);
-            c.last_send = time;
-            if c.own_claims != own_claims {
-                c.own_claims = own_claims.clone();
-                if c.own_claims
-                    .as_ref()
-                    .is_none_or(|claims| claims.len() <= 64)
-                {
-                    c.share_warning = false;
-                }
-                c.claim_revision = c.claim_revision.saturating_add(1);
-                c.pages.clear();
-                c.last_claims.clear();
-            }
-            let p = c.party.as_mut()?;
-            let mut friends: Vec<_> = p.friends().iter().map(|f| f.uuid).collect();
-            let count = friends.len();
-            if count > 0 {
-                friends.rotate_left(c.status_cursor % count);
-            }
-            for uuid in friends
-                .iter()
-                .copied()
-                .filter(|id| tab.iter().any(|(u, _)| u == id))
-            {
-                if !p.peer_ready(uuid)
-                    && (!c.last_hello.contains_key(&uuid)
-                        || time.saturating_sub(*c.last_hello.get(&uuid).unwrap_or(&0)) >= 10_000)
-                {
-                    if let Ok(frames) = p.start_session(uuid, time) {
-                        if c.controls.len() + frames.len() <= 32 {
-                            c.controls.extend(frames);
-                        }
-                    }
-                    c.last_hello.insert(uuid, time);
-                }
-                if p.peer_ready(uuid) && c.last_claims.get(&uuid) != Some(&c.claim_revision) {
-                    let shared: Vec<_> = c
-                        .own_claims
-                        .as_deref()
-                        .unwrap_or(&[])
-                        .iter()
-                        .map(|claim| party::Claim {
-                            dimension: claim.dimension.clone(),
-                            x: claim.x,
-                            z: claim.z,
-                        })
-                        .collect();
-                    // Never present a truncated set as the friend's complete territory.
-                    // More than 64 claims shares an empty set, with one local warning.
-                    let bounded = if shared.len() > 64 {
-                        &[][..]
-                    } else {
-                        shared.as_slice()
-                    };
-                    if let Ok(frames) = p.claims_for(uuid, c.claim_revision, bounded) {
-                        if c.pages.len() + frames.len() <= 256 {
-                            c.pages.extend(frames);
-                            c.last_claims.insert(uuid, c.claim_revision);
-                        }
-                    }
-                }
-            }
-            // Keep an offline removal queued until the player returns during this connection.
-            let waiting = c.controls.len();
-            for _ in 0..waiting {
-                let Some(frame) = c.controls.pop_front() else {
-                    break;
-                };
-                if tab.iter().any(|(id, _)| *id == frame.uuid) {
-                    return Some((frame, c.relay, time));
-                }
-                if frame.body.starts_with("[DHP1] [\"d\",") {
-                    c.controls.push_back(frame);
-                }
-            }
-            for uuid in friends
-                .iter()
-                .copied()
-                .filter(|id| tab.iter().any(|(u, _)| u == id))
-            {
-                if p.peer_ready(uuid)
-                    && (!c.last_status.contains_key(&uuid)
-                        || (time.saturating_sub(*c.last_status.get(&uuid).unwrap_or(&0)) >= 50
-                            && (c.last_snapshots.get(&uuid) != Some(&snapshot)
-                                || time.saturating_sub(*c.last_status.get(&uuid).unwrap_or(&0))
-                                    >= 1000)))
-                {
-                    if let Ok(frame) = p.snapshot_for(uuid, snapshot.clone()) {
-                        c.last_status.insert(uuid, time);
-                        c.last_snapshots.insert(uuid, snapshot.clone());
-                        c.status_cursor = c.status_cursor.wrapping_add(1);
-                        return Some((frame, c.relay, time));
-                    }
-                }
-            }
-            while let Some(frame) = c.pages.pop_front() {
-                if tab.iter().any(|(id, _)| *id == frame.uuid) && p.peer_ready(frame.uuid) {
-                    return Some((frame, c.relay, time));
-                }
-            }
-            None
-        });
-        let Some((frame, _, _)) = outgoing else {
-            return;
-        };
-        state(|c| {
-            let code = c
-                .pins
-                .as_ref()
-                .and_then(|p| p.get(&c.scope, frame.uuid))
-                .map(str::to_owned)
-                .or_else(|| c.pending_codes.get(&frame.uuid).cloned());
-            let result = match (&c.network, code) {
-                (Some(handle), Some(code)) => handle.send(&code, &frame.body),
-                _ => Err("Relay contact unavailable.".into()),
-            };
-            if let Err(error) = result {
-                // A full worker queue must not discard a claims page or consent response.
-                if frame.body.starts_with("[DHP1] [\"c\",") {
-                    c.pages.push_front(frame);
-                } else if frame.body.starts_with("[DHP1] [\"s\",") {
-                    c.last_status.remove(&frame.uuid);
-                } else if c.controls.len() < 32 {
-                    c.controls.push_front(frame);
-                }
-                c.network_status = NetStatus::Text(error);
-            }
-        });
-    }
+    dispatch::send_round(&mut session);
 }
 
 pub(super) fn visuals(
@@ -902,6 +824,16 @@ pub(super) fn visuals(
     })
 }
 
+/// The menu's waypoint actions, through the shared controller.
+fn waypoint_command(game: &mut Game<'_>, args: &[&str]) -> Result<Vec<String>, String> {
+    dispatch::waypoint_command(&mut GameSession(game), args)
+}
+
+/// The menu's friend and relay actions, through the shared controller.
+fn party_command(game: &mut Game<'_>, args: &[&str]) -> Result<Vec<String>, String> {
+    dispatch::party_command(&mut GameSession(game), args)
+}
+
 pub(super) fn command(game: &mut Game<'_>, command: &str) -> bool {
     let words: Vec<_> = command.split_whitespace().collect();
     if matches!(words.as_slice(), ["horizonmenu"] | ["claimborders", "menu"]) {
@@ -921,10 +853,11 @@ pub(super) fn command(game: &mut Game<'_>, command: &str) -> bool {
         game.native_chat("[Horizon] Join a world first.");
         return true;
     }
+    let mut session = GameSession(game);
     let result = if matches!(words[0], "wp" | "waypoint") {
-        waypoint_command(game, &words[1..])
+        dispatch::waypoint_command(&mut session, &words[1..])
     } else {
-        party_command(game, &words[1..])
+        dispatch::party_command(&mut session, &words[1..])
     };
     match result {
         Ok(lines) => {
@@ -935,301 +868,6 @@ pub(super) fn command(game: &mut Game<'_>, command: &str) -> bool {
         Err(error) => game.native_chat(&format!("[Horizon] {error}")),
     }
     true
-}
-
-fn waypoint_command(game: &Game<'_>, args: &[&str]) -> Result<Vec<String>, String> {
-    let player = game.native_player().ok_or("Join a world first.")?;
-    state(|c| {
-        let store = c
-            .waypoints
-            .as_ref()
-            .ok_or("Waypoint storage unavailable; check the startup error.")?;
-        // Mutate a candidate and save before replacing live state (failed writes retain the old data).
-        let mut next = store.clone();
-        let action = args.first().copied().unwrap_or("help");
-        let mut lines = Vec::new();
-        match action {
-            "add" => {
-                let mut start = 1;
-                let mut color = 0xffcc55;
-                if args.get(start).is_some_and(|s| s.starts_with('#')) {
-                    color = waypoints::parse_color(args[start]).map_err(|e| e.to_string())?;
-                    start += 1;
-                }
-                let name = args.get(start..).unwrap_or(&[]).join(" ");
-                let id = next
-                    .add(
-                        &c.scope,
-                        player.dimension,
-                        &name,
-                        [player.x, player.y, player.z],
-                        color,
-                    )
-                    .map_err(|e| e.to_string())?;
-                lines.push(format!("[Waypoints] Added #{id}: {name}"));
-            }
-            "set" if args.len() >= 6 => {
-                let parse = |s: &str| {
-                    s.parse::<f64>()
-                        .map_err(|_| "Invalid coordinate.".to_owned())
-                };
-                let pos = [parse(args[1])?, parse(args[2])?, parse(args[3])?];
-                let color = waypoints::parse_color(args[4]).map_err(|e| e.to_string())?;
-                let name = args[5..].join(" ");
-                let id = next
-                    .add(&c.scope, player.dimension, &name, pos, color)
-                    .map_err(|e| e.to_string())?;
-                lines.push(format!("[Waypoints] Added #{id}: {name}"));
-            }
-            "rename" if args.len() >= 3 => {
-                let id = args[1].parse().map_err(|_| "Invalid waypoint id.")?;
-                next.rename(&c.scope, id, &args[2..].join(" "))
-                    .map_err(|e| e.to_string())?;
-                lines.push(format!("[Waypoints] Renamed #{id}."));
-            }
-            "color" if args.len() == 3 => {
-                let id = args[1].parse().map_err(|_| "Invalid waypoint id.")?;
-                next.recolor(
-                    &c.scope,
-                    id,
-                    waypoints::parse_color(args[2]).map_err(|e| e.to_string())?,
-                )
-                .map_err(|e| e.to_string())?;
-                lines.push(format!("[Waypoints] Recolored #{id}."));
-            }
-            "remove" | "delete" if args.len() == 2 => {
-                let id = args[1].parse().map_err(|_| "Invalid waypoint id.")?;
-                next.remove(&c.scope, id).map_err(|e| e.to_string())?;
-                lines.push(format!("[Waypoints] Removed #{id}."));
-            }
-            "list" if args.len() == 1 => {
-                lines.push("[Waypoints] Saved markers on this server:".into());
-                lines.extend(
-                    store.all(&c.scope).iter().map(|w| {
-                        format!("#{} {} [{}] #{:06X}", w.id, w.name, w.dimension, w.color)
-                    }),
-                );
-                return Ok(lines);
-            }
-            _ => {
-                return Ok(vec![
-                    "[Waypoints] /wp add [#RRGGBB] name | set x y z #RRGGBB name".into(),
-                    "[Waypoints] /wp rename id name | color id #RRGGBB | remove id | list".into(),
-                ]);
-            }
-        }
-        next.save(&c.root.join("waypoints.json"))
-            .map_err(|e| e.to_string())?;
-        c.waypoints = Some(next);
-        Ok(lines)
-    })
-}
-
-fn party_command(game: &mut Game<'_>, args: &[&str]) -> Result<Vec<String>, String> {
-    if game.remote.is_none() {
-        return Err("Party requires a multiplayer server.".into());
-    }
-    let action = args.first().copied().unwrap_or("help");
-    if action == "relay" && args.len() == 2 {
-        return match args[1] {
-            "on" | "connect" => {
-                let retry = state(|c| {
-                    let time = now(c);
-                    if c.last_auto != 0 && time.saturating_sub(c.last_auto) < 3000 {
-                        return false;
-                    }
-                    stop_network(c);
-                    c.last_auto = time.max(1);
-                    true
-                });
-                if !retry {
-                    return Err(tr!(
-                        "Повторите подключение через несколько секунд.",
-                        "Retry the connection in a few seconds."
-                    ));
-                }
-                start_network(game)?;
-                crate::game::claim_borders_chat_view::refresh_translators();
-                Ok(vec![tr!(
-                    "[Party] Подключение к WebSocket relay.",
-                    "[Party] Connecting to WebSocket relay."
-                )])
-            }
-            "off" => {
-                state(|c| {
-                    stop_network(c);
-                    c.manual_off = true;
-                });
-                crate::game::claim_borders_chat_view::refresh_translators();
-                Ok(vec![tr!(
-                    "[Party] Relay отключён.",
-                    "[Party] Relay disconnected."
-                )])
-            }
-            _ => Err(tr!(
-                "/party relay on|off. Состояние подключения: J → Настройки → Сеть.",
-                "/party relay on|off. Connection status: J → Settings → Network."
-            )),
-        };
-    }
-    if action == "sync" && args.len() == 1 {
-        if on_horizon(game) {
-            // A refresh the player asked for: its list is shown, not hidden as a background one.
-            crate::game::claim_borders_claim_replies::manual();
-            claims::with_state(|s| s.begin_refresh());
-            game.send_unattended_command("claims");
-        }
-        state(|c| {
-            c.last_claims.clear();
-            c.pages.clear();
-        });
-        return Ok(vec![tr!(
-            "[Party] Обновляются ваши приваты с сервера; обмен с друзьями идёт только через relay.",
-            "[Party] Refreshing your claims from the server; sharing with friends goes through the relay only."
-        )]);
-    }
-    let tab = cached_online(game);
-    state(|c| {
-        let time = now(c);
-        let p = c.party.as_mut().ok_or("Party storage unavailable.")?;
-        if action == "list" && args.len() == 1 {
-            let mut lines = vec![format!(
-                "[Party] {}. Ваш код: {}",
-                c.network_status.text(language()),
-                c.own_code
-            )];
-            lines.extend(p.friends().iter().map(|f| format!("[Party] {}", f.name)));
-            lines.extend(p.pending(time).iter().map(|f| {
-                let name = &f.name;
-                tr!(
-                    "[Party] Приглашение {name}. Примите его в M → Пати → Приглашения.",
-                    "[Party] Invitation {name}. Accept it in M → Friends → Invitations."
-                )
-            }));
-            return Ok(lines);
-        }
-        if matches!(action, "invite" | "add" | "accept" | "remove" | "delete") && args.len() == 2 {
-            if c.controls.len() >= 32 {
-                return Err(tr!(
-                    "Очередь занята. Повторите действие чуть позже.",
-                    "The queue is full. Try again shortly."
-                ));
-            }
-            let removing = matches!(action, "remove" | "delete");
-            let (uuid, name, code) = if removing {
-                let f = p
-                    .friends()
-                    .into_iter()
-                    .find(|f| f.name.eq_ignore_ascii_case(args[1]))
-                    .ok_or(tr!("Друг не найден.", "Friend not found."))?;
-                let code = c
-                    .pins
-                    .as_ref()
-                    .and_then(|s| s.get(&c.scope, f.uuid))
-                    .unwrap_or("")
-                    .to_owned();
-                (f.uuid, f.name, code)
-            } else {
-                if !c.connected {
-                    return Err(tr!(
-                        "Сначала подключитесь к relay в меню.",
-                        "Connect to the relay in the menu first."
-                    ));
-                }
-                let code = args[1].trim().to_ascii_lowercase();
-                let matches: Vec<_> = c
-                    .peers
-                    .iter()
-                    .filter(|peer| peer.code == code || peer.name.eq_ignore_ascii_case(&code))
-                    .collect();
-                if matches.len() != 1 {
-                    return Err(tr!(
-                        "Выбери одного доступного игрока из списка пользователей мода.",
-                        "Pick exactly one available player from the mod users list."
-                    ));
-                }
-                let peer = matches[0];
-                if c.peers.iter().filter(|p| p.uuid == peer.uuid).count() != 1 {
-                    return Err(tr!(
-                        "Для игрока обнаружено несколько ключей. Дождитесь переподключения.",
-                        "Several keys were found for this player. Wait for them to reconnect."
-                    ));
-                }
-                let code = peer.code.clone();
-                if !tab
-                    .iter()
-                    .any(|(id, name)| *id == peer.uuid && name.eq_ignore_ascii_case(&peer.name))
-                {
-                    return Err(tr!(
-                        "Друг не найден в онлайн-списке игрового сервера.",
-                        "Friend not found in the game server's online list."
-                    ));
-                }
-                (peer.uuid, peer.name.clone(), code)
-            };
-            if uuid == c.own {
-                return Err(tr!(
-                    "Нельзя пригласить себя.",
-                    "You cannot invite yourself."
-                ));
-            }
-            let mut candidate = p.clone();
-            let mut pins = c
-                .pins
-                .as_ref()
-                .ok_or(tr!(
-                    "Хранилище доверенных ключей недоступно.",
-                    "Trusted key storage is unavailable."
-                ))?
-                .clone();
-            let frames = match action {
-                "invite" | "add" => {
-                    if pins.get(&c.scope, uuid).is_some_and(|old| old != code) {
-                        return Err(tr!(
-                            "Ключ игрока изменился. Удалите прежнюю дружбу и подтвердите новое приглашение.",
-                            "The player's key changed. Remove the old friendship and confirm the new invitation."
-                        ));
-                    }
-                    candidate.invite(uuid, &name, time)?
-                }
-                "accept" => {
-                    if c.pending_codes.get(&uuid) != Some(&code) {
-                        return Err(tr!(
-                            "Приглашение не соответствует выбранному игроку.",
-                            "The invitation does not match the selected player."
-                        ));
-                    }
-                    let frames = candidate.accept(uuid, time)?;
-                    pins.pin(&c.scope, uuid, &code)?;
-                    frames
-                }
-                _ => {
-                    let frames = candidate.remove(uuid)?;
-                    pins.remove(&c.scope, uuid);
-                    frames
-                }
-            };
-            pins.save(&c.root.join("relay-contacts.json"))?;
-            candidate.save(&party_path(c))?;
-            c.pins = Some(pins);
-            c.party = Some(candidate);
-            c.pages.retain(|f| f.uuid != uuid);
-            c.controls.retain(|f| f.uuid != uuid);
-            c.last_claims.remove(&uuid);
-            c.last_status.remove(&uuid);
-            c.cached_territories.clear();
-            // Retain the exact selected destination until its queued ACK/removal has been delivered.
-            if !code.is_empty() {
-                c.pending_codes.insert(uuid, code);
-            }
-            c.controls.extend(frames);
-            return Ok(vec![format!("[Party] {action}: {name}")]);
-        }
-        Ok(vec![tr!(
-            "[Party] /party relay on|off | invite НИК | accept НИК | remove НИК | list | sync",
-            "[Party] /party relay on|off | invite NAME | accept NAME | remove NAME | list | sync"
-        )])
-    })
 }
 
 pub(super) fn stranger_territories() -> Vec<claims::Claim> {
@@ -2532,22 +2170,7 @@ pub(super) fn service_menu(game: &mut Game<'_>) {
 }
 
 fn stop_network(c: &mut Client) {
-    c.network = None;
-    c.relay = Relay::Off;
-    c.connected = false;
-    c.network_status = NetStatus::Off;
-    c.peers.clear();
-    c.pending_codes.clear();
-    c.controls.clear();
-    c.pages.clear();
-    c.cached_territories.clear();
-    c.last_claims.clear();
-    c.last_status.clear();
-    c.last_snapshots.clear();
-    c.last_hello.clear();
-    if let Some(p) = &mut c.party {
-        p.disconnect();
-    }
+    dispatch::stop_network(c);
 }
 
 pub(super) fn translation_relay() -> Option<claim_borders_relay_client::translation::SharedDeepL> {
@@ -2557,334 +2180,15 @@ pub(super) fn translation_relay() -> Option<claim_borders_relay_client::translat
 }
 
 fn start_network(game: &mut Game<'_>) -> Result<(), String> {
-    start_network_with(&mut GameSession(game))
-}
-
-fn start_network_with(game: &mut impl SessionHost) -> Result<(), String> {
-    let tab = cached_online_with(game);
-    let remote = game.remote_session().ok_or(tr!(
-        "Relay работает после входа на игровой сервер.",
-        "The relay works after joining a game server."
-    ))?;
-    let uuid = remote.uuid;
-    let name = tab
-        .iter()
-        .find(|(id, _)| *id == uuid)
-        .map(|(_, n)| n.clone())
-        .unwrap_or(remote.name);
-    let realm = websocket::realm_id(&remote.address);
-    state(|c| {
-        if c.network.is_some() {
-            return Err(tr!(
-                "Relay уже подключается или подключён. Для смены адреса отключите его.",
-                "The relay is already connecting or connected. Disconnect it to change the address."
-            ));
-        }
-        if c.pins.is_none() || c.party.is_none() {
-            return Err(tr!(
-                "Хранилище пати или проверенных ключей недоступно.",
-                "Friends or trusted key storage is unavailable."
-            ));
-        }
-        let settings = relay_settings::Settings::managed();
-        let handle = websocket::Handle::spawn(websocket::Config {
-            url: settings.url.clone(),
-            realm,
-            uuid,
-            name,
-            identity_path: c.root.join(format!("relay-identity-{uuid:032x}.json")),
-            access_token: settings.access_token.clone(),
-        })?;
-        c.manual_off = false;
-        c.network = Some(Box::new(handle));
-        c.relay = Relay::WebSocket;
-        c.connected = false;
-        c.network_status = NetStatus::Connecting;
-        Ok(())
-    })
+    dispatch::start_network(&mut GameSession(game))
 }
 
 fn active_peers(game: &mut Game<'_>) -> Vec<(u128, String)> {
-    active_peers_with(&mut GameSession(game))
-}
-
-fn active_peers_with(game: &mut impl SessionHost) -> Vec<(u128, String)> {
-    let tab = cached_online_with(game);
-    state(|c| {
-        if !c.connected {
-            return Vec::new();
-        }
-        c.peers
-            .iter()
-            .filter(|peer| {
-                tab.iter()
-                    .any(|(uuid, name)| *uuid == peer.uuid && name.eq_ignore_ascii_case(&peer.name))
-                    && (c
-                        .pins
-                        .as_ref()
-                        .and_then(|pins| pins.get(&c.scope, peer.uuid))
-                        == Some(peer.code.as_str())
-                        || c.pending_codes.get(&peer.uuid) == Some(&peer.code))
-            })
-            .map(|p| (p.uuid, p.name.clone()))
-            .collect()
-    })
-}
-
-fn frame_kind(body: &str) -> Option<String> {
-    let value =
-        serde_json::from_str::<serde_json::Value>(body.strip_prefix(party::PREFIX)?).ok()?;
-    value.as_array()?.first()?.as_str().map(str::to_owned)
-}
-
-fn receive_network(peer: websocket::Peer, body: String, tab: &[(u128, String)]) -> Option<String> {
-    if !tab
-        .iter()
-        .any(|(uuid, name)| *uuid == peer.uuid && name.eq_ignore_ascii_case(&peer.name))
-    {
-        return None;
-    }
-    if body.starts_with("[DHO1] ") {
-        if state(|c| c.peers.iter().filter(|p| p.uuid == peer.uuid).count() == 1) {
-            crate::game::claim_borders_claim_observations_view::receive(&peer, &body);
-        }
-        return None;
-    }
-    if body.starts_with("[DHC1] ") {
-        if state(|c| c.peers.iter().filter(|p| p.uuid == peer.uuid).count() == 1) {
-            crate::game::claim_borders_claim_memory::receive(&peer, &body, tab);
-        }
-        return None;
-    }
-    // Shared schematic previews: only from a friend (its pinned identity, its only session).
-    if body.starts_with(crate::game::claim_borders_schematic_share::PREFIX) {
-        let friend = state(|c| {
-            c.peers.iter().filter(|p| p.uuid == peer.uuid).count() == 1
-                && c.pins.as_ref().and_then(|p| p.get(&c.scope, peer.uuid))
-                    == Some(peer.code.as_str())
-        });
-        if friend {
-            crate::game::claim_borders_schematic_share_view::receive(&peer, &body);
-        }
-        return None;
-    }
-    // Found POIs of the seed map: only from a friend (its pinned identity, its only session).
-    if body.starts_with(crate::game::claim_borders_seed_poi::PREFIX) {
-        let friend = state(|c| {
-            c.peers.iter().filter(|p| p.uuid == peer.uuid).count() == 1
-                && c.pins.as_ref().and_then(|p| p.get(&c.scope, peer.uuid))
-                    == Some(peer.code.as_str())
-        });
-        if friend {
-            crate::game::claim_borders_seed_found_view::receive(&peer, &body);
-        }
-        return None;
-    }
-    if body.starts_with(crate::game::claim_borders_patting::PREFIX) {
-        let trust = pat_trust(&peer, tab);
-        if let Some((_, name)) = tab
-            .iter()
-            .find(|(uuid, name)| *uuid == peer.uuid && name.eq_ignore_ascii_case(&peer.name))
-        {
-            crate::game::claim_borders_pat_view::receive(peer.uuid, name.clone(), body, trust);
-        }
-        return None;
-    }
-    let kind = frame_kind(&body)?;
-    state(|c| {
-        let time = now(c);
-        if !c.connected || peer.uuid == c.own {
-            return None;
-        }
-        let mut candidate = c.party.as_ref()?.clone();
-        let pinned = c.pins.as_ref()?.get(&c.scope, peer.uuid);
-        let pending = candidate.awaiting(peer.uuid, time);
-        let allowed = relay_settings::permits_frame(
-            pinned,
-            c.pending_codes.get(&peer.uuid).map(String::as_str),
-            pending,
-            &kind,
-            &peer.code,
-        );
-        if !allowed {
-            return None;
-        }
-        let pinned_key = pinned == Some(peer.code.as_str());
-        let before = candidate.friends();
-        let pending_before = candidate.pending(time);
-        let mut frames = candidate.receive(peer.uuid, &peer.name, &body, time).ok()?;
-        // A friend that forgot us re-invites from the key we pinned: that key is
-        // already trusted, so relink without another manual confirmation.
-        let relinked = kind == "i"
-            && pinned_key
-            && before.iter().any(|f| f.uuid == peer.uuid)
-            && candidate.pending(time).iter().any(|f| f.uuid == peer.uuid);
-        if relinked {
-            frames.extend(candidate.accept(peer.uuid, time).ok()?);
-        }
-        if c.controls.len() + frames.len() > 32 {
-            return None;
-        }
-        let after = candidate.friends();
-        let changed = before != after;
-        let invited = !pending_before.iter().any(|f| f.uuid == peer.uuid)
-            && candidate.pending(time).iter().any(|f| f.uuid == peer.uuid);
-        if changed {
-            let mut pins = c.pins.as_ref()?.clone();
-            let saved = if after.iter().any(|f| f.uuid == peer.uuid) {
-                pins.pin(&c.scope, peer.uuid, &peer.code)
-            } else {
-                pins.remove(&c.scope, peer.uuid);
-                Ok(())
-            };
-            if let Err(error) = saved
-                .and_then(|_| pins.save(&c.root.join("relay-contacts.json")))
-                .and_then(|_| candidate.save(&party_path(c)))
-            {
-                return Some(error);
-            }
-            c.pins = Some(pins);
-        } else if relinked || kind == "a" {
-            // The friend list is unchanged but its bond was replaced.
-            if let Err(error) = candidate.save(&party_path(c)) {
-                return Some(error);
-            }
-        }
-        c.party = Some(candidate);
-        if kind == "i" {
-            c.pending_codes.insert(peer.uuid, peer.code.clone());
-        }
-        if changed || matches!(kind.as_str(), "h" | "r" | "a") {
-            c.last_claims.remove(&peer.uuid);
-            c.last_status.remove(&peer.uuid);
-            c.pages.retain(|f| f.uuid != peer.uuid);
-            c.cached_territories.clear();
-        }
-        c.controls.extend(frames);
-        if kind == "n" {
-            Some(tr!(
-                "{} отклонил приглашение",
-                "{} declined the invitation",
-                peer.name
-            ))
-        } else if relinked {
-            Some(tr!(
-                "Дружба с {} восстановлена автоматически",
-                "Friendship with {} was relinked automatically",
-                peer.name
-            ))
-        } else if invited {
-            Some(tr!(
-                "Приглашение от {}. Откройте M → Пати → Приглашения.",
-                "Invitation from {}. Open M → Friends → Invitations.",
-                peer.name
-            ))
-        } else if changed {
-            Some(tr!(
-                "Список друзей обновлён: {}",
-                "Friends list updated: {}",
-                peer.name
-            ))
-        } else {
-            None
-        }
-    })
+    dispatch::active_peers(&mut GameSession(game))
 }
 
 fn poll_network(game: &mut Game<'_>) {
-    poll_network_with(&mut GameSession(game));
-}
-
-fn poll_network_with(game: &mut impl SessionHost) {
-    let events = state(|c| {
-        let mut events = Vec::new();
-        if let Some(handle) = &c.network {
-            for _ in 0..64 {
-                if let Some(event) = handle.try_event() {
-                    events.push(event);
-                } else {
-                    break;
-                }
-            }
-        }
-        events
-    });
-    if events.is_empty() {
-        return;
-    }
-    let tab = cached_online_with(game);
-    for event in events {
-        match event {
-            websocket::Event::Connected { code } => {
-                crate::game::claim_borders_claim_memory::network_reset();
-                crate::game::claim_borders_claim_observations_view::network_reset();
-                crate::game::claim_borders_seed_found_view::network_reset();
-                crate::game::claim_borders_schematic_share_view::network_reset();
-                state(|c| {
-                    c.connected = true;
-                    c.own_code = code;
-                    c.network_status = NetStatus::Connected;
-                    c.controls.clear();
-                    c.pages.clear();
-                    c.last_hello.clear();
-                    c.last_status.clear();
-                    c.last_snapshots.clear();
-                    c.last_claims.clear();
-                    if let Some(p) = &mut c.party {
-                        p.disconnect();
-                    }
-                });
-            }
-            websocket::Event::Peers(peers) => state(|c| {
-                if let Some(p) = &mut c.party {
-                    for friend in p.friends() {
-                        let present = c
-                            .pins
-                            .as_ref()
-                            .and_then(|pins| pins.get(&c.scope, friend.uuid))
-                            .is_some_and(|code| {
-                                peers
-                                    .iter()
-                                    .any(|peer| peer.uuid == friend.uuid && peer.code == code)
-                            });
-                        if !present {
-                            p.forget_session(friend.uuid);
-                            c.last_hello.remove(&friend.uuid);
-                            c.last_status.remove(&friend.uuid);
-                            c.last_claims.remove(&friend.uuid);
-                        }
-                    }
-                }
-                c.peers = peers;
-                c.cached_territories.clear();
-            }),
-            websocket::Event::Message { peer, body } => {
-                if let Some(notice) = receive_network(peer, body, &tab) {
-                    state(|c| c.menu_feedback = notice.clone());
-                    game.session_notice(&format!("[Party] {notice}"));
-                }
-            }
-            websocket::Event::Disconnected { reason } => state(|c| {
-                c.connected = false;
-                c.network_status = NetStatus::Lost(reason);
-                c.peers.clear();
-                c.controls.clear();
-                c.pages.clear();
-                c.pending_codes.clear();
-                c.last_claims.clear();
-                c.last_status.clear();
-                c.last_snapshots.clear();
-                c.last_hello.clear();
-                c.cached_territories.clear();
-                if let Some(p) = &mut c.party {
-                    p.disconnect();
-                }
-            }),
-            websocket::Event::Notice { message } => {
-                state(|c| c.network_status = NetStatus::Text(message))
-            }
-        }
-    }
+    dispatch::poll(&mut GameSession(game));
 }
 
 pub(super) fn claim_peers(game: &mut Game<'_>) -> Vec<websocket::Peer> {

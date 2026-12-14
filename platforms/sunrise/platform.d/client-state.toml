@@ -73,3 +73,29 @@ files = ["client_state.rs"]
 pattern = '(?m)^pub mod relay_types;$'
 replace = 'pub use mod_draimhorizon::relay_types;'
 files = ["relay_client/src/lib.rs"]
+
+# The shared relay lifecycle is driven by both callback paths; the public one owns it.
+[module_override.relay-dispatch]
+to_crate = true
+reason = "public client_tick_pre polls the relay and sends friend frames through the same controller"
+
+[[module]]
+id = "public-relay-dispatch"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_relay_dispatch"
+source = "public_state/relay_dispatch.rs"
+
+[[rewrite]]
+pattern = '(?m)^use crate::claims;$'
+replace = 'use crate::runtime as claims;'
+files = ["relay_dispatch.rs"]
+
+[[rewrite]]
+pattern = 'claim_borders_relay_client::relay_types'
+replace = 'crate::relay_types'
+files = ["relay_dispatch.rs"]
+
+[[rewrite]]
+pattern = 'claim_borders_relay_client::translation::Language'
+replace = 'crate::language::Language'
+files = ["relay_dispatch.rs"]

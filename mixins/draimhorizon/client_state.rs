@@ -131,6 +131,10 @@ impl Default for Client {
     }
 }
 
+/// Tests that touch the process-wide state hold this, so they never interleave.
+#[cfg(test)]
+pub static TEST_LOCK: Mutex<()> = Mutex::new(());
+
 pub fn state<T>(f: impl FnOnce(&mut Client) -> T) -> T {
     static CLIENT: OnceLock<Mutex<Client>> = OnceLock::new();
     let mut client = CLIENT
@@ -237,6 +241,7 @@ mod tests {
 
     #[test]
     fn callbacks_preserve_work_in_one_session_and_drop_it_on_account_or_realm_changes() {
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut boundary = SessionBoundary::default();
         let mut session = RemoteSession {
             address: "play.example".into(),

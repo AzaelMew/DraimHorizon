@@ -59,6 +59,12 @@ name = "claim_borders_client_state"
 source = "client_state.rs"
 
 [[module]]
+id = "relay-dispatch"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_relay_dispatch"
+source = "relay_dispatch.rs"
+
+[[module]]
 id = "navigation"
 file = "crates/horizon-client/src/game.rs"
 name = "claim_borders_navigation"
