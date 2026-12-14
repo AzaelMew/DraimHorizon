@@ -534,9 +534,6 @@ license = "MIT"
 
 [dependencies]
 {S}-mod-api = {{ path = ".{S}/sdk/api/crates/{S}-mod-api" }}
-webpki-roots = "=1.0.10"
-rustls-pki-types = {{ version = "=1.15.1", features = ["web"] }}
-zeroize = "=1.9.1"
 """
 # Horizon's prebuilt game does not link the relay's key-exchange crates, so the mod crate carries them
 # (exact versions, as relay_client pins them) and the game-side relay module reaches them through it.
@@ -548,6 +545,20 @@ HORIZON_CRYPTO = (
     ("hkdf", '"=0.12.4"'),
     ("sha2", '"=0.10.9"'),
 )
+
+
+def mod_dependencies():
+    dependencies = {
+        "webpki-roots": '"=1.0.10"',
+        "rustls-pki-types": '{ version = "=1.15.1", features = ["web"] }',
+        "zeroize": '"=1.9.1"',
+    }
+    if S == "horizon":
+        dependencies.update(HORIZON_CRYPTO)
+    dependencies.update(load_platform().get("smod", {}).get("dependencies", {}))
+    return "".join(f"{name} = {spec}\n" for name, spec in dependencies.items())
+
+
 CRYPTO_PATH = re.compile(r"(?<![\w:])(curve25519_dalek|chacha20poly1305|hkdf|sha2)::")
 INLINE_DECL = re.compile(r"^(?P<pub>pub\s+)?mod\s+(?P<name>\w+);[ \t]*$", re.M)
 
@@ -679,10 +690,8 @@ def command_smod(args):
     ))
     (out / MANIFEST).write_text(smod_manifest(bundle, compat, injections, modules), encoding="utf-8")
     cargo = SMOD_CARGO.replace("{version}", bundle["mod"]["version"])
-    if S == "horizon":
-        cargo += "".join(f"{name} = {spec}\n" for name, spec in HORIZON_CRYPTO)
     # Registry crates the platform's moved modules use, pinned as the game's lock pins them.
-    cargo += "".join(f"{name} = {spec}\n" for name, spec in load_platform().get("smod", {}).get("dependencies", {}).items())
+    cargo += mod_dependencies()
     (out / "Cargo.toml").write_text(cargo, encoding="utf-8")
     lock = (PLATFORM / "smod" / "Cargo.lock").read_text(encoding="utf-8")
     lock = re.sub(r'name = "mod-draim-probe"\nversion = "[^"]*"', f'name = "{SMOD_CRATE}"\nversion = "{bundle["mod"]["version"]}"', lock)
@@ -1227,9 +1236,7 @@ def add_mod_crate(modded, bundle, compat):
     (crate / "Cargo.toml").write_text(
         f'[package]\nname = "mod-draimhorizon"\nversion = "{version}"\nedition = "2024"\npublish = false\n\n'
         '[dependencies]\nmod_api = { package = "' + f'{S}-mod-api", path = "../{S}-mod-api" }}\n'
-        'webpki-roots = "1"\nrustls-pki-types = { version = "1", features = ["web"] }\nzeroize = "1"\n'
-        + ("".join(f"{name} = {spec}\n" for name, spec in HORIZON_CRYPTO) if S == "horizon" else "")
-        + "".join(f"{name} = {spec}\n" for name, spec in load_platform().get("smod", {}).get("dependencies", {}).items()),
+        + mod_dependencies(),
         encoding="utf-8")
     files = sorted((bundle / "crate").glob("*.rs"))
     lib = (PLATFORM / "smod" / "lib.rs").read_text(encoding="utf-8") + "".join(f"pub mod {f.stem};\n" for f in files)

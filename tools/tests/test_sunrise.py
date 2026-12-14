@@ -134,6 +134,22 @@ class SourceTreeTests(unittest.TestCase):
 
 
 class SmodTests(unittest.TestCase):
+    def test_horizon_sdk_dependencies_have_one_declaration_and_a_complete_lock_graph(self):
+        platform = sunrise.ROOT / "platforms/horizon"
+        with patch.object(sunrise, "S", "horizon"), patch.object(sunrise, "PLATFORM", platform):
+            dependencies = tomllib.loads("[dependencies]\n" + sunrise.mod_dependencies())["dependencies"]
+        lock = tomllib.loads((platform / "smod/Cargo.lock").read_text(encoding="utf-8"))["package"]
+        for name, spec in dependencies.items():
+            version = spec["version"] if isinstance(spec, dict) else spec
+            self.assertTrue(version.startswith("="), name)
+            self.assertTrue(any(p["name"] == name and p["version"] == version[1:] for p in lock), name)
+        for package in lock:
+            for dependency in package.get("dependencies", []):
+                parts = dependency.split()
+                candidates = [p for p in lock if p["name"] == parts[0]
+                              and (len(parts) == 1 or p["version"] == parts[1])]
+                self.assertEqual(len(candidates), 1, (package["name"], dependency))
+
     def test_manifest_keeps_native_fields_and_pins(self):
         bundle = {"mod": {"id": "draimhorizon", "version": "1.2.3"}}
         compat = {"revision": "a" * 40, "mixins_revision": "b" * 40}
