@@ -112,3 +112,30 @@ source = "public_state/ui_style.rs"
 pattern = '''claim_borders_relay_client::translation::Language'''
 replace = '''crate::language::Language'''
 files = ["ui_style.rs"]
+
+# Translation in the cards: the request plan and the saved translation targets are pure; the
+# provider workers come from the public relay transport (public-network.toml).
+[module_override.translation-plan]
+to_crate = true
+reason = "the public chat schedules card translations with the same plan"
+
+[[module]]
+id = "public-translation-plan"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_translation_plan"
+source = "public_state/translation_plan.rs"
+
+[module_override.outgoing]
+to_crate = true
+reason = "the public chat reads the same saved translation targets"
+
+[[module]]
+id = "public-outgoing"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_outgoing"
+source = "public_state/outgoing.rs"
+
+[[rewrite]]
+pattern = '''claim_borders_relay_client::translation::'''
+replace = '''crate::translation_text::'''
+files = ["translation_plan.rs", "outgoing.rs"]

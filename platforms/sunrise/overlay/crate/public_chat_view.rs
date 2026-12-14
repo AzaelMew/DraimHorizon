@@ -1,7 +1,7 @@
 //! The chat cards on the public Sunrise path: in place of the vanilla chat layer, the feed
 //! [`crate::public_chat`] keeps is drawn as the native adapter draws it (tabs, pinned important
 //! players, inline events, faces, fading), recorded into a [`Canvas`] and replayed into the chat
-//! layer's canvas. Translation results are not drawn yet; the language badge is.
+//! layer's canvas, translated lines included.
 use crate::{
     card_layout as card, chat_feed as model, chat_preferences as options,
     gui_canvas::{self, Canvas, HostMeasure, Measure},
@@ -159,9 +159,9 @@ fn paint(
 ) {
     let focused = view(|v| v.focused);
     let language = settings.language;
-    let target = TargetLanguage::from(language);
+    let target = settings.translation.incoming;
     let p = settings.preferences;
-    let (entries, now, scroll, channel, unread, friends) = public_chat::state(|s| {
+    let (entries, now, scroll, channel, unread, friends, failed) = public_chat::state(|s| {
         if focused && s.feed.scroll == 0 {
             s.tabs.read();
         }
@@ -185,6 +185,7 @@ fn paint(
             },
             model::Channel::TABS.map(|tab| s.tabs.unread(tab)),
             s.friends.clone(),
+            s.translation_failed_recently(),
         )
     });
     let viewport = canvas.size();
@@ -204,7 +205,7 @@ fn paint(
         focused,
         line_limit: 24,
         age_ordered: true,
-        translate: false,
+        translate: settings.translate,
     };
     let important = |name: &str| {
         let friend = friends.iter().any(|f| f.eq_ignore_ascii_case(name));
@@ -331,7 +332,11 @@ fn paint(
             })
         {
             ui.tooltip(
-                &format!("{} · {}", e.name, e.display_body(false, language)),
+                &format!(
+                    "{} · {}",
+                    e.name,
+                    e.display_body(context.translate, language)
+                ),
                 cursor,
             );
         }
@@ -339,12 +344,14 @@ fn paint(
         let hint = if scroll > 0 {
             format!("{} ↑ {scroll}", language.text("История", "History"))
         } else {
-            language
-                .text(
-                    "перевод: ещё не подключён",
-                    "translation: not connected yet",
-                )
-                .to_owned()
+            let status = if !settings.translate {
+                language.text("выкл.", "off")
+            } else if failed {
+                language.text("последний перевод не удался", "last translation failed")
+            } else {
+                language.text("автоперевод", "auto-translate")
+            };
+            format!("{}: {status}", target.code().to_ascii_uppercase())
         };
         let toggle = language.text("ЛКМ: оригинал / перевод", "Click: original / translation");
         ui.canvas.push_clip([x, y + h, x + w, y + h + 14.0]);
@@ -503,7 +510,17 @@ fn paint_region<'a>(
             region[1] + region[3],
         ]);
         draw_card(
-            ui, settings, friends, e, rect, &rows, alpha, head, compact, metrics,
+            ui,
+            settings,
+            friends,
+            e,
+            rect,
+            &rows,
+            alpha,
+            head,
+            context.focused || !context.translate,
+            compact,
+            metrics,
         );
         ui.canvas.pop();
         if let Some(rect) =
@@ -524,6 +541,7 @@ fn draw_card(
     rows: &[String],
     alpha: f32,
     head: Option<u128>,
+    focused: bool,
     compact: bool,
     metrics: options::CardMetrics,
 ) {
@@ -638,6 +656,13 @@ fn draw_card(
                 0x7e899f,
                 alpha,
             );
+        } else if entry.translated.is_some() && !focused {
+            ui.text(
+                &entry.translation_language.tag(),
+                [x + w - 17.0, y + metrics.header_y],
+                0x7e899f,
+                alpha,
+            );
         }
         for (i, row) in rows.iter().enumerate() {
             ui.text(
@@ -741,14 +766,7 @@ mod tests {
             motion: false,
             ..style::Preferences::default()
         };
-        paint(
-            &mut canvas,
-            &Fixed,
-            appearance,
-            &settings,
-            true,
-            [0.0, 0.0],
-        );
+        paint(&mut canvas, &Fixed, appearance, &settings, true, [0.0, 0.0]);
         let ops = canvas.finish();
         let mut drawn = Vec::new();
         texts(&ops, &mut drawn);
@@ -771,5 +789,29 @@ mod tests {
                 ..
             }]
         ));
+
+        // A finished translation replaces the body for the incoming target; the original stays
+        // one click away (toggle_original), so it is no longer drawn by default.
+        let settings = public_chat::state(|s| {
+            let id = s
+                .feed
+                .entries
+                .iter()
+                .find(|e| e.original.contains("hello there"))
+                .map(|e| e.id)
+                .unwrap();
+            let target = s.settings.translation.incoming;
+            s.feed.translate(id, "привет всем".into(), target);
+            s.settings.clone()
+        });
+        let mut canvas = Canvas::new([480.0, 270.0]);
+        paint(&mut canvas, &Fixed, appearance, &settings, true, [0.0, 0.0]);
+        let mut drawn = Vec::new();
+        texts(&canvas.finish(), &mut drawn);
+        assert!(drawn.iter().any(|t| t.contains("привет всем")), "{drawn:?}");
+        assert!(
+            !drawn.iter().any(|t| t.contains("hello there")),
+            "{drawn:?}"
+        );
     }
 }

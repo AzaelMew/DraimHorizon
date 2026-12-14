@@ -354,3 +354,12 @@ pub fn needs_translation(text: &str) -> bool {
 pub fn needs_english(text: &str) -> bool {
     needs_translation(text)
 }
+/// What happened to a translation request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Submission {
+    Queued,
+    /// The text needs no translation (or is too long) for this target and source policy.
+    Skipped,
+    /// The worker queue is full or stopped; the same request can succeed later.
+    Busy,
+}

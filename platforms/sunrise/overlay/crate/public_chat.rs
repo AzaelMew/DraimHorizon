@@ -1,10 +1,13 @@
 //! Chat on the public Sunrise path: the server's lines enter the same feed the native adapter keeps,
 //! through `client_chat_received`, so "global chat off", tabs, `/r` and the local history behave as
-//! they do on Horizon. The cards that draw this feed are a separate step. Nothing here touches the
-//! network: translation joins once the provider path is public.
+//! they do on Horizon, and lines are translated in the background for the cards as on Horizon.
 use crate::{
     chat_archive as archive, chat_feed as model, chat_preferences as options, chat_priority,
     language::Language,
+    outgoing::TranslationTargets,
+    relay_transport::translation::{Translator, valid_deepl_key},
+    translation_plan as plan,
+    translation_text::TargetLanguage,
 };
 use mod_api::{ClientHost, CommandArgumentValue, CommandInvocation, Text, text::TextContent};
 use serde_json::{Map, Value, json};
@@ -18,6 +21,8 @@ use std::{
 const ID: &str = "draimhorizon";
 /// How often the history is saved while a session runs.
 const SAVE_EVERY: Duration = Duration::from_secs(2);
+/// A failed translation is offered again after this long.
+pub const TRANSLATION_RETRY_MS: u64 = 15_000;
 /// Translation keys of a whispered player message, which the feed reads by component.
 const WHISPER_KEYS: [&str; 2] = [
     "commands.message.display.incoming",
@@ -32,6 +37,9 @@ pub struct Settings {
     /// The card chat replaces the vanilla chat; off leaves vanilla's.
     pub modern: bool,
     pub translate: bool,
+    pub translation: TranslationTargets,
+    /// The player's own DeepL key, kept local; never shown or logged.
+    deepl_key: Option<String>,
 }
 
 impl Default for Settings {
@@ -42,6 +50,8 @@ impl Default for Settings {
             priority: chat_priority::Preferences::default(),
             modern: true,
             translate: true,
+            translation: TranslationTargets::load(None, None, Language::default()),
+            deepl_key: None,
         }
     }
 }
@@ -50,8 +60,22 @@ impl Settings {
     /// The saved values, one file a key as the native adapter writes them. A missing or broken
     /// file keeps that value's default, as there.
     fn read(read: impl Fn(&str) -> Option<String>) -> Self {
+        let language = Language::from_code(read("language").as_deref().unwrap_or_default());
+        // As on Horizon: the saved targets, else the legacy per-direction codes migrated from the
+        // interface language. The migrated value is not written back here; the menu saves it.
+        let translation = read("translation_preferences")
+            .and_then(|raw| TranslationTargets::decode(&raw).ok())
+            .unwrap_or_else(|| {
+                TranslationTargets::load(
+                    read("chat_incoming_language").as_deref(),
+                    read("chat_outgoing_language").as_deref(),
+                    language,
+                )
+            });
         Self {
-            language: Language::from_code(read("language").as_deref().unwrap_or_default()),
+            language,
+            translation,
+            deepl_key: read("deepl_api_key").filter(|key| valid_deepl_key(key)),
             preferences: read("chat_preferences")
                 .and_then(|raw| options::Preferences::decode(&raw).ok())
                 .unwrap_or_default(),
@@ -66,6 +90,11 @@ impl Settings {
 
 pub struct State {
     pub feed: model::Feed,
+    translator: Option<Translator>,
+    translation_language: TargetLanguage,
+    /// Bumped with every new translator so a stale gate never survives a policy change.
+    translator_generation: u64,
+    pub plan: plan::Plan,
     pub tabs: model::Tabs,
     pub settings: Settings,
     pub started: Instant,
@@ -84,6 +113,10 @@ impl Default for State {
     fn default() -> Self {
         Self {
             feed: model::Feed::default(),
+            translator: None,
+            translation_language: TargetLanguage::default(),
+            translator_generation: 0,
+            plan: plan::Plan::default(),
             tabs: model::Tabs::default(),
             settings: Settings::default(),
             started: Instant::now(),
@@ -233,6 +266,92 @@ impl State {
         self.archive_loading = false;
         self.feed.clear();
         self.tabs = model::Tabs::default();
+        self.plan.reset();
+        self.translator = None;
+    }
+
+    /// Take finished translations and offer new lines to the worker, as the native cards do
+    /// each frame. The worker runs on its own threads; this only moves queued results.
+    fn translate(&mut self, show_players: bool) {
+        if !self.settings.translate {
+            if self.translator.take().is_some() {
+                self.plan.reset();
+            }
+            return;
+        }
+        let now = self.started.elapsed().as_millis() as u64;
+        let target = self.settings.translation.incoming;
+        if self.translation_language != target {
+            self.translation_language = target;
+            self.translator = None;
+            self.plan.reset();
+        }
+        if self.translator.is_none() {
+            self.translator_generation = self.translator_generation.wrapping_add(1);
+            // A managed relay offers no shared DeepL key, so only the player's own key and Google.
+            self.translator = Some(Translator::with_policy(
+                target,
+                self.settings.translation.policy(false),
+                self.settings.deepl_key.clone(),
+                None,
+            ));
+        }
+        let worker = self.translator.as_ref().expect("created above");
+        let mut changed = false;
+        while let Some((id, value)) = worker.poll_translation() {
+            if let Some(value) = value {
+                if let Some(entry) = self.feed.entries.iter_mut().find(|e| e.id == id) {
+                    if value.source_language.is_some() {
+                        entry.source_language = value.source_language.clone();
+                        changed = true;
+                    }
+                    // Unchanged, re-cased or already-target text is not a translation.
+                    if !value.is_noop(&entry.original, target) {
+                        self.feed.translate(id, value.text, target);
+                    }
+                }
+                self.plan.finished(id);
+            } else {
+                self.plan.failed(id, now, TRANSLATION_RETRY_MS);
+            }
+        }
+        if changed {
+            self.feed.touch();
+        }
+        let p = self.settings.preferences;
+        let events = p.notifications != options::NotificationStyle::Off && p.deaths;
+        let gate = plan::Gate {
+            feed_revision: self.feed.revision,
+            show_players,
+            death_events: events,
+            target,
+            translator: self.translator_generation,
+        };
+        let candidates = self
+            .feed
+            .entries
+            .iter()
+            .rev()
+            .take(64)
+            .filter(|e| {
+                !e.archived
+                    && (e.kind == model::Kind::Message
+                        || (show_players && matches!(e.kind, model::Kind::Whisper(_)))
+                        || (e.kind == model::Kind::Death && events))
+                    && !e.has_translation(target)
+            })
+            .map(|e| (e.id, e.original.as_str()));
+        self.plan.schedule(gate, now, candidates, |id, text| {
+            worker.try_submit(id, text)
+        });
+    }
+
+    /// When the last translation failed, while it is still being retried.
+    pub fn translation_failed_recently(&self) -> bool {
+        let now = self.started.elapsed().as_millis() as u64;
+        self.plan
+            .failed_at()
+            .is_some_and(|failed| now.saturating_sub(failed) < TRANSLATION_RETRY_MS)
     }
 }
 
@@ -316,12 +435,14 @@ pub fn tick(host: &dyn ClientHost) {
         return;
     }
     let current = archive_scope(host);
+    let show_players = host.chat_options().visibility == 0;
     if state(|s| s.archive_scope == current) {
         state(|s| {
             s.poll_archive();
             if s.archive_saved.elapsed() >= SAVE_EVERY {
                 s.save_archive(false);
             }
+            s.translate(show_players);
         });
         return;
     }
@@ -506,11 +627,19 @@ mod tests {
             "language" => Some("en".into()),
             "chat_modern" => Some("false".into()),
             "chat_preferences" => Some("not json".into()),
+            "deepl_api_key" => Some("bad key with spaces".into()),
             _ => None,
         });
         assert_eq!(settings.language, Language::English);
         assert!(!settings.modern);
         assert!(settings.translate);
+        // A malformed key is never handed to the provider.
+        assert_eq!(settings.deepl_key, None);
+        // Without saved targets, chat is read in the interface language, as on Horizon.
+        assert_eq!(
+            settings.translation.incoming,
+            TargetLanguage::from(Language::English)
+        );
         assert_eq!(
             settings.preferences.encode(),
             options::Preferences::default().encode()

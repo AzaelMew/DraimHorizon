@@ -185,15 +185,6 @@ impl Providers<'_> {
         }
     }
 }
-/// What happened to a translation request.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Submission {
-    Queued,
-    /// The text needs no translation (or is too long) for this target and source policy.
-    Skipped,
-    /// The worker queue is full or stopped; the same request can succeed later.
-    Busy,
-}
 pub struct Translator {
     requests: SyncSender<Job>,
     results: Receiver<(u64, Option<Translation>)>,
