@@ -51,7 +51,8 @@ fn owner(host: &dyn ClientHost) -> Option<Owner> {
 }
 
 fn same_scope(scope: Option<&(Owner, String, Layer)>, current: &Owner, dimension: &str) -> bool {
-    scope.is_some_and(|(owner, saved_dimension, _)| owner == current && saved_dimension == dimension)
+    scope
+        .is_some_and(|(owner, saved_dimension, _)| owner == current && saved_dimension == dimension)
 }
 
 struct State {
@@ -643,7 +644,8 @@ fn coordinates(
     ui.rounded([x, y, width, height], 4.0, 0xe0182230);
     let accent = ui.prefs.accent.color();
     ui.fill([x + 5.0, y + 4.0, 2.0, height - 8.0], 0xff000000 | accent);
-    ui.canvas.push_clip([x + 9.0, y, x + width - 3.0, y + height]);
+    ui.canvas
+        .push_clip([x + 9.0, y, x + width - 3.0, y + height]);
     for (i, (tag, tag_color, axes)) in rows.iter().enumerate() {
         let ty = y + 4.0 + i as f32 * 13.0;
         let mut tx = x + 10.0;
@@ -785,46 +787,89 @@ mod tests {
             epoch: 2,
             server: Some("play.example".into()),
         };
-        let scope = (current.clone(), "minecraft:overworld".into(), Layer::Surface);
+        let scope = (
+            current.clone(),
+            "minecraft:overworld".into(),
+            Layer::Surface,
+        );
         assert!(same_scope(Some(&scope), &current, "minecraft:overworld"));
         assert!(!same_scope(None, &current, "minecraft:overworld"));
         assert!(!same_scope(Some(&scope), &current, "minecraft:the_nether"));
         for other in [
-            Owner { account: 3, ..current.clone() },
-            Owner { epoch: 4, ..current.clone() },
-            Owner { server: Some("other.example".into()), ..current.clone() },
+            Owner {
+                account: 3,
+                ..current.clone()
+            },
+            Owner {
+                epoch: 4,
+                ..current.clone()
+            },
+            Owner {
+                server: Some("other.example".into()),
+                ..current.clone()
+            },
         ] {
             assert!(!same_scope(Some(&scope), &other, "minecraft:overworld"));
         }
-        let local = Owner { server: None, ..current };
+        let local = Owner {
+            server: None,
+            ..current
+        };
         let local_scope = (local.clone(), "minecraft:overworld".into(), Layer::Surface);
-        let another_save = Owner { epoch: 5, ..local.clone() };
-        assert!(same_scope(Some(&local_scope), &local, "minecraft:overworld"));
-        assert!(!same_scope(Some(&local_scope), &another_save, "minecraft:overworld"));
+        let another_save = Owner {
+            epoch: 5,
+            ..local.clone()
+        };
+        assert!(same_scope(
+            Some(&local_scope),
+            &local,
+            "minecraft:overworld"
+        ));
+        assert!(!same_scope(
+            Some(&local_scope),
+            &another_save,
+            "minecraft:overworld"
+        ));
     }
 
     #[test]
     fn long_coordinates_stay_clipped_inside_a_compact_gui() {
         for corner in 0..4 {
             let screen = [240.0, 200.0];
-            let map = rect(screen, &model::Preferences {
-                corner,
-                size: 192,
-                ..model::Preferences::default()
-            });
+            let map = rect(
+                screen,
+                &model::Preferences {
+                    corner,
+                    size: 192,
+                    ..model::Preferences::default()
+                },
+            );
             let mut canvas = Canvas::new(screen);
             let mut ui = Ui {
                 canvas: &mut canvas,
                 measure: &Fixed,
                 prefs: crate::ui_style::Preferences::default(),
             };
-            coordinates(&mut ui, map, corner, "minecraft:the_nether",
-                [-29_999_999.0, -64.0, 29_999_999.0], crate::language::Language::Russian);
+            coordinates(
+                &mut ui,
+                map,
+                corner,
+                "minecraft:the_nether",
+                [-29_999_999.0, -64.0, 29_999_999.0],
+                crate::language::Language::Russian,
+            );
             let ops = canvas.finish();
-            let (clip, children) = ops.iter().find_map(|op| match op {
-                Op::Scope { scissor: Some(clip), children, .. } => Some((*clip, children)),
-                _ => None,
-            }).expect("coordinate text must have its own clip");
+            let (clip, children) = ops
+                .iter()
+                .find_map(|op| match op {
+                    Op::Scope {
+                        scissor: Some(clip),
+                        children,
+                        ..
+                    } => Some((*clip, children)),
+                    _ => None,
+                })
+                .expect("coordinate text must have its own clip");
             assert!(clip[0] >= 0.0 && clip[1] >= 0.0);
             assert!(clip[0] + clip[2] <= screen[0] && clip[1] + clip[3] <= screen[1]);
             assert!(children.iter().any(|op| matches!(op, Op::Text { .. })));
