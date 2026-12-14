@@ -5,7 +5,7 @@ use claim_borders_relay_client::translation::Language;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// Language-neutral connection status; render it using the current UI language.
 #[derive(Clone)]
@@ -140,6 +140,78 @@ pub fn state<T>(f: impl FnOnce(&mut Client) -> T) -> T {
     f(&mut client)
 }
 
+fn load(
+    scope: String,
+    own: u128,
+    root: PathBuf,
+    auto_relay: bool,
+    remote: bool,
+    seed: u64,
+) -> (Client, Vec<String>) {
+    let mut client = Client {
+        scope,
+        own,
+        root,
+        auto_relay,
+        ..Client::default()
+    };
+    let mut errors = Vec::new();
+    match waypoints::WaypointStore::load(&client.root.join("waypoints.json")) {
+        Ok(store) => client.waypoints = Some(store),
+        Err(error) => errors.push(format!("Waypoint storage disabled: {error}")),
+    }
+    match visualization::Settings::load(&client.root.join("visualization.json")) {
+        Ok(settings) => client.visual = settings,
+        Err(error) => {
+            client.visual_writable = false;
+            errors.push(format!(
+                "Visualization uses defaults; saved file needs repair: {error}"
+            ));
+        }
+    }
+    match relay_settings::PinStore::load(&client.root.join("relay-contacts.json")) {
+        Ok(pins) => client.pins = Some(pins),
+        Err(error) => errors.push(format!("Relay contacts disabled: {error}")),
+    }
+    if remote {
+        match party::Party::load(&party_path(&client), &client.scope, seed) {
+            Ok(p) => client.party = Some(p),
+            Err(error) => errors.push(format!("Party storage disabled: {error}")),
+        }
+    }
+    (client, errors)
+}
+
+/// Initialize the existing storage layout once per scope; failed stores stay disabled.
+pub fn initialize(
+    scope: String,
+    own: u128,
+    root: PathBuf,
+    auto_relay: bool,
+    remote: bool,
+) -> Vec<String> {
+    if state(|c| c.scope == scope) {
+        return Vec::new();
+    }
+    let seed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos() as u64;
+    let (client, errors) = load(scope, own, root, auto_relay, remote, seed);
+    state(|c| *c = client);
+    errors
+}
+
+pub fn party_path(client: &Client) -> PathBuf {
+    // File name has no server-controlled path components; the file also verifies scope.
+    let hash = client.scope.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+    });
+    client
+        .root
+        .join(format!("party-websocket-{hash:016x}.json"))
+}
+
 /// Drop transport handles and all transient queues before another account/realm can run.
 /// Dropping this state does not write or delete identities, friendships or consent files.
 pub fn reset() {
@@ -213,5 +285,62 @@ mod tests {
         state(|c| c.connected = true);
         assert!(observe(&mut boundary, None));
         state(|c| assert!(!c.connected));
+    }
+
+    #[test]
+    fn public_initialization_keeps_friendships_pins_private_settings_and_corrupt_files() {
+        let root = std::env::temp_dir().join(format!(
+            "draimhorizon-session-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        let scope = RemoteSession {
+            address: "play.example".into(),
+            uuid: 1,
+            name: "Alice".into(),
+        }
+        .scope();
+        let (original, errors) = load(scope.clone(), 1, root.clone(), false, true, 1);
+        assert!(errors.is_empty());
+        let path = party_path(&original);
+        let mut alice = party::Party::new(&scope, 1);
+        let mut bob = party::Party::new("other-account", 2);
+        let invitation = alice.invite(2, "Bob", 0).unwrap().remove(0);
+        bob.receive(1, "Alice", &invitation.body, 1).unwrap();
+        let accepted = bob.accept(1, 2).unwrap().remove(0);
+        alice.receive(2, "Bob", &accepted.body, 3).unwrap();
+        alice.save(&path).unwrap();
+        let contacts = root.join("relay-contacts.json");
+        let code = "0123456789abcdef01234567";
+        let mut pins = relay_settings::PinStore::default();
+        pins.pin(&scope, 2, code).unwrap();
+        pins.save(&contacts).unwrap();
+        let private = root.join("relay.json");
+        std::fs::write(&private, b"retained-private-configuration").unwrap();
+        let saved = std::fs::read(&path).unwrap();
+        let (loaded, errors) = load(scope.clone(), 1, root.clone(), false, true, 3);
+        assert!(errors.is_empty());
+        assert!(!loaded.auto_relay && loaded.network.is_none());
+        assert_eq!(loaded.party.as_ref().unwrap().friends(), alice.friends());
+        assert_eq!(loaded.pins.as_ref().unwrap().get(&scope, 2), Some(code));
+        assert_eq!(std::fs::read(&path).unwrap(), saved);
+        std::fs::write(&contacts, b"invalid-contacts").unwrap();
+        let (failed, errors) = load(scope, 1, root.clone(), false, true, 4);
+        assert!(failed.pins.is_none());
+        assert!(errors.iter().any(|e| e.starts_with("Relay contacts disabled:")));
+        assert_eq!(std::fs::read(&contacts).unwrap(), b"invalid-contacts");
+        assert_eq!(
+            std::fs::read(&private).unwrap(),
+            b"retained-private-configuration"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), saved);
+        for file in [path, contacts, private] {
+            std::fs::remove_file(file).unwrap();
+        }
+        std::fs::remove_dir(root).unwrap();
     }
 }

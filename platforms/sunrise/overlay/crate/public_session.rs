@@ -47,3 +47,19 @@ impl SessionHost for PublicSession<'_> {
         let _ = self.0.chat_line(mod_api::Text::literal(text));
     }
 }
+
+/// Read the same account/realm files as the native adapter, without opening a transport yet.
+pub fn initialize(host: &mut dyn ClientHost, session: &RemoteSession) {
+    let scope = session.scope();
+    if crate::client_state::state(|state| state.scope == scope) {
+        return;
+    }
+    // Owner-bound settings can be unavailable before registration/context installation.
+    let Some(auto_relay) = crate::mod_entry::relay_autoconnect(host) else {
+        return;
+    };
+    let root = host.config_dir().join("claim_borders");
+    for error in crate::client_state::initialize(scope, session.uuid, root, auto_relay, true) {
+        PublicSession(host).session_notice(&format!("[DraimHorizon] {error}"));
+    }
+}

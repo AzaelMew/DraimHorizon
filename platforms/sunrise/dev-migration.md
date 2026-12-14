@@ -48,7 +48,10 @@ The first interface is implemented in `client_host.rs`: remote session metadata,
 and local notices. Horizon's relay helpers now use it. `client_state.rs` owns the shared
 process-local state; Sunrise moves its pure models into the mod crate and re-exports the same
 types to native adapters. Public session transitions/unload now discard that transport state,
-not just the hand-render cache. Persisted files and scope/path spelling are unchanged. Sunrise implements it with public
+not just the hand-render cache. Public tick initializes the existing account/realm storage through
+`config_dir` and an owner-bound `relay_autoconnect` setting. A refused/corrupt store remains disabled
+without replacement. Persisted files and scope/path spelling are unchanged. Transport event processing,
+auto-connect dispatch and the menu controllers still need their host operations ported. Sunrise implements it with public
 `ClientSession`/`ClientTabList` reads and `chat_line`; public tick and level-unload events clear
 transient hand-render state on session changes. The concrete social state and menu controllers
 are still game-side and have not yet been connected to these public callbacks.

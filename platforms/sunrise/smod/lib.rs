@@ -26,6 +26,9 @@ impl Hooks for Mod {
         if changed {
             pat::publish_hand(None);
         }
+        if let Some(session) = current.as_ref() {
+            public_session::initialize(host, session);
+        }
     }
 
     fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {

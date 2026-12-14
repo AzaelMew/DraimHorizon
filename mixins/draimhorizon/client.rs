@@ -146,10 +146,8 @@ macro_rules! tr {
     };
 }
 
-use crate::game::claim_borders_client_state::{Client, NetStatus, Relay, state};
-use std::path::PathBuf;
+use crate::game::claim_borders_client_state::{Client, NetStatus, Relay, party_path, state};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Every block the Mining picker lists, worked out once per game (the registry does not change
 /// while it runs) and shared.
@@ -202,16 +200,6 @@ pub(super) fn scope(game: &Game<'_>) -> Option<(String, u128)> {
     }
 }
 
-fn party_path(client: &Client) -> PathBuf {
-    // File name has no server-controlled path components; the file also verifies scope.
-    let hash = client.scope.bytes().fold(0xcbf29ce484222325u64, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
-    });
-    client
-        .root
-        .join(format!("party-websocket-{hash:016x}.json"))
-}
-
 fn ensure(game: &mut Game<'_>) -> bool {
     let Some((scope, own)) = scope(game) else {
         return false;
@@ -227,45 +215,17 @@ fn ensure(game: &mut Game<'_>) -> bool {
             return false;
         }
     };
-    let seed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos() as u64;
-    let mut client = Client {
+    let auto_relay = game
+        .native_setting(claims::SETTINGS_ID, "relay_autoconnect")
+        .as_deref()
+        != Some("false");
+    let errors = crate::game::claim_borders_client_state::initialize(
         scope,
         own,
         root,
-        auto_relay: game
-            .native_setting(claims::SETTINGS_ID, "relay_autoconnect")
-            .as_deref()
-            != Some("false"),
-        ..Client::default()
-    };
-    let mut errors = Vec::new();
-    match waypoints::WaypointStore::load(&client.root.join("waypoints.json")) {
-        Ok(store) => client.waypoints = Some(store),
-        Err(error) => errors.push(format!("Waypoint storage disabled: {error}")),
-    }
-    match visualization::Settings::load(&client.root.join("visualization.json")) {
-        Ok(settings) => client.visual = settings,
-        Err(error) => {
-            client.visual_writable = false;
-            errors.push(format!(
-                "Visualization uses defaults; saved file needs repair: {error}"
-            ));
-        }
-    }
-    match relay_settings::PinStore::load(&client.root.join("relay-contacts.json")) {
-        Ok(pins) => client.pins = Some(pins),
-        Err(error) => errors.push(format!("Relay contacts disabled: {error}")),
-    }
-    if game.remote.is_some() {
-        match party::Party::load(&party_path(&client), &client.scope, seed) {
-            Ok(p) => client.party = Some(p),
-            Err(error) => errors.push(format!("Party storage disabled: {error}")),
-        }
-    }
-    state(|c| *c = client);
+        auto_relay,
+        game.remote.is_some(),
+    );
     for error in errors {
         game.native_chat(&format!("[Horizon] {error}"));
     }

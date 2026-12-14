@@ -1,6 +1,13 @@
 //! Client command names, Controls rows and the settings button of Options > Mods.
 use mod_api::{ClientCommandRegistration, Command, KeyRegistration, Registrar, SettingSpec};
 
+static RELAY_AUTO: std::sync::Mutex<Option<mod_api::SettingKey>> = std::sync::Mutex::new(None);
+
+pub fn relay_autoconnect(host: &dyn mod_api::ClientHost) -> Option<bool> {
+    let key = (*RELAY_AUTO.lock().unwrap_or_else(|e| e.into_inner()))?;
+    host.setting_bool(key).ok()
+}
+
 /// One usage per client command, as `mod_api::Command` spells it. Every handler takes the words after
 /// the name itself, so each ends in optional text (`r` and `reply` take the whole line as the message);
 /// the game's chat tree rejects an argument a usage does not declare.
@@ -111,6 +118,14 @@ const KEYS: [(&str, &str, &str); 22] = [
 ];
 
 pub fn register(registrar: &mut dyn Registrar) {
+    let relay_auto = registrar
+        .register_setting(SettingSpec::toggle(
+            "relay_autoconnect",
+            "Connect to the DraimHorizon relay automatically",
+            true,
+        ))
+        .ok();
+    *RELAY_AUTO.lock().unwrap_or_else(|e| e.into_inner()) = relay_auto;
     for (id, key, label) in KEYS {
         registrar.register_key_mapping(KeyRegistration::new(id, key).label(label));
     }
