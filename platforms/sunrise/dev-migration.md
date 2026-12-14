@@ -103,7 +103,10 @@ Own claims use the public path: the per-connection `/claims` refresh on Horizon 
 `claim_replies` window hides only the automatic list when the Economy quiet preference is on.
 The pinned API has no hook for commands the player types (they run the local dispatcher, not
 `client_chat`) and no read of the chat input field, so a typed `/claims` neither cancels the
-window nor requests a parse there. Claim memory, observations and auto-trust remain unported.
+window nor requests a parse there. Teleport/trade request cards are drawn from `render_gui_post`
+and answered from the chat screen; for the same reason a typed `/tpaccept` or `/trade accept`
+does not remove its card, which expires after 60 s. Claim memory, observations and auto-trust
+remain unported.
 
 The pinned public `ClientTabList::visit_entries` contract exposes at most the 80 drawn rows.
 That cannot establish a complete current-server roster on larger servers. The public adapter

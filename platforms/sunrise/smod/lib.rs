@@ -40,12 +40,14 @@ impl Hooks for Mod {
         public_menu::tick(host);
         public_hud::tick(host);
         public_minimap::tick(host);
+        public_teleport::tick(host);
     }
 
     // The HUD's world markers, over the finished HUD.
     fn render_gui_post(&self, host: &dyn ClientHost, event: &mut RenderGuiPostEvent<'_>) {
         public_minimap::draw(host, event.draw);
         public_hud::draw(host, event.draw);
+        public_teleport::draw(host, event.draw);
     }
 
     fn client_chat(
@@ -130,6 +132,9 @@ impl Hooks for Mod {
                 event.button,
             )
         {
+            return mod_api::Flow::Cancel;
+        }
+        if public_teleport::pressed(&*host, event.screen, event.button) {
             return mod_api::Flow::Cancel;
         }
         if public_chat_view::pressed(&*host, event.screen, event.button) {
@@ -250,6 +255,7 @@ impl Hooks for Mod {
         client_state::reset();
         public_chat::level_unload();
         public_claims::leave();
+        public_teleport::reset();
         public_chat_view::reset();
         public_outgoing::reset();
         public_translation_editor::reset();

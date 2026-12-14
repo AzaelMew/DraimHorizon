@@ -37,3 +37,20 @@ files = ["claim_replies.rs"]
 pattern = '''(?m)^use super::claim_borders_economy as model;$'''
 replace = '''use crate::economy as model;'''
 files = ["economy_requests.rs"]
+
+# Teleport and trade request cards: the request parser is pure; public_teleport draws the cards
+# on the HUD canvas and answers them from the chat screen.
+[module_override.teleport]
+to_crate = true
+reason = "the public request cards parse server lines with the same exact parser"
+
+[[module]]
+id = "public-teleport"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_teleport"
+source = "public_state/teleport.rs"
+
+[[rewrite]]
+pattern = '''super::claim_borders::strip_formatting'''
+replace = '''crate::runtime::strip_formatting'''
+files = ["teleport.rs"]
