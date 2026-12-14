@@ -1,0 +1,54 @@
+# Sunrise Dev migration evidence
+
+The published Dev source and SDK are pinned to `814d486a73389a36d02a4e5b1e04e43edd13a439`.
+The package is not ready for installation. Generating a `.smod` archive does not establish native compatibility.
+
+## Module ownership
+
+The previous prefix-only preflight accepted 214 module destinations that do not exist in this SDK.
+The SDK's `functions.json` lists actual source files under each crate's `modules` table.
+Use that catalog for destination validation; the patch builder accepts indexed gameplay sources,
+including `sunrise-gameplay-common`, `sunrise-gameplay` and `sunrise-client-gameplay`.
+An arbitrary file in another indexed crate is not a gameplay destination.
+
+| Previous destination | Current source evidence |
+| --- | --- |
+| `sunrise-client/src/game.rs` | `sunrise-client-gameplay/src/game.rs`, defining `ClientGame` |
+| `game/interface/extras.rs` | `sunrise-client-gameplay`, logical module `game::client_side::extras` |
+| `game/interface/scoreboard/mod.rs` | `sunrise-client-gameplay`, logical module `game::server_side::scoreboard` |
+| `game/network/remote/mod.rs` | Shared remote data lives in `sunrise-gameplay-common`; client session code lives in `sunrise-client-gameplay` at `game/network/remote/mod_client.rs` |
+| `game/runtime/agent/mod.rs` | `sunrise-client-gameplay`, logical module `game::client_side::agent` |
+
+Moving files alone is insufficient. Support modules currently refer to the former `Game` receiver,
+client-crate root imports and fields now owned by different gameplay components. Remote modules must
+be assigned according to the state and methods they use, rather than a filename suffix.
+
+## Lifecycle and menu boundaries
+
+The old package has 64 mixin rows absent from the SDK's replaceable-function index.
+The same-name moved functions below are explicitly refused, not merely missing from the old crate.
+Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
+`crate::game::ClientGame` for readability.
+
+| Boundary | Moved module | SDK refusal | Public event to investigate |
+| --- | --- | --- | --- |
+| Connect | `client_side::remote_client::connection` | `impl` compiled only under `cfg` | Client connection / level lifecycle events |
+| Disconnect | `client_side::remote_client::session` | `impl` compiled only under `cfg` | `client_level_unload` |
+| Social tick | `native_hooks::client_tick_pre` | `impl` compiled only under `cfg` | `client_tick_pre` |
+| Menu key | `native_hooks::input_key` | `impl` compiled only under `cfg` | Registered keys and public input events |
+| Screen drawing | `native_hooks::base` | No replacement slot | `screen_render_post` |
+| HUD drawing | `native_hooks::render_gui_post` | `impl` compiled only under `cfg` | `render_gui_post` |
+
+Same-name candidates are diagnostic evidence, not equivalent replacements. Do not remove failed
+rows, weaken the SDK gate or retarget to a different function merely to make validation pass.
+
+## Next implementation boundary
+
+Move lifecycle, menu/input and social/relay dispatch onto public `Hooks` and `ClientHost` operations.
+That requires separating these shared controllers from their concrete `Game` field access, while
+keeping Horizon's adapter and persisted identity/consent data intact. Check each required host
+operation against the pinned API; record unavailable operations rather than implementing a no-op.
+Map/HUD, chat, inventory and gameplay follow only after those paths work.
+
+Validate the complete package with the SDK and compile the staged client in Linux CI. Native
+compilation and live launcher checks remain required after the adapter is implemented.

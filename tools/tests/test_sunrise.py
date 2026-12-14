@@ -489,6 +489,42 @@ class SmodCheckTests(unittest.TestCase):
         self.assertEqual(self.problems(["sunrise_client::game::Game<'_>::tick", "sunrise_mod_render::render::world_drawn"],
                                        [self.GAME, "crates/sunrise-client/src/game/remote/mod.rs"]), [])
 
+    def test_split_gameplay_destinations_follow_the_sdk_file_catalog(self):
+        files = [f"crates/{name}/src/game.rs" for name in
+                 ("sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common")]
+        crates = {name.replace('-', '_'): {"modules": {"game": [{"path": file}]}}
+                  for name, file in zip(("sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common"), files)}
+        names = {"src/modules/x.rs"}
+        self.assertEqual(sunrise.check_smod_manifest(self.manifest([], files), {}, {}, names, crates=crates), [])
+        for file in (self.GAME, files[0] + "/missing.rs", "crates/sunrise-client-render/src/lib.rs"):
+            problems = sunrise.check_smod_manifest(self.manifest([], [file]), {}, {}, names, crates=crates)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("E_MIXIN_MODULE_DESTINATION", problems[0])
+
+    def test_a_catalogued_lower_crate_is_not_a_gameplay_destination(self):
+        file = "crates/sunrise-client-render/src/lib.rs"
+        crates = {"sunrise_client_render": {"modules": {"render": [{"path": file}]}}}
+        problems = sunrise.check_smod_manifest(self.manifest([], [file]), {}, {}, {"src/modules/x.rs"}, crates=crates)
+        self.assertIn("E_MIXIN_MODULE_DESTINATION", problems[0])
+
+    def test_moved_hook_hints_explain_sdk_refusals_without_accepting_the_target(self):
+        target = "sunrise_client_gameplay::game::native_hooks::client_tick_pre::crate::game::ClientGame::native_client_tick_pre"
+        refused = {target: {"code": "E_MIXIN_NOT_REPLACEABLE", "why": "its impl is cfg-gated"}}
+        manifest = self.manifest(["sunrise_client::game::Game::native_client_tick_pre"], [])
+        problems = sunrise.check_smod_manifest(manifest, {}, refused, {"src/mixins/h.rs"})
+        self.assertEqual(len(problems), 1)
+        self.assertIn(target, problems[0])
+        self.assertIn("its impl is cfg-gated", problems[0])
+        manifest["native"]["mixin"][0]["target"] = target
+        self.assertIn("its impl is cfg-gated", sunrise.check_smod_manifest(
+            manifest, {}, refused, {"src/mixins/h.rs"})[0])
+
+    def test_same_name_replaceable_candidate_does_not_make_an_obsolete_target_valid(self):
+        hints = sunrise.sdk_target_hints("old::tick", self.FUNCTIONS, {})
+        self.assertIn("verify signature and behavior", hints)
+        self.assertIn("sunrise_client::game::Game::tick", hints)
+        self.assertEqual(sunrise.sdk_target_hints("old::missing", self.FUNCTIONS, {}), "")
+
     def test_missing_refused_and_unpackaged_rows_are_reported(self):
         found = self.problems(["sunrise_client::game::Game<'_>::gone", "sunrise_client::game::Game<'_>::id"],
                               ["crates/sunrise-client-render/src/lib.rs"], names=())
@@ -519,7 +555,8 @@ class SmodCheckTests(unittest.TestCase):
             names = {p.relative_to(project).as_posix() for p in project.rglob("*") if p.is_file()}
         catalog = data.parent / "internals.json"
         catalog_data = json.loads(catalog.read_text(encoding="utf-8")) if catalog.is_file() else None
-        self.assertEqual(sunrise.check_smod_manifest(manifest, build["functions"], build["refused"], names, catalog_data), [])
+        self.assertEqual(sunrise.check_smod_manifest(manifest, build["functions"], build["refused"], names, catalog_data,
+                                                   build["crates"]), [])
         ids = {m["id"] for m in manifest["native"]["mixin"]}
         # The engine minimap that claim-minimap filled is gone; the mod draws its own image.
         self.assertNotIn("claim-minimap", ids)
@@ -544,7 +581,7 @@ class SmodCheckTests(unittest.TestCase):
             tool = write(tmp, f"sdk/tool/cargo-{sunrise.S}-mod", f"#!/bin/sh\ntouch {ran}\n")
             tool.chmod(0o755)
             write(tmp, "sdk/build-data/functions.json", json.dumps(
-                {"build": {"commit": compat["revision"]}, "functions": {}, "refused": {}}))
+                {"build": {"commit": compat["revision"]}, "functions": {}, "refused": {}, "crates": {}}))
             smod = tmp / "old.smod"
             with zipfile.ZipFile(smod, "w") as archive:
                 archive.writestr(sunrise.MANIFEST, f'[native]\n{sunrise.S} = "{"0" * 40}"\nmixins = "{"0" * 40}"\n'

@@ -1,5 +1,10 @@
 # История версий
 
+## 1.0.1
+
+- Validate native support-module destinations against the pinned SDK's indexed gameplay files, including Sunrise's split gameplay crates. Obsolete `sunrise-client/src/game.rs` destinations now fail preflight instead of being accepted by a path-prefix check.
+- Include same-name SDK candidates and their explicit refusal reasons in missing-hook diagnostics. Candidates are diagnostic hints only; no hook is automatically retargeted or accepted.
+
 ## 1.0.0
 
 - Rewrite the README around installation, current client verification, relay data handling and upgrade behavior. Move detailed feature instructions into `docs/features.md`.

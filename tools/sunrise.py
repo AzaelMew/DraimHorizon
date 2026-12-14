@@ -751,23 +751,64 @@ def function_key(target):
     return re.sub(r"<'[^>]*>", "", target)
 
 
-def check_smod_manifest(manifest, functions, refused, names, internal_catalog=None):
+def sdk_game_files(crates):
+    libraries = {f"{S}_client"}
+    if S == "sunrise":
+        libraries.update(("sunrise_gameplay_common", "sunrise_gameplay", "sunrise_client_gameplay"))
+    return {file["path"] for library in libraries
+            for files in crates.get(library, {}).get("modules", {}).values() for file in files}
+
+
+def sdk_targets_by_name(functions, refused):
+    by_name = {}
+    for key in functions.keys() | refused.keys():
+        by_name.setdefault(key.rsplit("::", 1)[-1], []).append(key)
+    return by_name
+
+
+def sdk_target_hints(target, functions, refused, by_name=None):
+    # A same-named method is evidence for diagnostics only, never an automatic retarget:
+    # the receiver, arguments and behavior may have changed along with its owning crate.
+    function = target.rsplit("::", 1)[-1]
+    if by_name is None:
+        by_name = sdk_targets_by_name(functions, refused)
+    candidates = sorted(by_name.get(function, []))
+    hints = []
+    for key in candidates[:4]:
+        rejection = refused.get(key)
+        status = (f"not replaceable: {rejection.get('why') or rejection.get('code')}"
+                  if rejection is not None else "replaceable; verify signature and behavior")
+        hints.append(f"{key} ({status})")
+    return "; same-name SDK candidates: " + "; ".join(hints) if hints else ""
+
+
+def check_smod_manifest(manifest, functions, refused, names, internal_catalog=None, crates=None):
     """Problems of one package manifest against the SDK's function index and the package's files."""
     problems = []
     if manifest.get("internals"):
         problems.append("internals declarations need a preflight for them (the brand adapter's is gone); "
                         "see platforms/sunrise/smp-compat/README.md")
     native = manifest.get("native", {})
+    by_name = None
     for row in native.get("mixin", []):
         key = function_key(row["target"])
         if key in refused:
-            problems.append(f"mixin {row['id']}: {key} is not replaceable ({refused[key].get('code')})")
+            rejection = refused[key]
+            problems.append(f"mixin {row['id']}: {key} is not replaceable ({rejection.get('code')}): "
+                            f"{rejection.get('why', 'no reason supplied by the SDK')}")
         elif key not in functions:
-            problems.append(f"mixin {row['id']}: {key} is not a replaceable function of this build")
+            if by_name is None:
+                by_name = sdk_targets_by_name(functions, refused)
+            problems.append(f"mixin {row['id']}: {key} is not a replaceable function of this build"
+                            + sdk_target_hints(key, functions, refused, by_name))
         if row["helper"] not in names:
             problems.append(f"mixin {row['id']}: helper {row['helper']} is not in the package")
+    indexed_files = sdk_game_files(crates) if crates is not None else None
     for row in native.get("module", []):
-        if not row["file"].startswith(GAME_ROOTS):
+        if indexed_files is not None and row["file"] not in indexed_files:
+            problems.append(f"module {row['id']}: {row['file']} is not a file in the indexed gameplay sources "
+                            "(E_MIXIN_MODULE_DESTINATION)")
+        elif indexed_files is None and not row["file"].startswith(GAME_ROOTS):
             problems.append(f"module {row['id']}: {row['file']} is outside the {S}_client game crate")
         if row["source"] not in names:
             problems.append(f"module {row['id']}: source {row['source']} is not in the package")
@@ -797,7 +838,8 @@ def command_smod_check(args):
         names = set(archive.namelist())
     internal_path = data.parent / "internals.json"
     internal_catalog = json.loads(internal_path.read_text(encoding="utf-8")) if internal_path.is_file() else None
-    problems = check_smod_manifest(manifest, build["functions"], build["refused"], names, internal_catalog)
+    problems = check_smod_manifest(manifest, build["functions"], build["refused"], names, internal_catalog,
+                                   build["crates"])
     if internal_catalog is not None and internal_catalog.get("build", {}).get("commit") != compat["revision"]:
         problems.append("the internals catalog belongs to another SDK build")
     native = manifest.get("native", {})
