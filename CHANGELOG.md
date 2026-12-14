@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Place Sunrise support modules in the pinned SDK's split gameplay sources, including overlay and synthetic relay modules. Preserve native hook rows and acceptance checks; unsupported hooks still block installation.
+
 - Add Sunrise's public J menu with Friends, Requests, Find Player, Network and Chat pages. Confirm the displayed identity and sharing before friendship actions; recheck session, UUID and peer key at execution. Support declining requests and remove friends by exact UUID, refusing ambiguous nicknames. Preserve the parent menu when editing translation languages.
 
 - Share relay lifecycle, consent processing, paced message delivery and party/friend/waypoint commands between Horizon and Sunrise public ticks. Recheck account/server ownership before commands and transport creation, including state reset during host callbacks.

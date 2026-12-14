@@ -143,6 +143,14 @@ def rename_deep(value):
     return value
 
 
+def module_destination(file, platform):
+    """Apply explicit source ownership to shared, overlay and synthetic modules alike."""
+    mapping = platform.get("module_file", {})
+    # Overlay rows are already Sunrise-spelled; shared rows retain Horizon paths.
+    renamed_mapping = {rename_crates(old): new for old, new in mapping.items()}
+    return mapping.get(file, renamed_mapping.get(file, rename_crates(file)))
+
+
 def module_path(crate_dir, file):
     """The Rust module path of a source file; folders holding .game-area are not modules."""
     src = crate_dir / "src"
@@ -313,7 +321,6 @@ def command_generate(args):
     frozen_path = PLATFORM / "targets.toml"
     frozen = tomllib.loads(frozen_path.read_text(encoding="utf-8")).get("target", {}) if frozen_path.exists() else {}
     rules = platform.get("injection", {})
-    relocate = platform.get("module_file", {})
     out = OUT / "mods" / manifest["mod"]["id"]
     if out.exists():
         shutil.rmtree(out)
@@ -362,10 +369,11 @@ def command_generate(args):
             to_crate.append(module["source"])
             continue
         entry = {k: rename_deep(v) for k, v in module.items()}
-        entry["file"] = relocate.get(module["file"], entry["file"])
+        entry["file"] = module_destination(module["file"], platform)
         for key in ("file", "name", "source", "visibility"):
             if key in change:
                 entry[key] = change[key]
+        entry["file"] = module_destination(entry["file"], platform)
         modules.append(entry)
     for module in platform.get("module", []):
         module = dict(module)
@@ -374,6 +382,7 @@ def command_generate(args):
         if module.pop("launcher_only", False) and getattr(args, "stage", False):
             report.append((module["id"], "launcher-only module skipped", "source stage"))
             continue
+        module["file"] = module_destination(module["file"], platform)
         modules.append(module)
     manifest_out = dict(
         mod=manifest["mod"],
@@ -424,6 +433,11 @@ PLATFORM_MODULE_PATHS = {
     f"{CLIENT_SRC}/game/network/remote/mod.rs": "game::remote",
     f"{CLIENT_SRC}/game/runtime/agent/mod.rs": "game::agent",
 }
+if S == "sunrise":
+    PLATFORM_MODULE_PATHS.update({
+        "crates/sunrise-client-gameplay/src/game/network/remote/mod_client.rs": "game::client_side::remote_client",
+        "crates/sunrise-client-gameplay/src/game/runtime/agent/mod.rs": "game::client_side::agent",
+    })
 GAME_IMPL = re.compile(r"^impl (?P<path>(?:super::)?Game)<'_> \{\n", re.M)
 METHOD = re.compile(r"^(?P<doc>(?:    ///[^\n]*\n)*)    (?:pub(?:\([^)]*\))? )?(?P<sig>fn [^{]*?)\s*\{", re.M | re.S)
 
@@ -473,7 +487,7 @@ def traitify_game_impls(out, modules, sunrise):
         path.write_text(traitify(text, trait), encoding="utf-8")
         file = module["file"]
         known = PLATFORM_MODULE_PATHS.get(file)
-        if file == f"{CLIENT_SRC}/game.rs":
+        if file == f"{CLIENT_SRC}/game.rs" or (S == "sunrise" and file == "crates/sunrise-client-gameplay/src/game.rs"):
             owner = ["game"]
         elif known:
             owner = known.split("::")
@@ -499,7 +513,8 @@ def import_traits(out, modules, injections, traits):
         path.write_text(uses + path.read_text(encoding="utf-8"), encoding="utf-8")
     for injection in injections:
         # Helpers below the game crate cannot name `crate::game`.
-        if not injection["target"].startswith(f"{S}_client::"):
+        game_crates = (f"{S}_client::", "sunrise_client_gameplay::") if S == "sunrise" else (f"{S}_client::",)
+        if not injection["target"].startswith(game_crates):
             continue
         path = out / injection["helper"]
         text = path.read_text(encoding="utf-8")
@@ -690,7 +705,7 @@ def command_smod(args):
     (out / "src" / "modules" / f"{RELAY}.rs").write_text(relay, encoding="utf-8")
     sources[f"src/modules/{RELAY}.rs"] = relay
     modules.append(dict(
-        id=RELAY, file=f"{CLIENT_SRC}/game.rs", name=RELAY,
+        id=RELAY, file=module_destination(f"{CLIENT_SRC}/game.rs", load_platform()), name=RELAY,
         source=f"src/modules/{RELAY}.rs", visibility="pub(crate)",
     ))
     (out / MANIFEST).write_text(smod_manifest(bundle, compat, injections, modules), encoding="utf-8")

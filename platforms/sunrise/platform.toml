@@ -2,10 +2,11 @@
 # Every injection not listed resolves automatically (tools/sunrise.py resolve).
 
 [module_file]
-"crates/horizon-client/src/game/extras.rs" = "crates/sunrise-client/src/game/interface/extras.rs"
-"crates/horizon-client/src/game/scoreboard.rs" = "crates/sunrise-client/src/game/interface/scoreboard/mod.rs"
-"crates/horizon-client/src/game/remote.rs" = "crates/sunrise-client/src/game/network/remote/mod.rs"
-"crates/horizon-client/src/game/agent.rs" = "crates/sunrise-client/src/game/runtime/agent/mod.rs"
+"crates/horizon-client/src/game.rs" = "crates/sunrise-client-gameplay/src/game.rs"
+"crates/horizon-client/src/game/extras.rs" = "crates/sunrise-client-gameplay/src/game/interface/extras.rs"
+"crates/horizon-client/src/game/scoreboard.rs" = "crates/sunrise-client-gameplay/src/game/interface/scoreboard/mod.rs"
+"crates/horizon-client/src/game/remote.rs" = "crates/sunrise-client-gameplay/src/game/network/remote/mod_client.rs"
+"crates/horizon-client/src/game/agent.rs" = "crates/sunrise-client-gameplay/src/game/runtime/agent/mod.rs"
 
 # Horizon's Native* records are Sunrise's mod_api records with the same fields (aliased in the shim).
 [[rewrite]]

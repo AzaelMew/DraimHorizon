@@ -11,6 +11,14 @@ Use that catalog for destination validation; the patch builder accepts indexed g
 including `sunrise-gameplay-common`, `sunrise-gameplay` and `sunrise-client-gameplay`.
 An arbitrary file in another indexed crate is not a gameplay destination.
 
+The current generator resolves all 200 obsolete destinations. The shared `module_file` map
+now also applies to platform overlay rows and the relay module synthesized during packaging;
+previously only shared manifest rows used it. Every generated module destination passes the
+pinned SDK file catalog, independently of the still-failing complete hook acceptance test.
+Extension-trait paths for the client remote and agent follow their actual logical modules.
+These are placement checks; existing native adapter bodies still need compilation after the
+unsupported entry points have been replaced.
+
 | Previous destination | Current source evidence |
 | --- | --- |
 | `sunrise-client/src/game.rs` | `sunrise-client-gameplay/src/game.rs`, defining `ClientGame` |
@@ -41,6 +49,23 @@ Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK re
 
 Same-name candidates are diagnostic evidence, not equivalent replacements. Do not remove failed
 rows, weaken the SDK gate or retarget to a different function merely to make validation pass.
+
+The 64 remaining rows cannot be retired as one generic lifecycle/menu replacement. In particular:
+
+| Legacy callback | Behavior that must survive before retiring it |
+| --- | --- |
+| `connect` / `disconnect` (`reset.rs`) | Cancels navigation, construction, capture, verification, mining, inventory and map state as well as relay/chat state |
+| `social-tick` (`tick.rs`) | Drives workshop, construction, navigation, ghosts, capture and verification in addition to the public relay tick |
+| `menu-open` | Dispatches trades, waypoint, map, navigation, ore and patting keys as well as J |
+| `menu-frame` | Migrates old key defaults and drives native client/patting frame controllers |
+| `menu-render` | Draws commerce, container overlays, map, inventory editor, waypoint popup and settings as well as the new public menu |
+| Chat capture hooks | Deliver economy, claim replies, auto-trust, claim observations and teleport requests in addition to cards/history |
+| Mining/navigation/Baritone hooks | Intercept input and observe server acknowledgements at their original event, not after rendering |
+
+The approved `finish_render_frame` bridge can supply owned snapshots and deferred operations,
+but it cannot replace cancellation, pre-render drawing or tick-exact input. Its separate spike
+does not validate the full package. Public screen, input, chat and packet callbacks must retain
+the corresponding behavior; missing handlers cannot be hidden by dropping their native rows.
 
 ## Next implementation boundary
 

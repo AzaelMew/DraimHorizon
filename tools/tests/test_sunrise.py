@@ -49,6 +49,19 @@ class RenameTests(unittest.TestCase):
 
 
 class ManifestTests(unittest.TestCase):
+    def test_module_ownership_applies_to_shared_overlay_and_synthetic_paths(self):
+        rules = {"module_file": {
+            "crates/horizon-client/src/game.rs": "crates/sunrise-client-gameplay/src/game.rs",
+            "crates/horizon-client/src/game/remote.rs": "crates/sunrise-client-gameplay/src/game/network/remote/mod_client.rs",
+        }}
+        for path in ("crates/horizon-client/src/game.rs", "crates/sunrise-client/src/game.rs",
+                     "crates/sunrise-client-gameplay/src/game.rs"):
+            self.assertEqual(sunrise.module_destination(path, rules), "crates/sunrise-client-gameplay/src/game.rs")
+        self.assertEqual(sunrise.module_destination("crates/horizon-client/src/game/remote.rs", rules),
+                         "crates/sunrise-client-gameplay/src/game/network/remote/mod_client.rs")
+        self.assertEqual(sunrise.module_destination("crates/sunrise-gameplay-common/src/game.rs", rules),
+                         "crates/sunrise-gameplay-common/src/game.rs")
+
     def test_emitted_manifest_parses_back_unchanged(self):
         manifest = dict(
             mod=dict(id="m", version="1.2.3", priority=100),
@@ -630,6 +643,26 @@ class SmodCheckTests(unittest.TestCase):
                      if not i.get("shape_only", False) and not i.get("cfg", "")}
             for row in manifest.get("internals", []):
                 self.assertEqual(known.get((row["path"], row["kind"])), row["hash"], row["path"])
+
+    def test_all_generated_module_destinations_exist_in_the_pinned_sdk(self):
+        data = sunrise.sdk_directory(sunrise.target_compat()) / "build-data/functions.json"
+        if not data.is_file():
+            self.skipTest("no SDK build data")
+        build = json.loads(data.read_text(encoding="utf-8"))
+        self.assertEqual(build["build"]["commit"], sunrise.target_compat()["revision"])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sunrise, "OUT", Path(tmp)), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            sunrise.command_smod(argparse.Namespace(sunrise=None))
+            project = Path(tmp) / "smod/draimhorizon"
+            manifest = tomllib.loads((project / "sunrise-mod.toml").read_text(encoding="utf-8"))
+        files = sunrise.sdk_game_files(build["crates"])
+        # Check every emitted row, including platform overlays and the synthetic relay module.
+        # This is deliberately separate from full hook acceptance, which must keep failing until ported.
+        rows = manifest["native"]["module"]
+        self.assertTrue(rows)
+        self.assertEqual([(row["id"], row["file"]) for row in rows if row["file"] not in files], [])
+        self.assertEqual(next(row["file"] for row in rows if row["id"] == sunrise.RELAY),
+                         "crates/sunrise-client-gameplay/src/game.rs")
 
     def test_a_package_for_another_build_is_refused_before_the_tool_compiles_it(self):
         compat = sunrise.target_compat()
