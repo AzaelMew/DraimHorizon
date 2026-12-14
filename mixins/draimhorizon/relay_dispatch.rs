@@ -791,7 +791,8 @@ pub fn party_command(host: &mut impl RelayHost, args: &[&str]) -> Result<Vec<Str
                     .friends()
                     .into_iter()
                     .filter(|f| {
-                        f.name.eq_ignore_ascii_case(args[1]) || format!("{:032x}", f.uuid) == args[1]
+                        f.name.eq_ignore_ascii_case(args[1])
+                            || format!("{:032x}", f.uuid) == args[1]
                     })
                     .collect();
                 if matches.len() != 1 {
@@ -1155,13 +1156,23 @@ mod tests {
         let mut other = party::Party::new(&scope, 4);
         let invite = other.invite(1, "Me", 0).unwrap().remove(0).body;
         receive(&mut host, peer.clone(), invite, &[(4, "Sam".into())]);
-        assert_eq!(state(|c| c.party.as_mut().unwrap().pending(0).len()), 1);
+        let pending = state(|c| {
+            let time = now(c);
+            c.party.as_mut().unwrap().pending(time)
+        });
+        assert_eq!(pending.len(), 1);
         party_command(&mut host, &["decline", &peer.code]).unwrap();
-        assert!(state(|c| c.party.as_mut().unwrap().pending(0).is_empty()));
+        let pending = state(|c| {
+            let time = now(c);
+            c.party.as_mut().unwrap().pending(time)
+        });
+        assert!(pending.is_empty());
         assert!(state(|c| c.pins.as_ref().unwrap().get(&scope, 4).is_none()));
-        assert!(state(|c| c.controls
-            .iter()
-            .any(|frame| frame_kind(&frame.body).as_deref() == Some("n"))));
+        assert!(state(|c| c.controls.iter().any(|frame| frame_kind(
+            &frame.body
+        )
+        .as_deref()
+            == Some("n"))));
         assert_eq!(state(|c| c.party.as_ref().unwrap().friends().len()), 1);
         crate::client_state::reset();
         std::fs::remove_dir_all(root).unwrap();
