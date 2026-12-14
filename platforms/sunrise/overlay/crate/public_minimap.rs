@@ -52,6 +52,8 @@ struct Shown {
     shading: bool,
     /// The player's yaw and position, for the arrow drawn over it.
     player: [f64; 2],
+    /// The player's height, for the coordinates under the map.
+    height: f64,
     yaw: f32,
 }
 
@@ -308,6 +310,7 @@ pub fn tick(host: &mut dyn ClientHost) {
             view,
             shading: p.shading,
             player: view.center,
+            height: position[1],
             yaw,
         };
         let moved = s.shown.is_none_or(|last| {
@@ -324,6 +327,7 @@ pub fn tick(host: &mut dyn ClientHost) {
             // The arrow still follows every tick.
             if let Some(last) = &mut s.shown {
                 last.player = view.center;
+                last.height = position[1];
                 last.yaw = yaw;
             }
             return None;
@@ -514,6 +518,106 @@ fn paint(
         }
         ui.text(&text, [bx, by - 11.0], 0xd9e1e8, 1.0);
     }
+    if p.coordinates {
+        coordinates(
+            ui,
+            [x, y, w, h],
+            p.corner,
+            marks.dimension,
+            [shown.player[0], shown.height, shown.player[1]],
+            language,
+        );
+    }
+}
+
+/// The coordinates beside the minimap, as natively: each axis as a dim letter and a bright value;
+/// in the Nether a second row gives the overworld position (the game's 8:1 rule). Under the map
+/// in the top corners, above it in the bottom ones.
+fn coordinates(
+    ui: &mut Ui<'_>,
+    map: [f32; 4],
+    corner: u8,
+    dimension: &str,
+    player: [f64; 3],
+    language: crate::language::Language,
+) {
+    let block = |v: f64| (v.floor() as i64).to_string();
+    let mut rows: Vec<(&str, u32, Vec<(&str, String)>)> = Vec::new();
+    if dimension == "minecraft:the_nether" {
+        rows.push((
+            language.text("Незер", "Nether"),
+            0xe39ca8,
+            vec![
+                ("X", block(player[0])),
+                ("Y", block(player[1])),
+                ("Z", block(player[2])),
+            ],
+        ));
+        rows.push((
+            language.text("Мир", "Overworld"),
+            0x9ce3ba,
+            vec![("X", block(player[0] * 8.0)), ("Z", block(player[2] * 8.0))],
+        ));
+    } else {
+        rows.push((
+            "",
+            0,
+            vec![
+                ("X", block(player[0])),
+                ("Y", block(player[1])),
+                ("Z", block(player[2])),
+            ],
+        ));
+    }
+    let tag_w = rows
+        .iter()
+        .map(|(tag, _, _)| {
+            if tag.is_empty() {
+                0.0
+            } else {
+                ui.width(tag) + 8.0
+            }
+        })
+        .fold(0.0, f32::max);
+    let row_w = |ui: &Ui<'_>, axes: &[(&str, String)]| {
+        axes.iter()
+            .map(|(label, value)| ui.width(label) + 3.0 + ui.width(value) + 9.0)
+            .sum::<f32>()
+    };
+    let inner = rows
+        .iter()
+        .map(|(_, _, axes)| tag_w + row_w(ui, axes))
+        .fold(0.0, f32::max);
+    let screen = ui.canvas.size();
+    let width = (inner + 14.0).min(screen[0] - 12.0);
+    let height = if rows.len() > 1 { 30.0 } else { 16.0 };
+    let x = if corner % 2 == 0 {
+        map[0]
+    } else {
+        map[0] + map[2] - width
+    };
+    let y = if corner < 2 {
+        map[1] + map[3] + 3.0
+    } else {
+        map[1] - height - 3.0
+    };
+    ui.rounded([x, y, width, height], 4.0, 0xe0182230);
+    let accent = ui.prefs.accent.color();
+    ui.fill([x + 5.0, y + 4.0, 2.0, height - 8.0], 0xff000000 | accent);
+    for (i, (tag, tag_color, axes)) in rows.iter().enumerate() {
+        let ty = y + 4.0 + i as f32 * 13.0;
+        let mut tx = x + 10.0;
+        if !tag.is_empty() {
+            ui.text(tag, [tx, ty], *tag_color, 1.0);
+        }
+        tx += tag_w;
+        for (label, value) in axes {
+            ui.text(label, [tx, ty], 0x8fa9bb, 1.0);
+            tx += ui.width(label) + 3.0;
+            ui.text(value, [tx, ty], 0xf0f4f8, 1.0);
+            tx += ui.width(value) + 9.0;
+        }
+    }
 }
 
 /// Waypoint icons and friends' faces, as the native minimap draws them; a friend under the
@@ -628,6 +732,7 @@ mod tests {
             },
             shading: true,
             player: [0.0, 0.0],
+            height: 64.0,
             yaw: 0.0,
         };
         let mut canvas = Canvas::new([480.0, 270.0]);
