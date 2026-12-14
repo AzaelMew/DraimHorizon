@@ -63,6 +63,10 @@ jobs:
           python-version: '3.12'
       - name: Install Rust
         run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Install the system libraries linked by the prebuilt client SDK
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libudev-dev libasound2-dev
       - name: Build the isolated public registry probe against the pinned SDK
         run: python3 tools/sunrise.py registry-check --fetch 2>&1 | tee sunrise-registry.log
       - name: Preserve registry build diagnostics
