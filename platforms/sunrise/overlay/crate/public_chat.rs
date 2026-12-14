@@ -395,6 +395,25 @@ pub fn reload_settings() {
     state(|s| s.loaded = false);
 }
 
+/// The connection's scope: the remote server and the account, `None` in singleplayer.
+pub fn session_scope(host: &dyn ClientHost) -> Option<String> {
+    archive_scope(host)
+}
+
+/// The saved translation targets, the player's own DeepL key and the interface language.
+pub fn translation_settings(
+    host: &dyn ClientHost,
+) -> (TranslationTargets, Option<String>, Language) {
+    load_settings(host);
+    state(|s| {
+        (
+            s.settings.translation,
+            s.settings.deepl_key.clone(),
+            s.settings.language,
+        )
+    })
+}
+
 /// The local history's key for this connection: the server and the account, as on Horizon.
 /// `None` in singleplayer and before the player exists.
 fn archive_scope(host: &dyn ClientHost) -> Option<String> {
@@ -543,6 +562,11 @@ pub fn reply_command(host: &mut dyn ClientHost, invocation: &CommandInvocation) 
             "Слишком длинное личное сообщение.",
             "The private message is too long.",
         );
+    }
+    // With outgoing translation the text waits for the provider and goes out after `/msg name`,
+    // bound now so a newer whisper cannot change the recipient.
+    if crate::public_outgoing::reply(host, &format!("/msg {name} "), &body) {
+        return Some(1);
     }
     // No lock is held here: the command path runs every mod's command hooks.
     host.send_chat(&message).ok().map(|()| 1)

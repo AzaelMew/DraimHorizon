@@ -117,6 +117,29 @@ pub fn gui_layer(host: &dyn ClientHost, layer: &str, draw: &mut dyn DrawContext)
     true
 }
 
+/// Draw with the shared UI into a screen's canvas: record, then replay.
+pub fn draw_on_screen(
+    host: &dyn ClientHost,
+    draw: &mut dyn DrawContext,
+    mut paint: impl FnMut(&dyn ClientHost, &mut Ui<'_>),
+) {
+    let measure = HostMeasure(host);
+    let prefs = appearance(host);
+    let _ = draw.draw_gui(&mut |canvas| {
+        let mut recording = Canvas::new(canvas.size());
+        paint(
+            host,
+            &mut Ui {
+                canvas: &mut recording,
+                measure: &measure,
+                prefs,
+            },
+        );
+        gui_canvas::replay(&recording.finish(), canvas);
+        Ok(())
+    });
+}
+
 fn refresh_heads(host: &dyn ClientHost) {
     if view(|v| !v.heads.is_empty()) && public_chat::state(|s| s.feed.entries.is_empty()) {
         return;
