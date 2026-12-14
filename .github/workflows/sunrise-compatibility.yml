@@ -49,6 +49,31 @@ jobs:
         with:
           name: sunrise-public-api-check
           path: sunrise-public-api.log
+  registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: '1.99.1'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Rust
+        run: rustup toolchain install 1.99.1 --profile minimal
+      - name: Build the isolated public registry probe against the pinned SDK
+        run: python3 tools/sunrise.py registry-check --fetch 2>&1 | tee sunrise-registry.log
+      - name: Preserve registry build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sunrise-registry-check
+          path: |
+            sunrise-registry.log
+            target/sunrise/registry-probe-Cargo.lock
+            ~/.cache/sunrise-mod/work/**/build.log
   smod:
     runs-on: ubuntu-latest
     timeout-minutes: 20

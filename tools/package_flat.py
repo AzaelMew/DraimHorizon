@@ -83,8 +83,8 @@ def pack(platform, project):
 
 def generated_project(platform):
     """The package is `tools/sunrise.py smod`'s project, the one built and run by the launcher: it inlines
-    the relay client as game-side code (the launcher refuses ring, rustls and ureq as registry dependencies
-    of a mod crate) and carries the hook and listener adaptations of platforms/<platform>."""
+    the relay client for the native adapter, exposes a public registry-backed counterpart where configured,
+    and carries the hook/listener adaptations of platforms/<platform>."""
     environment = {**os.environ, "DRAIM_TARGET": platform}
     subprocess.run([sys.executable, str(ROOT / "tools" / "sunrise.py"), "smod"], check=True, stdout=subprocess.DEVNULL, env=environment)
     project = ROOT / "target" / platform / "smod" / "draimhorizon"

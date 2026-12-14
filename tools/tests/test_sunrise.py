@@ -134,21 +134,22 @@ class SourceTreeTests(unittest.TestCase):
 
 
 class SmodTests(unittest.TestCase):
-    def test_horizon_sdk_dependencies_have_one_declaration_and_a_complete_lock_graph(self):
-        platform = sunrise.ROOT / "platforms/horizon"
-        with patch.object(sunrise, "S", "horizon"), patch.object(sunrise, "PLATFORM", platform):
-            dependencies = tomllib.loads("[dependencies]\n" + sunrise.mod_dependencies())["dependencies"]
-        lock = tomllib.loads((platform / "smod/Cargo.lock").read_text(encoding="utf-8"))["package"]
-        for name, spec in dependencies.items():
-            version = spec["version"] if isinstance(spec, dict) else spec
-            self.assertTrue(version.startswith("="), name)
-            self.assertTrue(any(p["name"] == name and p["version"] == version[1:] for p in lock), name)
-        for package in lock:
-            for dependency in package.get("dependencies", []):
-                parts = dependency.split()
-                candidates = [p for p in lock if p["name"] == parts[0]
-                              and (len(parts) == 1 or p["version"] == parts[1])]
-                self.assertEqual(len(candidates), 1, (package["name"], dependency))
+    def test_sdk_dependencies_have_one_declaration_and_a_complete_lock_graph(self):
+        for target in ("horizon", "sunrise"):
+            platform = sunrise.ROOT / "platforms" / target
+            with patch.object(sunrise, "S", target), patch.object(sunrise, "PLATFORM", platform):
+                dependencies = tomllib.loads("[dependencies]\n" + sunrise.mod_dependencies())["dependencies"]
+            lock = tomllib.loads((platform / "smod/Cargo.lock").read_text(encoding="utf-8"))["package"]
+            for name, spec in dependencies.items():
+                version = spec["version"] if isinstance(spec, dict) else spec
+                self.assertTrue(version.startswith("="), name)
+                self.assertTrue(any(p["name"] == name and p["version"] == version[1:] for p in lock), name)
+            for package in lock:
+                for dependency in package.get("dependencies", []):
+                    parts = dependency.split()
+                    candidates = [p for p in lock if p["name"] == parts[0]
+                                  and (len(parts) == 1 or p["version"] == parts[1])]
+                    self.assertEqual(len(candidates), 1, (package["name"], dependency))
 
     def test_manifest_keeps_native_fields_and_pins(self):
         bundle = {"mod": {"id": "draimhorizon", "version": "1.2.3"}}
@@ -187,6 +188,7 @@ class SmodTests(unittest.TestCase):
             write(src, "translation.rs", 'use crate::websocket::Url;\n#[path = "translation_languages.rs"]\nmod languages;\n')
             write(src, "translation_languages.rs", "use super::Language;\n")
             out = sunrise.inline_relay(src)
+            public = sunrise.inline_relay(src, "crate::relay_transport", public=True)
         prefix = "crate::game::claim_borders_relay_client"
         self.assertIn(f"mod crypto {{\nuse {prefix}::Config;", out)
         self.assertIn(f"pub mod translation {{\nuse {prefix}::websocket::Url;", out)
@@ -196,6 +198,10 @@ class SmodTests(unittest.TestCase):
         self.assertNotIn("mod crypto;", out)
         self.assertNotIn("#[path", out)
         self.assertNotIn("//!", out)
+        self.assertIn("use crate::relay_transport::Config;", public)
+        self.assertIn("crate::tls_roots_der()", public)
+        self.assertNotIn("mod_draimhorizon::", public)
+        self.assertNotIn("crate::game::", public)
 
     def test_counts_report_porting_problems(self):
         modules = [{"file": "crates/sunrise-client/src/game.rs"}, {"file": "crates/sunrise-client/src/mobs/a.rs"}]
