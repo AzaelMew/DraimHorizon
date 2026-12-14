@@ -39,6 +39,9 @@ struct State {
     palette: Vec<u32>,
     texture: bool,
     shown: Option<Shown>,
+    /// The marks drawn over the image, from the last snapshot.
+    marks: std::sync::Arc<Vec<model::Mark>>,
+    friend_color: u32,
     composed_at: Instant,
 }
 
@@ -65,6 +68,8 @@ fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
         palette: Vec::new(),
         texture: false,
         shown: None,
+        marks: std::sync::Arc::new(Vec::new()),
+        friend_color: 0,
         composed_at: Instant::now(),
     }))
 }
@@ -333,6 +338,14 @@ pub fn tick(host: &mut dyn ClientHost) {
         // Claims are painted into the image, as natively.
         let source = source(position, &dimension_now, yaw);
         model::paint_aspect(&mut pixels, SIZE, view, &dimension_now, &source, p, 1.0);
+        let mut marks: Vec<_> = source
+            .marks
+            .into_iter()
+            .filter(|m| m.dimension == dimension_now)
+            .collect();
+        marks.sort_by_key(|m| (m.player.is_some(), m.friend));
+        s.marks = std::sync::Arc::new(marks);
+        s.friend_color = source.friend_color;
         s.composed_at = Instant::now();
         s.shown = Some(shown);
         Some((pixels, s.texture))
@@ -374,7 +387,15 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
     if !host.on(ID) || host.hud_mode() != HudMode::AllVisible {
         return;
     }
-    let (p, shown, texture) = state(|s| (s.preferences, s.shown, s.texture));
+    let (p, shown, texture, marks, friend_color) = state(|s| {
+        (
+            s.preferences,
+            s.shown,
+            s.texture,
+            s.marks.clone(),
+            s.friend_color,
+        )
+    });
     let (Some(shown), true) = (shown, texture && p.minimap) else {
         return;
     };
@@ -382,6 +403,12 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
     let prefs = crate::public_chat::settings(host).appearance;
     let language = crate::public_chat::state(|s| s.settings.language);
     let uuid = host.local_player().map(|player| player.uuid());
+    let dimension = host
+        .local_player()
+        .and_then(|player| player.dimension(host))
+        .map(|d| d.to_string())
+        .unwrap_or_default();
+    let mouse = host.cursor();
     let _ = draw.draw_gui(&mut |canvas| {
         let mut recording = Canvas::new(canvas.size());
         let mut ui = Ui {
@@ -389,10 +416,24 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
             measure: &measure,
             prefs,
         };
-        paint(&mut ui, &p, shown, uuid, language);
+        let marks = Marks {
+            marks: &marks,
+            friend_color,
+            dimension: &dimension,
+            mouse,
+        };
+        paint(&mut ui, &p, shown, uuid, language, &marks);
         gui_canvas::replay(&recording.finish(), canvas);
         Ok(())
     });
+}
+
+/// The marks to draw over the image.
+struct Marks<'a> {
+    marks: &'a [model::Mark],
+    friend_color: u32,
+    dimension: &'a str,
+    mouse: [f32; 2],
 }
 
 fn paint(
@@ -401,6 +442,7 @@ fn paint(
     shown: Shown,
     uuid: Option<u128>,
     language: crate::language::Language,
+    marks: &Marks<'_>,
 ) {
     let [x, y, w, h] = rect(ui.canvas.size(), p);
     let view = shown.view;
@@ -415,6 +457,9 @@ fn paint(
     let at = [x + at[0] / SIZE as f32 * w, y + at[1] / SIZE as f32 * h];
     ui.canvas
         .push_clip([x + 1.0, y + 1.0, x + w - 1.0, y + h - 1.0]);
+    if p.marks {
+        paint_marks(ui, [x, y, w, h], view, shown.player, language, marks);
+    }
     let yaw = shown.yaw.to_radians();
     let dir = [-yaw.sin(), yaw.cos()];
     let right = [dir[1], -dir[0]];
@@ -471,6 +516,84 @@ fn paint(
     }
 }
 
+/// Waypoint icons and friends' faces, as the native minimap draws them; a friend under the
+/// cursor gets its name and distance.
+fn paint_marks(
+    ui: &mut Ui<'_>,
+    rect: [f32; 4],
+    view: model::View,
+    player: [f64; 2],
+    language: crate::language::Language,
+    marks: &Marks<'_>,
+) {
+    let xy = |world: [f64; 2]| {
+        let point = view.pixel_aspect(world, SIZE as f32, 1.0);
+        [
+            rect[0] + point[0] / SIZE as f32 * rect[2],
+            rect[1] + point[1] / SIZE as f32 * rect[3],
+        ]
+    };
+    let inside = |at: [f32; 2]| crate::ui_style::contains(rect, at);
+    for mark in marks.marks {
+        let at = xy(mark.position);
+        if !inside(at) {
+            continue;
+        }
+        if let Some(uuid) = mark.player {
+            let size = 8.0;
+            let color = if mark.friend {
+                marks.friend_color
+            } else {
+                0xe9c66b
+            };
+            ui.fill(
+                [
+                    at[0] - size * 0.5 - 1.0,
+                    at[1] - size * 0.5 - 1.0,
+                    size + 2.0,
+                    size + 2.0,
+                ],
+                0xff000000 | color,
+            );
+            ui.canvas.face(
+                uuid,
+                [at[0] - size * 0.5, at[1] - size * 0.5],
+                size,
+                true,
+                0xffffffff,
+            );
+            let mouse = marks.mouse;
+            if mark.friend
+                && (mouse[0] - at[0]).abs() <= size * 0.6
+                && (mouse[1] - at[1]).abs() <= size * 0.6
+            {
+                let distance = (mark.position[0] - player[0]).hypot(mark.position[1] - player[1]);
+                let text = format!("{} · {distance:.0} {}", mark.label, language.text("м", "m"));
+                let width = (ui.width(&text) + 8.0).min(rect[2] - 4.0);
+                let x = (at[0] - width / 2.0).clamp(
+                    rect[0] + 2.0,
+                    (rect[0] + rect[2] - width - 2.0).max(rect[0] + 2.0),
+                );
+                let y = (at[1] + size / 2.0 + 3.0).min(rect[1] + rect[3] - 12.0);
+                ui.fill([x, y, width, 11.0], 0xee101b28);
+                let text = ui.clip(&text, width - 4.0);
+                ui.text(&text, [x + 4.0, y + 2.0], 0xbce8d7, 1.0);
+            }
+        } else {
+            let kind = if mark.friend {
+                crate::waypoints::MarkerKind::Pin
+            } else {
+                crate::hud_markers::waypoint_kind(marks.dimension, mark.position)
+            };
+            ui.icon(
+                crate::public_hud::icon(kind),
+                [at[0] - 5.0, at[1] - 5.0, 10.0, 10.0],
+                mark.color,
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -513,12 +636,33 @@ mod tests {
             measure: &Fixed,
             prefs: crate::ui_style::Preferences::default(),
         };
+        let waypoint = model::Mark {
+            player: None,
+            friend: false,
+            skin: String::new(),
+            dimension: "minecraft:overworld".into(),
+            position: [10.0, 10.0],
+            label: "Base".into(),
+            color: 0xffcc55,
+        };
+        let outside = model::Mark {
+            position: [5000.0, 0.0],
+            ..waypoint.clone()
+        };
+        let all = [waypoint, outside];
+        let marks = Marks {
+            marks: &all,
+            friend_color: 0x55bbff,
+            dimension: "minecraft:overworld",
+            mouse: [0.0, 0.0],
+        };
         paint(
             &mut ui,
             &p,
             shown,
             Some(9),
             crate::language::Language::English,
+            &marks,
         );
         let ops = canvas.finish();
         assert!(matches!(&ops[0], Op::Texture { id, .. } if id == TEXTURE));

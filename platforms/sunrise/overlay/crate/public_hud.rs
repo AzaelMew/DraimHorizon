@@ -15,7 +15,8 @@ const ID: &str = "draimhorizon";
 /// At most this many markers a frame, as natively.
 const MARKER_LIMIT: usize = 96;
 
-fn icon(kind: MarkerKind) -> Icon {
+/// The Lucide icon of a waypoint kind, as the native waypoint view maps it.
+pub fn icon(kind: MarkerKind) -> Icon {
     match kind {
         MarkerKind::Pin => Icon::Pin,
         MarkerKind::Home => Icon::Home,
