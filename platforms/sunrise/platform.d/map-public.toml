@@ -27,3 +27,29 @@ source = "public_state/hud_markers.rs"
 pattern = '(?m)^use crate::claims;$'
 replace = 'use crate::runtime as claims;'
 files = ["hud_markers.rs"]
+
+# The minimap: the pure map model (preferences, view) and the history/composition model.
+[module_override.claim-map]
+to_crate = true
+reason = "the public minimap reads the same map preferences and view model"
+
+[[module]]
+id = "public-claim-map"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_map"
+source = "public_state/claim_map.rs"
+
+[[rewrite]]
+pattern = 'claim_borders_relay_client::translation::Language'
+replace = 'crate::language::Language'
+files = ["claim_map.rs"]
+
+[module_override.map-history]
+to_crate = true
+reason = "the public minimap composes its image with the same shading"
+
+[[module]]
+id = "public-map-history"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_map_history"
+source = "public_state/map_history.rs"

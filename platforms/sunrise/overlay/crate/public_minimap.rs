@@ -1,0 +1,444 @@
+//! The live minimap on the public Sunrise path. On the client tick, terrain tiles around the player
+//! come from public chunk snapshots (`public_minimap_scan`), the image is composed with the shared
+//! map shading (`map_history::compose_minimap`) and uploaded as the mod's dynamic texture; on
+//! `render_gui_post` it is drawn in the chosen corner with the native frame, compass letters,
+//! scale bar and the player's arrow and face.
+use crate::{
+    claim_map as model,
+    gui_canvas::{self, Canvas, HostMeasure},
+    map_history as history,
+    public_minimap_scan::{Layer, Scanner},
+    ui_canvas::Ui,
+};
+use mod_api::{ClientHost, DrawContext, HudMode, Identifier};
+use std::{
+    collections::BTreeMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+const ID: &str = "draimhorizon";
+/// The image's side in texels, as natively.
+const SIZE: usize = 128;
+const TEXTURE: &str = "draimhorizon:minimap";
+/// The scan's share of a client tick.
+const SCAN_BUDGET: Duration = Duration::from_micros(400);
+/// The image is composed again at least this often while tiles keep arriving.
+const REFRESH: Duration = Duration::from_millis(150);
+/// Preferences are read from disk again this often, so the menu's changes apply.
+const PREFERENCES_EVERY: Duration = Duration::from_secs(2);
+/// Chunks scanned around the player at most (the native radius is bounded by render distance).
+const RADIUS_LIMIT: i32 = 8;
+
+struct State {
+    preferences: model::Preferences,
+    preferences_at: Option<Instant>,
+    scanner: Scanner,
+    tiles: BTreeMap<(i32, i32), history::Tile>,
+    scope: Option<(String, String, Layer)>,
+    palette: Vec<u32>,
+    texture: bool,
+    shown: Option<Shown>,
+    composed_at: Instant,
+}
+
+/// What the uploaded image shows.
+#[derive(Clone, Copy, PartialEq)]
+struct Shown {
+    view: model::View,
+    shading: bool,
+    /// The player's yaw and position, for the arrow drawn over it.
+    player: [f64; 2],
+    yaw: f32,
+}
+
+static STATE: Mutex<Option<State>> = Mutex::new(None);
+
+fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
+    let mut guard = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    f(guard.get_or_insert_with(|| State {
+        preferences: model::Preferences::default(),
+        preferences_at: None,
+        scanner: Scanner::default(),
+        tiles: BTreeMap::new(),
+        scope: None,
+        palette: Vec::new(),
+        texture: false,
+        shown: None,
+        composed_at: Instant::now(),
+    }))
+}
+
+fn data_dir(host: &dyn ClientHost) -> std::path::PathBuf {
+    crate::data_storage::settings_data_dir(|| {
+        host.instance_dir()
+            .join("sunrise-mods/.sunrise-mod-data")
+            .join(ID)
+    })
+}
+
+fn preferences(host: &dyn ClientHost) -> model::Preferences {
+    let due = state(|s| {
+        s.preferences_at
+            .is_none_or(|at| at.elapsed() >= PREFERENCES_EVERY)
+    });
+    if due {
+        let preferences = std::fs::read_to_string(data_dir(host).join("claim_map"))
+            .ok()
+            .and_then(|raw| model::Preferences::decode(raw.trim()).ok())
+            .unwrap_or_default();
+        state(|s| {
+            s.preferences = preferences;
+            s.preferences_at = Some(Instant::now());
+        });
+    }
+    state(|s| s.preferences)
+}
+
+/// The vanilla map colours by colour id, as RGB, from the game's table.
+fn palette(host: &dyn ClientHost) -> Vec<u32> {
+    use mod_api::HostBlockStates as _;
+    let states = host.block_states();
+    (0..64u8)
+        .map(|id| {
+            // `id * 4 + 2` is the colour at full brightness (`MapColor.Brightness.NORMAL`).
+            states
+                .map_color_rgba(id.wrapping_mul(4).wrapping_add(2))
+                .map_or(0, |[r, g, b, _]| {
+                    u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)
+                })
+        })
+        .collect()
+}
+
+fn texture_id() -> Option<Identifier> {
+    Identifier::parse(TEXTURE).ok()
+}
+
+/// Drop the image and every tile (the mod or the minimap was switched off, or the world went).
+pub fn reset(host: &mut dyn ClientHost) {
+    let had = state(|s| {
+        let had = s.texture;
+        s.scanner.clear();
+        s.tiles.clear();
+        s.scope = None;
+        s.shown = None;
+        s.texture = false;
+        had
+    });
+    if had && let Some(id) = texture_id() {
+        let _ = host.release_dynamic_texture(&id);
+    }
+}
+
+/// Once a client tick: scan nearby terrain within a budget and refresh the image.
+pub fn tick(host: &mut dyn ClientHost) {
+    if !host.on(ID) {
+        reset(host);
+        return;
+    }
+    let p = preferences(&*host);
+    if !p.minimap {
+        reset(host);
+        return;
+    }
+    let Some(player) = host.local_player() else {
+        return;
+    };
+    let reads = (|| {
+        let entity = player.entity();
+        let position = entity.position(&*host)?;
+        let dimension = player.dimension(&*host)?.to_string();
+        let level = player.level(&*host)?;
+        let yaw = host.camera().map_or(0.0, |camera| camera.yaw);
+        Some((position, dimension, level, yaw))
+    })();
+    let Some((position, dimension, level, yaw)) = reads else {
+        return;
+    };
+    let scope = crate::frame_bridge::scope(&*host)
+        .map(|s| format!("{}#{:032x}#{}", s.address, s.uuid, s.epoch))
+        .unwrap_or_else(|| "local".into());
+    let head = (position[1] + 1.62).floor() as i32;
+    let covered = dimension == "minecraft:the_nether";
+    let layer = p
+        .layer
+        .live_minimap_ceiling(head, covered)
+        .map_or(Layer::Surface, Layer::Below);
+    let view = model::View {
+        center: [position[0], position[2]],
+        blocks_per_pixel: p.zoom,
+    };
+    let center = (
+        (position[0].floor() as i32) >> 4,
+        (position[2].floor() as i32) >> 4,
+    );
+    let radius = ((p.zoom * 4.0).ceil() as i32 + 1).clamp(1, RADIUS_LIMIT);
+    let image = state(|s| {
+        if s.palette.is_empty() {
+            s.palette = palette(&*host);
+        }
+        let key = (scope, dimension, layer);
+        if s.scope.as_ref() != Some(&key) {
+            s.scanner.clear();
+            s.tiles.clear();
+            s.shown = None;
+            s.scope = Some(key);
+        }
+        let before = Instant::now();
+        let scanned = s
+            .scanner
+            .update(&*host, level, center, radius, layer, SCAN_BUDGET);
+        for (at, color, height, depth) in s.scanner.tiles_since(before) {
+            s.tiles.insert(
+                at,
+                history::Tile {
+                    color: *color,
+                    height: *height,
+                    depth: *depth,
+                    rgb: [0; 256],
+                },
+            );
+        }
+        let old = s.tiles.len();
+        s.tiles.retain(|&(x, z), _| {
+            (x - center.0).abs() <= radius + 2 && (z - center.1).abs() <= radius + 2
+        });
+        let removed = old != s.tiles.len();
+        let shown = Shown {
+            view,
+            shading: p.shading,
+            player: view.center,
+            yaw,
+        };
+        let moved = s.shown.is_none_or(|last| {
+            last.shading != p.shading
+                || last.view.blocks_per_pixel != view.blocks_per_pixel
+                || last
+                    .view
+                    .center
+                    .into_iter()
+                    .zip(view.center)
+                    .any(|(a, b)| (a - b).abs() >= f64::from(p.zoom) / 4.0)
+        });
+        if !(moved || removed || scanned != 0 || s.composed_at.elapsed() >= REFRESH) {
+            // The arrow still follows every tick.
+            if let Some(last) = &mut s.shown {
+                last.player = view.center;
+                last.yaw = yaw;
+            }
+            return None;
+        }
+        let pixels = history::compose_minimap(
+            &s.tiles,
+            view.center,
+            view.blocks_per_pixel,
+            &s.palette,
+            p.shading,
+        );
+        s.composed_at = Instant::now();
+        s.shown = Some(shown);
+        Some((pixels, s.texture))
+    });
+    let Some((pixels, created)) = image else {
+        return;
+    };
+    let Some(id) = texture_id() else {
+        return;
+    };
+    // Uploaded outside the lock: the host call can be slow.
+    let uploaded = if created {
+        host.update_dynamic_texture(&id, SIZE as u32, SIZE as u32, &pixels)
+    } else {
+        host.create_dynamic_texture(&id, SIZE as u32, SIZE as u32, 1, &pixels)
+    };
+    state(|s| s.texture = uploaded.is_ok() || created);
+}
+
+/// The minimap's rectangle on a GUI of `size`, in its corner (0 top left, 1 top right,
+/// 2 bottom left, 3 bottom right), clear of the hotbar at the bottom.
+fn rect(size: [f32; 2], p: &model::Preferences) -> [f32; 4] {
+    let side = f32::from(p.size).clamp(48.0, (size[0].min(size[1]) - 8.0).max(48.0));
+    let x = if p.corner % 2 == 0 {
+        4.0
+    } else {
+        size[0] - side - 4.0
+    };
+    let y = if p.corner < 2 {
+        4.0
+    } else {
+        size[1] - side - 26.0
+    };
+    [x, y, side, side]
+}
+
+/// `render_gui_post`: the image, frame and player arrow, when there is an image.
+pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
+    if !host.on(ID) || host.hud_mode() != HudMode::AllVisible {
+        return;
+    }
+    let (p, shown, texture) = state(|s| (s.preferences, s.shown, s.texture));
+    let (Some(shown), true) = (shown, texture && p.minimap) else {
+        return;
+    };
+    let measure = HostMeasure(host);
+    let prefs = crate::public_chat::settings(host).appearance;
+    let language = crate::public_chat::state(|s| s.settings.language);
+    let uuid = host.local_player().map(|player| player.uuid());
+    let _ = draw.draw_gui(&mut |canvas| {
+        let mut recording = Canvas::new(canvas.size());
+        let mut ui = Ui {
+            canvas: &mut recording,
+            measure: &measure,
+            prefs,
+        };
+        paint(&mut ui, &p, shown, uuid, language);
+        gui_canvas::replay(&recording.finish(), canvas);
+        Ok(())
+    });
+}
+
+fn paint(
+    ui: &mut Ui<'_>,
+    p: &model::Preferences,
+    shown: Shown,
+    uuid: Option<u128>,
+    language: crate::language::Language,
+) {
+    let [x, y, w, h] = rect(ui.canvas.size(), p);
+    let view = shown.view;
+    ui.canvas.texture(
+        TEXTURE,
+        [x, y, w, h],
+        [SIZE as i32, SIZE as i32],
+        0xffffffff,
+    );
+    // The player's arrow and face, inside the map.
+    let at = view.pixel_aspect(shown.player, SIZE as f32, 1.0);
+    let at = [x + at[0] / SIZE as f32 * w, y + at[1] / SIZE as f32 * h];
+    ui.canvas
+        .push_clip([x + 1.0, y + 1.0, x + w - 1.0, y + h - 1.0]);
+    let yaw = shown.yaw.to_radians();
+    let dir = [-yaw.sin(), yaw.cos()];
+    let right = [dir[1], -dir[0]];
+    ui.canvas.quad(
+        [
+            [at[0] + dir[0] * 14.0, at[1] + dir[1] * 14.0],
+            [at[0] + right[0] * 4.0, at[1] + right[1] * 4.0],
+            [at[0] - right[0] * 4.0, at[1] - right[1] * 4.0],
+            [at[0] + dir[0] * 14.0, at[1] + dir[1] * 14.0],
+        ],
+        0xfff0cc73,
+    );
+    ui.rect([at[0] - 6.0, at[1] - 6.0, 12.0, 12.0], 0xffe7f8ff);
+    if let Some(uuid) = uuid {
+        ui.canvas
+            .face(uuid, [at[0] - 5.0, at[1] - 5.0], 10.0, true, 0xffffffff);
+    }
+    ui.canvas.pop();
+    // The native frame: a border, compass letters and the scale bar.
+    for r in [
+        [x - 1.0, y - 1.0, w + 2.0, 1.0],
+        [x - 1.0, y + h, w + 2.0, 1.0],
+        [x - 1.0, y, 1.0, h],
+        [x + w, y, 1.0, h],
+    ] {
+        ui.fill(r, 0xff6c7e91);
+    }
+    for (text, at) in [
+        ("N", [x + w / 2.0 - 3.0, y + 3.0]),
+        ("S", [x + w / 2.0 - 3.0, y + h - 10.0]),
+        ("W", [x + 3.0, y + h / 2.0 - 4.0]),
+        ("E", [x + w - 9.0, y + h / 2.0 - 4.0]),
+    ] {
+        ui.fill([at[0] - 1.0, at[1] - 1.0, 8.0, 10.0], 0xc0101720);
+        ui.text(text, at, if text == "N" { 0xf0cc73 } else { 0xc8d2dd }, 1.0);
+    }
+    if let Some((blocks, pixels)) =
+        model::scale_bar(f64::from(view.blocks_per_pixel) * SIZE as f64, w, w * 0.28)
+    {
+        let bx = x + 6.0;
+        let by = y + h - 6.0;
+        let text = if blocks >= 1000.0 {
+            format!("{} {}", blocks / 1000.0, language.text("км", "km"))
+        } else {
+            format!("{blocks:.0} {}", language.text("м", "m"))
+        };
+        let label_width = (pixels + 5.0).max(ui.width(&text) + 6.0);
+        ui.fill([bx - 2.0, by - 13.0, label_width + 2.0, 17.0], 0xc0101720);
+        ui.fill([bx, by, pixels, 1.0], 0xffe3e9ed);
+        for xx in [bx, bx + pixels] {
+            ui.fill([xx, by - 2.0, 1.0, 3.0], 0xffe3e9ed);
+        }
+        ui.text(&text, [bx, by - 11.0], 0xd9e1e8, 1.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gui_canvas::{Measure, Op};
+
+    struct Fixed;
+    impl Measure for Fixed {
+        fn width(&self, text: &str) -> f32 {
+            text.chars().count() as f32 * 6.0
+        }
+    }
+
+    #[test]
+    fn the_map_sits_in_its_corner_clear_of_the_hotbar() {
+        let p = model::Preferences {
+            corner: 3,
+            size: 112,
+            ..model::Preferences::default()
+        };
+        assert_eq!(rect([480.0, 270.0], &p), [364.0, 132.0, 112.0, 112.0]);
+        let p = model::Preferences { corner: 0, ..p };
+        assert_eq!(rect([480.0, 270.0], &p), [4.0, 4.0, 112.0, 112.0]);
+    }
+
+    #[test]
+    fn the_image_is_drawn_first_with_the_arrow_inside_and_the_frame_over_it() {
+        let p = model::Preferences::default();
+        let shown = Shown {
+            view: model::View {
+                center: [0.0, 0.0],
+                blocks_per_pixel: 1.0,
+            },
+            shading: true,
+            player: [0.0, 0.0],
+            yaw: 0.0,
+        };
+        let mut canvas = Canvas::new([480.0, 270.0]);
+        let mut ui = Ui {
+            canvas: &mut canvas,
+            measure: &Fixed,
+            prefs: crate::ui_style::Preferences::default(),
+        };
+        paint(
+            &mut ui,
+            &p,
+            shown,
+            Some(9),
+            crate::language::Language::English,
+        );
+        let ops = canvas.finish();
+        assert!(matches!(&ops[0], Op::Texture { id, .. } if id == TEXTURE));
+        let Op::Scope {
+            scissor: Some(clip),
+            children,
+            ..
+        } = &ops[1]
+        else {
+            panic!("{ops:?}");
+        };
+        let [x, y, w, h] = rect([480.0, 270.0], &p);
+        assert_eq!(*clip, [x + 1.0, y + 1.0, w - 2.0, h - 2.0]);
+        assert!(
+            children
+                .iter()
+                .any(|op| matches!(op, Op::Face { uuid: 9, .. }))
+        );
+    }
+}
