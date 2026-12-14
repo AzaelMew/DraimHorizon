@@ -1,14 +1,14 @@
 {
   "horizon_repository": "https://github.com/horizon-rust/horizon",
-  "horizon_revision": "f1bb66f353cf67f2aa4665293fc75c8d91186fc7",
+  "horizon_revision": "7ec3f5b46c2cd06bff377e8080bffef3e7edff19",
   "horizon_mixins_repository": "https://github.com/horizon-rust/horizon-mixins",
   "horizon_mixins_revision": "e59da9094f0c2fdda6c627fe9eff22dec6a906f0",
   "mixin_schema": 6,
   "source_sha256": {
-    "crates/horizon-client/src/game.rs": "b5adab542ec673a8ea926bc90fcaab6a15193be24a0bbafeba5213b504a2cf21",
+    "crates/horizon-client/src/game.rs": "d6c30f33f7884bd37a99ede658eed5ef3b7059d694a375ac803f0191d90e9f00",
     "crates/horizon-client-render/src/minimap.rs": "a30eed0cab6dd2c8595d9d4c4e60f8504cc01e47bbdae5ee29d6e508cc27ffc6",
-    "crates/horizon-client-render/src/hud.rs": "8b6117dd51d3501bd092cde985701804aa995cf74bf2ce1bcbcf691c7a529afc",
-    "crates/horizon-client-render/src/chat.rs": "aeff5013c88df0c278e52a8a5791cca05ea1579b1167470c1dd4756c113cf474"
+    "crates/horizon-client-render/src/hud.rs": "e36f4bb34f956995981369c93eaad1cd45b68e5bc5c2c12702ed5699898a5b49",
+    "crates/horizon-client-render/src/chat.rs": "a98d4613070cddbdf41950b29a9abd4341df805f7ae79efc27ec0781cb6b661a"
   },
   "horizon_channel": "nightly",
   "sunrise": {

@@ -6,4 +6,4 @@ Native package preflight now checks support-module destinations against the pinn
 
 Missing-hook diagnostics show same-name SDK candidates and explain explicit SDK refusals. A candidate is not an automatic replacement: its signature and behavior still require verification.
 
-This is preparation work, not an installable public release. The Sunrise adapter still has unsupported native targets and obsolete module destinations. The Horizon Nightly pin also needs refreshing before release. See `platforms/sunrise/dev-migration.md` for the current blockers.
+This is preparation work, not an installable public release. The Sunrise adapter still has unsupported native targets and obsolete module destinations. The refreshed Horizon Nightly pin `7ec3f5b` requires SDK validation and staged compilation before release. See `platforms/sunrise/dev-migration.md` for the current blockers.

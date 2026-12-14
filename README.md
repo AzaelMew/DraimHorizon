@@ -6,18 +6,18 @@ Open the mod menu with **J**. Use **M** for the map, **B** for trading tools and
 
 [Published releases](https://github.com/DraimCiDo/DraimHorizon/releases) · [Feature guide](docs/features.md) · [Changelog](CHANGELOG.md) · [Report a problem](https://github.com/DraimCiDo/DraimHorizon/issues)
 
-## Preparing 1.0.0
+## Preparing 1.0.1
 
 The public release is being prepared in [PR #94](https://github.com/DraimCiDo/DraimHorizon/pull/94). The branch targets the following exact game builds.
 
 | Client | Target | Package | Verification so far |
 | --- | --- | --- | --- |
-| Horizon | Official Nightly `f1bb66f353cf67f2aa4665293fc75c8d91186fc7` | `.hmod` | SDK accepts 77 hooks. The client compiles with the mod applied. Launcher gameplay checks are pending. |
-| Sunrise | Dev `814d486a73389a36d02a4e5b1e04e43edd13a439` | `.smod` | Public API code compiles. The complete package needs further migration to the Dev gameplay crates and hooks. |
+| Horizon | Official Nightly `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` | `.hmod` | Refreshed pin; SDK validation and staged compilation are pending. The previous Nightly `f1bb66f` accepted 77 hooks and compiled with the mod applied. |
+| Sunrise | Dev `814d486a73389a36d02a4e5b1e04e43edd13a439` | `.smod` | The public API crate compiles and passes 32 tests in CI, including session boundaries. The complete package still needs migration to the Dev gameplay crates and hooks. |
 
 Both packages are derived from the same mod sources. Before publication, CI compares the pins in `compatibility.json` with the latest official Horizon Nightly and latest published Sunrise Dev. A client update requires a package validated for that build.
 
-The 1.0.0 checklist also covers automatic connection to the project's relay, the Friends interface, installation and upgrade tests, and the Sunrise listing. Current relay configuration still asks for an operator's address and any required token.
+The release checklist also covers automatic connection to the project's relay, the Friends interface, installation and upgrade tests, and the Sunrise listing. Current relay configuration still asks for an operator's address and any required token.
 
 ## Install a published version
 
