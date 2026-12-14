@@ -8528,7 +8528,11 @@ mod tests {
     #[test]
     fn auto_click_is_the_only_control_helper_and_keeps_its_choices() {
         for language in [Language::Russian, Language::English] {
-            let model = ViewModel::default();
+            // Switching a helper on asks for the experiments consent first; accepted here.
+            let model = ViewModel {
+                experiments_accepted: true,
+                ..ViewModel::default()
+            };
             let mut menu = Menu {
                 tab: Tab::Helpers,
                 helper_category: HelperCategory::AutoClick,

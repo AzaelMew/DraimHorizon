@@ -1070,7 +1070,6 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
                 .native_setting(claims::SETTINGS_ID, "hide_claim_info")
                 .as_deref()
                 == Some("true"),
-            hotkeys,
             auto_reconnect: game.settings.extras.auto_reconnect,
             experiments_accepted: game
                 .native_setting(claims::SETTINGS_ID, "experiments_accepted")

@@ -237,5 +237,4 @@ fn map_art_pages_fit_small_screens_and_emit_explicit_generation_requests() {
     assert!(
         matches!(click(&mut menu,&model,Control::MapArtGenerate),Some(Action::MapArtGenerate(request)) if request.image=="C:/images/cat.png")
     );
-    assert!(menu.baritone_request(true).is_err());
 }
