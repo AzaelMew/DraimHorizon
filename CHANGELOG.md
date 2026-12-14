@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Inline local Rust includes across Sunrise's split gameplay crates for source staging. Mount the frame bridge in the merged source owner for that check while retaining its SDK-indexed destination in the shipping package.
+
 - Replace the completed outgoing-button drawing and manual camera-turn native hooks with public Sunrise events. Native automation reads the same three-second manual-camera lease; unrelated chat/gameplay callbacks remain enabled for migration.
 
 - Specialize source-stage client module gates only when the original Cargo compilation proves that package's client feature was enabled. Preserve unknown conditions, source originals and SDK replacement checks.

@@ -377,11 +377,14 @@ def command_generate(args):
         modules.append(entry)
     for module in platform.get("module", []):
         module = dict(module)
+        stage_file = module.pop("stage_file", None)
         # `launcher_only` modules stand in for items the launcher's copied game code cannot reach (the
         # source stage compiles the real tree, where the module already exists).
         if module.pop("launcher_only", False) and getattr(args, "stage", False):
             report.append((module["id"], "launcher-only module skipped", "source stage"))
             continue
+        if stage_file is not None and getattr(args, "stage", False):
+            module["file"] = stage_file
         module["file"] = module_destination(module["file"], platform)
         modules.append(module)
     manifest_out = dict(
@@ -1114,17 +1117,21 @@ LOCAL_INCLUDE = re.compile(r'^[ \t]*include!\("(?P<file>[^"]+\.rs)"\);[ \t]*$', 
 
 def inline_local_includes(root):
     """`include!("file.rs")` is invisible to the mixin tool; paste the file where it is included."""
-    src = root / CLIENT_SRC
+    sources = [root / CLIENT_SRC]
+    if S == "sunrise":
+        sources.extend(root / "crates" / name / "src" for name in (
+            "sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common",
+        ))
     pasted = 0
-    for path in sorted(src.rglob("*.rs")):
+    for path, src in ((path, src) for src in sources for path in sorted(src.rglob("*.rs"))):
         if path.name.endswith("_tests.rs") or not path.exists():
             continue
         text = path.read_text(encoding="utf-8")
 
         def replace(match):
             nonlocal pasted
-            target = path.parent / match["file"]
-            if not target.is_file():
+            target = (path.parent / match["file"]).resolve()
+            if not target.is_relative_to(src.resolve()) or not target.is_file():
                 return match[0]
             pasted += 1
             body = target.read_text(encoding="utf-8")

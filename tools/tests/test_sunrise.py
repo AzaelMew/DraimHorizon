@@ -89,6 +89,27 @@ class ManifestTests(unittest.TestCase):
 
 
 class SourceTreeTests(unittest.TestCase):
+    def test_split_gameplay_local_includes_are_pasted_into_their_logical_owner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "crates/sunrise-client-gameplay/src/game/native_hooks"
+            parent = write(src, "cut_merged_render_frame_post.rs", 'include!("render_frame_post_client.rs");\n')
+            child = write(src, "render_frame_post_client.rs", "pub fn finish_render_frame() {}\n")
+            self.assertEqual(sunrise.inline_local_includes(root), 1)
+            self.assertIn("pub fn finish_render_frame()", parent.read_text())
+            self.assertFalse(child.exists())
+
+    def test_frame_bridge_stage_destination_is_not_leaked_to_the_sdk_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sunrise, "OUT", Path(tmp)), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            sunrise.command_generate(argparse.Namespace(sunrise=None, stage=True))
+            manifest = tomllib.loads((Path(tmp) / "mods/draimhorizon/horizon-mixin.toml").read_text(encoding="utf-8"))
+        bridge = next(row for row in manifest["module"] if row["id"] == "frame-bridge-sample")
+        self.assertTrue(bridge["file"].endswith("/native_hooks/cut_merged_render_frame_post.rs"))
+        self.assertNotIn("stage_file", bridge)
+        original = next(row for row in sunrise.load_platform()["module"] if row["id"] == "frame-bridge-sample")
+        self.assertTrue(original["file"].endswith("/native_hooks/render_frame_post_client.rs"))
+
     def test_client_cfg_specialization_requires_the_actual_compiled_feature(self):
         with tempfile.TemporaryDirectory() as tmp:
             original, indexed = Path(tmp) / "original", Path(tmp) / "indexed"

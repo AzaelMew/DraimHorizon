@@ -10,6 +10,7 @@ bindings = [{ name = "game", ty = "&mut crate::game::ClientGame<'_>", value = "&
 [[module]]
 id = "frame-bridge-sample"
 file = "crates/sunrise-client-gameplay/src/game/native_hooks/render_frame_post_client.rs"
+stage_file = "crates/sunrise-client-gameplay/src/game/native_hooks/cut_merged_render_frame_post.rs"
 name = "draimhorizon_bridge_frame"
 source = "native_bridge/frame.rs"
 

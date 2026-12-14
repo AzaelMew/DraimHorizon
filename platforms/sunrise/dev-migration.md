@@ -26,6 +26,11 @@ messages prove the feature was enabled. Other cfg conditions and original source
 preserved; conflicting build records fail closed. This does not change the SDK function catalog
 or grant any replacement slot to the full shipping package.
 
+The source stage also pastes local Rust includes in all split gameplay crates. The SDK indexes
+the physical `render_frame_post_client.rs` include, whereas the source mixin tool sees its expanded
+owner, `cut_merged_render_frame_post.rs`. The bridge declares that source-stage destination explicitly;
+its shipping SDK destination is retained and the stage-only property is never emitted in manifests.
+
 | Previous destination | Current source evidence |
 | --- | --- |
 | `sunrise-client/src/game.rs` | `sunrise-client-gameplay/src/game.rs`, defining `ClientGame` |
