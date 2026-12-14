@@ -10,7 +10,7 @@ This spike tests whether one per-frame mixin can carry the shared controllers' g
 | Does it compile against the pinned build? | Yes | `cargo sunrise-mod build` exited 0 and printed `Function replacement: 1 functions patched by 1 mixins, without rebuilding the game`. The patched `sunrise_patched_client_gameplay` rlib, `libmod_frame_bridge_spike.so` and the `.smod` were all produced. |
 | Can support modules sit beside it? | Yes | `fbs_bridge` mounted in `native_hooks/render_frame_post_client.rs` and `fbs_ops` mounted in `client_side.rs` both compile into the patched crate. |
 | Can a `pub(in crate::game::client_side)` operation be called? | Yes, from a module mounted in `client_side.rs` | `fbs_ops::unattended` calls `send_unattended_command`. |
-| Public crate tests | 2 passed | `cargo test` |
+| Public crate tests | 2 passed | `cargo test` (session binding, validation, bounds and re-entry included) |
 | Live run | **Not done** | The frame/tick counters and the `ordered` check are compiled but were not observed in a running client. |
 
 Target: `sunrise_client_gameplay::game::native_hooks::render_frame_post::crate::game::ClientGame<'_>::finish_render_frame`, kind `HEAD`, not cancellable. The SDK lists it as replaceable in `build-data/functions.json`.
@@ -32,7 +32,8 @@ render_and_flip
 
 - **No `ClientGame` pointer is retained.** The helper's `&mut ClientGame` lives for one call. The mod crate receives only owned `Copy` data (`Snapshot`). The mod crate cannot name game types anyway, because calls only go from module to crate.
 - **Partial ticks are untouched.** The helper reads `client.extras.frame_partial_ticks` by value, falling back to the same `frame_partial_ticks()` computation the body uses. It never calls `take()`, so `native_render_frame_post` still receives this frame's sample.
-- **No lock is held during operations.** Operations are dequeued under the crate's lock, and the lock is released before the game call. This matters because `send_unattended_command` re-enters every mod's command hook, the same freeze class fixed in 0.45.1. The test `commands_are_bounded_fifo_and_taken_without_holding_the_lock` covers the queue side. The queue is bounded at 4 entries.
+- **No lock is held during operations.** Operations are dequeued under the crate's lock, and the lock is released before the game call. This matters because `send_unattended_command` re-enters every mod's command hook, the same freeze class fixed in 0.45.1.
+- **Operations are bound to their session.** Each queued command carries the generation of the session it was queued in. Public `client_tick_pre` reports the remote server and account scope and whether the mod is on; any change, and `client_level_unload`, ends the generation and clears the queue. At execution the bridge passes the game's own `client.remote.is_some()`, and nothing runs without a connection. Commands are validated: no leading slash, no control characters, at most 255 UTF-16 units. The queue holds at most 4. Diagnostics log only whether the send happened, never the command text. The test `commands_are_validated_bounded_and_bound_to_their_session` covers this.
 
 ## Frame cadence and game ticks
 

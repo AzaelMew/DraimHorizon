@@ -20,8 +20,9 @@ pub fn frame(game: &mut crate::game::ClientGame<'_>, elapsed: ::std::time::Durat
     });
     // Operations the shared controllers queue run here, on the game thread, with no lock held:
     // send_unattended_command re-enters every mod's command hook.
-    if let Some(command) = mod_frame_bridge_spike::take_command() {
+    // The game's own connection state is rechecked at execution: no remote, nothing runs.
+    if let Some(command) = mod_frame_bridge_spike::take_command(game.client.remote.is_some()) {
         let sent = crate::game::client_side::fbs_ops::unattended(game, &command);
-        mod_frame_bridge_spike::command_done(&command, sent);
+        mod_frame_bridge_spike::command_done(sent);
     }
 }
