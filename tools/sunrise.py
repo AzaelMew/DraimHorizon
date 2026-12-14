@@ -1168,6 +1168,53 @@ def strip_parity_fixture_attributes(root):
         crate_root.write_text(updated, encoding="utf-8")
 
 
+def specialize_compiled_client_cfg(original, indexed, messages):
+    """Expose known-active client modules to the conservative source index, using rustc evidence.
+
+    Only the indexed copy changes. Unknown cfgs and the SDK replacement gate remain untouched.
+    A source name or a declared/default feature is not evidence that the checked build enabled it.
+    """
+    gameplay = {"sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common"}
+    resolved = {}
+    for line in messages.splitlines():
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(message, dict):
+            continue
+        if message.get("reason") != "compiler-artifact" or "lib" not in message.get("target", {}).get("kind", []):
+            continue
+        manifest = message.get("manifest_path")
+        if not manifest:
+            continue
+        try:
+            relative = Path(manifest).resolve().relative_to(original.resolve())
+        except ValueError:
+            continue
+        if len(relative.parts) != 3 or relative.parts[0] != "crates" or relative.parts[2] != "Cargo.toml":
+            continue
+        package = relative.parts[1]
+        if package not in gameplay:
+            continue
+        enabled = "client" in message.get("features", [])
+        if package in resolved and resolved[package] != enabled:
+            raise SystemExit(f"ambiguous compiled client feature for {package}")
+        resolved[package] = enabled
+    pattern = re.compile(r'(?m)^[ \t]*#\[cfg\(\s*feature\s*=\s*"client"\s*\)\][ \t]*\n')
+    removed = 0
+    for package, enabled in resolved.items():
+        if not enabled:
+            continue
+        for path in sorted((indexed / "crates" / package / "src").rglob("*.rs")):
+            text = path.read_text(encoding="utf-8")
+            updated, count = pattern.subn("", text)
+            if count:
+                path.write_text(updated, encoding="utf-8")
+                removed += count
+    return removed
+
+
 def ensure_mixins_tool(compat):
     """The mixin tool Sunrise runs: the pinned horizon-mixins revision plus Sunrise's one patch."""
     work = ROOT / ".local" / f"horizon-mixins-{S}"
@@ -1217,11 +1264,13 @@ def command_stage(args):
     if not original.exists():
         export_sunrise(args.sunrise, revision, original)
     check_target = OUT / "check-original"
+    compiler_messages = ""
     if args.generated is None:
         result = run(["cargo", "check", "-p", CLIENT, "--lib", "--locked", "-j", str(args.jobs),
                       "--target-dir", str(check_target), "--message-format=json-render-diagnostics"],
                      cwd=original, stdout=subprocess.PIPE, text=True)
         generated = generated_directory(result.stdout, original / "crates" / CLIENT / "Cargo.toml")
+        compiler_messages = result.stdout
     else:
         generated = args.generated
     if indexed.exists():
@@ -1232,6 +1281,8 @@ def command_stage(args):
     print(f"stripped {strip_markers(indexed)} replaceable markers", file=sys.stderr)
     if S == "sunrise":
         strip_parity_fixture_attributes(indexed)
+        print(f"specialized {specialize_compiled_client_cfg(original, indexed, compiler_messages)} "
+              "client cfg attributes from compiler artifacts", file=sys.stderr)
     print("linked/dropped #[path] modules: %d/%d" % flatten_paths(indexed), file=sys.stderr)
     command_generate(argparse.Namespace(sunrise=indexed, stage=True))
     # The launcher names the mod-render crate by its package; in source it is the `mod_render` library.

@@ -19,6 +19,13 @@ Extension-trait paths for the client remote and agent follow their actual logica
 These are placement checks; existing native adapter bodies still need compilation after the
 unsupported entry points have been replaced.
 
+The source mixin index has a separate limitation: it will not traverse an unresolved
+`cfg(feature = "client")` module even when Cargo just compiled it. The source-stage copy now
+specializes that exact condition only for gameplay packages whose original `compiler-artifact`
+messages prove the feature was enabled. Other cfg conditions and original source files are
+preserved; conflicting build records fail closed. This does not change the SDK function catalog
+or grant any replacement slot to the full shipping package.
+
 | Previous destination | Current source evidence |
 | --- | --- |
 | `sunrise-client/src/game.rs` | `sunrise-client-gameplay/src/game.rs`, defining `ClientGame` |

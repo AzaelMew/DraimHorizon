@@ -75,6 +75,41 @@ class ManifestTests(unittest.TestCase):
 
 
 class SourceTreeTests(unittest.TestCase):
+    def test_client_cfg_specialization_requires_the_actual_compiled_feature(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original, indexed = Path(tmp) / "original", Path(tmp) / "indexed"
+            package = "sunrise-client-gameplay"
+            relative = f"crates/{package}/src/game.rs"
+            source = '#[cfg(feature = "client")]\npub mod extras;\n#[cfg(feature = "unknown")]\npub mod other;\n'
+            write(original, relative, source)
+            copied = write(indexed, relative, source)
+            foreign = write(indexed, "crates/unrelated/src/lib.rs", source)
+            artifact = {"reason": "compiler-artifact", "manifest_path": str(original / "crates" / package / "Cargo.toml"),
+                        "target": {"kind": ["lib"]}, "features": []}
+            self.assertEqual(sunrise.specialize_compiled_client_cfg(original, indexed, json.dumps(artifact)), 0)
+            self.assertEqual(copied.read_text(), source)
+            artifact["features"] = ["client"]
+            self.assertEqual(sunrise.specialize_compiled_client_cfg(original, indexed, json.dumps(artifact)), 1)
+            self.assertTrue(copied.read_text().startswith("pub mod extras;"))
+            self.assertIn('#[cfg(feature = "unknown")]', copied.read_text())
+            self.assertEqual((original / relative).read_text(), source)
+            self.assertEqual(foreign.read_text(), source)
+
+    def test_cfg_specialization_refuses_conflicting_artifacts_and_ignores_foreign_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original, indexed = Path(tmp) / "original", Path(tmp) / "indexed"
+            package = "sunrise-client-gameplay"
+            source = '#[cfg(feature = "client")]\npub mod extras;\n'
+            copied = write(indexed, f"crates/{package}/src/game.rs", source)
+            artifact = {"reason": "compiler-artifact", "manifest_path": str(Path(tmp) / "foreign" / "crates" / package / "Cargo.toml"),
+                        "target": {"kind": ["lib"]}, "features": ["client"]}
+            self.assertEqual(sunrise.specialize_compiled_client_cfg(original, indexed, json.dumps(artifact)), 0)
+            artifact["manifest_path"] = str(original / "crates" / package / "Cargo.toml")
+            opposite = {**artifact, "features": []}
+            with self.assertRaisesRegex(SystemExit, "ambiguous"):
+                sunrise.specialize_compiled_client_cfg(original, indexed, json.dumps(artifact) + "\n" + json.dumps(opposite))
+            self.assertEqual(copied.read_text(), source)
+
     def test_stage_inlines_the_current_clients_generated_host(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
