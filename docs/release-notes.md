@@ -16,4 +16,6 @@ Native package generation now places support modules in the pinned SDK's split g
 
 Missing-hook diagnostics show same-name SDK candidates and explain explicit SDK refusals. A candidate is not an automatic replacement: its signature and behavior still require verification.
 
+The approved native frame bridge now has a production foundation: it publishes owned player/frame samples and accepts at most four deferred commands, each limited to 255 UTF-16 units and a 500 ms lifetime. It checks the actual mod enable state, account, server and world epoch before execution, and holds no lock while calling game command hooks. Original frame partial ticks and event dispatch remain intact. The SDK registry probe includes this one implemented adapter and its two support modules; it does not replace full package validation. Other feature controllers still require their event-specific adapters.
+
 This is preparation work, not an installable public release. The Sunrise adapter still has 64 unsupported native hook rows. Those callbacks include gameplay behavior beyond the public J/Friends menu and cannot be removed without losing features. Horizon Nightly `7ec3f5b` passed SDK validation and staged compilation at the preceding menu revision; the generator changes require current-head verification. See `platforms/sunrise/dev-migration.md` for the current blockers.

@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Add the guarded Sunrise frame bridge foundation: owned player/frame samples and bounded deferred commands tied to the actual account, server and world epoch at execution. Compile this adapter independently through the official SDK; keep unported native hooks as mandatory failures.
+
 - Place Sunrise support modules in the pinned SDK's split gameplay sources, including overlay and synthetic relay modules. Preserve native hook rows and acceptance checks; unsupported hooks still block installation.
 
 - Add Sunrise's public J menu with Friends, Requests, Find Player, Network and Chat pages. Confirm the displayed identity and sharing before friendship actions; recheck session, UUID and peer key at execution. Support declining requests and remove friends by exact UUID, refusing ambiguous nicknames. Preserve the parent menu when editing translation languages.

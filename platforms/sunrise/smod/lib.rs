@@ -20,6 +20,7 @@ struct Mod {
 #[mod_api::sunrise_mod]
 impl Hooks for Mod {
     fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
+        frame_bridge::tick(&*host);
         use client_host::SessionHost as _;
         let current = public_session::PublicSession(host).remote_session();
         let changed = client_state::observe(
@@ -235,6 +236,7 @@ impl Hooks for Mod {
         mod_api::Flow::Continue
     }
     fn client_level_unload(&self, _: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
+        frame_bridge::reset();
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
         public_chat::level_unload();

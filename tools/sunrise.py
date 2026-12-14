@@ -422,7 +422,7 @@ def command_generate(args):
         )
     derive_mouse_helpers(out, rules)
     traits = traitify_game_impls(out, modules, args.sunrise)
-    import_traits(out, modules, injections, traits)
+    import_traits(out, modules, injections, traits, platform.get("independent_sources", []))
     print(json.dumps(dict(out=str(out), injections=len(injections), modules=len(modules), dropped=report,
                           game_traits=traits), indent=2))
 
@@ -503,15 +503,19 @@ def traitify_game_impls(out, modules, sunrise):
     return sorted(set(traits))
 
 
-def import_traits(out, modules, injections, traits):
+def import_traits(out, modules, injections, traits, independent_sources=()):
     """Bring the extension traits into every module (file top) and helper (function body)."""
     if not traits:
         return
     uses = "".join(f"use {path} as _;\n" for path in traits)
     for module in modules:
+        if module["source"] in independent_sources:
+            continue
         path = out / module["source"]
         path.write_text(uses + path.read_text(encoding="utf-8"), encoding="utf-8")
     for injection in injections:
+        if injection["helper"] in independent_sources:
+            continue
         # Helpers below the game crate cannot name `crate::game`.
         game_crates = (f"{S}_client::", "sunrise_client_gameplay::") if S == "sunrise" else (f"{S}_client::",)
         if not injection["target"].startswith(game_crates):
@@ -922,8 +926,21 @@ def command_public_check(args):
 
 
 
+def registry_probe_rows(manifest, rules):
+    """Only explicitly selected, implemented adapters enter the diagnostic probe."""
+    selected = []
+    for kind, setting in (("mixin", "registry_probe_mixins"), ("module", "registry_probe_modules")):
+        wanted = set(rules.get(setting, []))
+        rows = [row for row in manifest.get("native", {}).get(kind, []) if row["id"] in wanted]
+        missing = wanted - {row["id"] for row in rows}
+        if missing:
+            raise SystemExit(f"registry probe {kind} ids missing: {sorted(missing)}")
+        selected.append(rows)
+    return selected
+
+
 def command_registry_check(args):
-    """Build an isolated public-only project through the official SDK registry route."""
+    """Build the public crate and explicitly implemented native adapters through the SDK."""
     if S != "sunrise":
         raise SystemExit("registry-check currently targets Sunrise only")
     compat = target_compat()
@@ -939,7 +956,10 @@ def command_registry_check(args):
     command_smod(argparse.Namespace(sunrise=None))
     generated = OUT / "smod" / SMOD_ID
     bundle = tomllib.loads((OUT / "mods" / SMOD_ID / "horizon-mixin.toml").read_text(encoding="utf-8"))
-    # This project has no game-side modules/mixins. The shipping manifest and its failed gates stay intact.
+    shipping = tomllib.loads((generated / MANIFEST).read_text(encoding="utf-8"))
+    mixins, modules = registry_probe_rows(shipping, load_platform().get("smod", {}))
+    # This diagnostic probe includes only explicit implemented adapters, never failed legacy hooks.
+    # The complete shipping manifest and its mandatory acceptance gates stay intact.
     probe = {**bundle, "mod": {**bundle["mod"], "id": "draimhorizon_registry_probe"}}
     # Native projects cannot declare [workspace], so keep the probe outside the repository workspace.
     with tempfile.TemporaryDirectory(prefix="draimhorizon-registry-probe-") as temporary:
@@ -947,13 +967,22 @@ def command_registry_check(args):
         (project / "src").mkdir()
         for path in (generated / "src").glob("*.rs"):
             shutil.copyfile(path, project / "src" / path.name)
+        for row in [*mixins, *modules]:
+            source = row["helper"] if "helper" in row else row["source"]
+            relative = Path(source)
+            if relative.is_absolute() or ".." in relative.parts or relative.parts[0] != "src":
+                raise SystemExit(f"registry probe source must be inside src: {source}")
+            destination = project / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(generated / relative, destination)
         shutil.copyfile(generated / "Cargo.toml", project / "Cargo.toml")
         shutil.copyfile(ROOT / "LICENSE", project / "LICENSE")
-        (project / MANIFEST).write_text(smod_manifest(probe, compat, [], []), encoding="utf-8")
+        (project / MANIFEST).write_text(smod_manifest(probe, compat, mixins, modules), encoding="utf-8")
         # A fresh isolated lock lets the official tool resolve its registry/SDK graph. Never overwrite the shipping lock.
         run([str(tool.resolve()), "sunrise-mod", "build", "--update-lock"], cwd=project, timeout=25 * 60)
         shutil.copyfile(project / "Cargo.lock", OUT / "registry-probe-Cargo.lock")
-    print("Isolated public registry build passed; complete native package validation is still required.")
+    print(f"Isolated registry build passed ({len(mixins)} implemented native mixins, {len(modules)} modules); "
+          "complete native package validation is still required.")
 
 
 def run(command, **kwargs):
@@ -1354,7 +1383,7 @@ def main():
     public_parser.add_argument("--sdk", type=Path)
     public_parser.add_argument("--fetch", action="store_true", help="fetch verified SDK API sources")
     public_parser.set_defaults(run=command_public_check)
-    registry_parser = sub.add_parser("registry-check", help="build an isolated public-only package through the official SDK registry route")
+    registry_parser = sub.add_parser("registry-check", help="build the public crate and explicit native adapters through the official SDK registry route")
     registry_parser.add_argument("--sdk", type=Path)
     registry_parser.add_argument("--fetch", action="store_true", help="fetch the verified SDK tool/build data")
     registry_parser.set_defaults(run=command_registry_check)

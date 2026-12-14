@@ -1,0 +1,24 @@
+# The approved native read/operation bridge. Other hook rows remain until their behavior is ported.
+independent_sources = ["native_bridge/frame.rs", "native_bridge/ops.rs", "native_bridge/hook.rs"]
+
+[injection.frame-bridge]
+target = "sunrise_client_gameplay::game::native_hooks::render_frame_post::crate::game::ClientGame<'_>::finish_render_frame"
+kind = "HEAD"
+helper = "native_bridge/hook.rs"
+bindings = [{ name = "game", ty = "&mut crate::game::ClientGame<'_>", value = "&mut *self" }]
+
+[[module]]
+id = "frame-bridge-sample"
+file = "crates/sunrise-client-gameplay/src/game/native_hooks/render_frame_post_client.rs"
+name = "draimhorizon_bridge_frame"
+source = "native_bridge/frame.rs"
+
+[[module]]
+id = "frame-bridge-ops"
+file = "crates/sunrise-client-gameplay/src/game/client_side.rs"
+name = "draimhorizon_bridge_ops"
+source = "native_bridge/ops.rs"
+
+[smod]
+registry_probe_mixins = ["frame-bridge"]
+registry_probe_modules = ["frame-bridge-sample", "frame-bridge-ops"]

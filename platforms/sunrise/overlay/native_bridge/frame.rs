@@ -1,0 +1,36 @@
+// This module lives beside finish_render_frame. All returned data is owned by the mod crate.
+use sunrise_gameplay_common::game::native_hooks::base::BaseGameExt1 as _;
+
+pub fn scope(game: &crate::game::ClientGame<'_>) -> Option<mod_draimhorizon::frame_bridge::Scope> {
+    if !game.on("draimhorizon") { return None; }
+    let server = game.native_client_server()?;
+    let address = server.address?;
+    if server.integrated_local || address.is_empty() { return None; }
+    let player = game.client_local_player()?;
+    Some(mod_draimhorizon::frame_bridge::Scope {
+        address: address.to_ascii_lowercase(), uuid: player.uuid(), epoch: player.entity().epoch().get(),
+    })
+}
+
+pub fn frame(game: &mut crate::game::ClientGame<'_>) {
+    use mod_draimhorizon::frame_bridge as bridge;
+    let actual = scope(game);
+    let sample = actual.as_ref().and_then(|scope| {
+        let player = game.common.player.as_ref()?;
+        // Peek only. The original body still consumes this sample and dispatches its post event.
+        let (world_partial_tick, partial_tick) = game.client.extras.frame_partial_ticks
+            .unwrap_or_else(|| game.frame_partial_ticks());
+        Some(bridge::Snapshot {
+            scope: scope.clone(), position: [player.position.x, player.position.y, player.position.z],
+            yaw: game.common.yaw, pitch: game.common.pitch, dimension: game.common.dim.id().to_owned(),
+            tick: game.common.ticks as u64, world_partial_tick, partial_tick,
+        })
+    });
+    bridge::publish(sample);
+    if let Some(operation) = bridge::take_operation(actual.as_ref()) {
+        // A second actual-game check is adjacent to the call; no lock is held across game hooks.
+        if scope(game).as_ref() == Some(&operation.scope) {
+            let _ = crate::game::client_side::draimhorizon_bridge_ops::command(game, &operation.command);
+        }
+    }
+}

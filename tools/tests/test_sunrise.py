@@ -160,7 +160,20 @@ class SmodTests(unittest.TestCase):
             tool = write(sdk, "tool/cargo-sunrise-mod", "fixture")
             write(generated, "Cargo.toml", '[package]\nname="mod-draimhorizon"\nversion="1.0.1"\n')
             write(generated, "src/lib.rs", "// fixture public crate\n")
-            shipping = write(generated, "sunrise-mod.toml", "// shipping rows stay untouched\n")
+            shipping_text = '''[native]
+[[native.mixin]]
+id = "legacy"
+helper = "src/mixins/not-in-probe.rs"
+[[native.mixin]]
+id = "bridge"
+helper = "src/mixins/bridge.rs"
+[[native.module]]
+id = "sample"
+source = "src/modules/sample.rs"
+'''
+            shipping = write(generated, "sunrise-mod.toml", shipping_text)
+            write(generated, "src/mixins/bridge.rs", "// implemented bridge fixture\n")
+            write(generated, "src/modules/sample.rs", "// owned sample fixture\n")
             write(out, "mods/draimhorizon/horizon-mixin.toml", '[mod]\nid="draimhorizon"\nversion="1.0.1"\n')
             def build(command, **kwargs):
                 project = kwargs["cwd"]
@@ -169,16 +182,21 @@ class SmodTests(unittest.TestCase):
                 self.assertEqual(kwargs["timeout"], 25 * 60)
                 manifest = tomllib.loads((project / "sunrise-mod.toml").read_text())
                 self.assertRegex(manifest["id"], r"^[a-z0-9_]{1,64}$")
-                self.assertFalse(manifest["native"].get("mixin"))
-                self.assertFalse(manifest["native"].get("module"))
+                self.assertEqual([row["id"] for row in manifest["native"]["mixin"]], ["bridge"])
+                self.assertEqual([row["id"] for row in manifest["native"]["module"]], ["sample"])
+                self.assertEqual((project / "src/mixins/bridge.rs").read_text(), "// implemented bridge fixture\n")
+                self.assertEqual((project / "src/modules/sample.rs").read_text(), "// owned sample fixture\n")
+                self.assertFalse((project / "src/mixins/not-in-probe.rs").exists())
                 self.assertEqual(manifest["native"]["sunrise"], compat["revision"])
                 self.assertNotIn("[workspace]", (project / "Cargo.toml").read_text())
                 (project / "Cargo.lock").write_text("version = 4\n")
             with patch.object(sunrise, "ROOT", root), patch.object(sunrise, "OUT", out), \
                     patch.object(sunrise, "command_smod"), patch.object(sunrise, "target_compat", return_value=compat), \
+                    patch.object(sunrise, "load_platform", return_value={"smod": {
+                        "registry_probe_mixins": ["bridge"], "registry_probe_modules": ["sample"]}}), \
                     patch.object(sunrise, "run", side_effect=build), contextlib.redirect_stdout(io.StringIO()):
                 sunrise.command_registry_check(argparse.Namespace(sdk=sdk, fetch=False))
-            self.assertEqual(shipping.read_text(), "// shipping rows stay untouched\n")
+            self.assertEqual(shipping.read_text(), shipping_text)
             self.assertEqual((out / "registry-probe-Cargo.lock").read_text(), "version = 4\n")
 
 
@@ -528,6 +546,17 @@ class SmodSkipTests(unittest.TestCase):
 
 
 class SmodCheckTests(unittest.TestCase):
+    def test_registry_probe_keeps_only_explicit_adapter_rows_and_refuses_missing_ids(self):
+        accepted = {"id": "frame-bridge", "target": "accepted", "helper": "src/mixins/frame.rs"}
+        module = {"id": "frame-sample", "source": "src/modules/frame.rs"}
+        shipping = {"native": {"mixin": [accepted, {"id": "unsupported", "target": "old"}], "module": [module]}}
+        rules = {"registry_probe_mixins": ["frame-bridge"], "registry_probe_modules": ["frame-sample"]}
+        self.assertEqual(sunrise.registry_probe_rows(shipping, rules), [[accepted], [module]])
+        self.assertEqual(len(shipping["native"]["mixin"]), 2)
+        self.assertEqual(sunrise.registry_probe_rows(shipping, {}), [[], []])
+        with self.assertRaisesRegex(SystemExit, "ids missing"):
+            sunrise.registry_probe_rows(shipping, {"registry_probe_mixins": ["typo"]})
+
     FUNCTIONS = {"sunrise_client::game::Game::tick": {}, "sunrise_mod_render::render::world_drawn": {}}
     REFUSED = {"sunrise_client::game::Game::id": {"code": "E_MIXIN_NOT_REPLACEABLE"}}
     GAME = "crates/sunrise-client/src/game.rs"

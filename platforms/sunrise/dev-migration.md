@@ -64,7 +64,11 @@ The 64 remaining rows cannot be retired as one generic lifecycle/menu replacemen
 
 The approved `finish_render_frame` bridge can supply owned snapshots and deferred operations,
 but it cannot replace cancellation, pre-render drawing or tick-exact input. Its separate spike
-does not validate the full package. Public screen, input, chat and packet callbacks must retain
+does not validate the full package. The production foundation now lives in `overlay/native_bridge`
+and `overlay/crate/frame_bridge.rs`: it independently reads enable/account/server/world epoch at
+execution, peeks the original partial ticks, expires commands/samples after 500 ms and releases its
+lock before game calls. Its explicit native rows are compiled in the isolated registry probe;
+the 64 unported legacy rows remain in the full package gate. Public screen, input, chat and packet callbacks must retain
 the corresponding behavior; missing handlers cannot be hidden by dropping their native rows.
 
 ## Next implementation boundary
