@@ -18,29 +18,13 @@ spec = importlib.util.spec_from_file_location("sunrise", Path(__file__).resolve(
 sunrise = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sunrise)
 
-
 def write(root, name, text):
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
 
-
 class RenameTests(unittest.TestCase):
-    def test_native_navigation_and_public_turns_use_one_camera_lease(self):
-        sunrise.load_text_rules(sunrise.load_platform())
-        try:
-            source = (sunrise.BUNDLE / "navigation_view.rs").read_text(encoding="utf-8")
-            adapted = sunrise.rename_text(source, "navigation_view.rs")
-            # A second native static would make public turns invisible to automation tasks.
-            self.assertNotIn("PLAYER_LOOK", adapted)
-            self.assertNotIn("MOUSE_LEND", adapted)
-            self.assertIn("mod_draimhorizon::manual_look::player_looked();", adapted)
-            self.assertIn("mod_draimhorizon::manual_look::mouse_has_camera()", adapted)
-            self.assertIn("static PLAYER_LOOK", source)
-        finally:
-            sunrise.load_text_rules({})
-
     def test_longest_crate_names_win_and_prefixes_are_untouched(self):
         self.assertEqual(sunrise.rename_crates("horizon_client_render::gfx"), "sunrise_client_render::gfx")
         self.assertEqual(sunrise.rename_crates("horizon_client_lib::mobs"), "sunrise_client::mobs")
@@ -60,7 +44,6 @@ class RenameTests(unittest.TestCase):
     def test_bindings_are_renamed_inside_lists(self):
         value = [{"name": "out", "ty": "&mut Vec<horizon_client::mesher::Vertex>", "value": "&mut *out"}]
         self.assertEqual(sunrise.rename_deep(value)[0]["ty"], "&mut Vec<sunrise_client::mesher::Vertex>")
-
 
 class ManifestTests(unittest.TestCase):
     def test_module_ownership_applies_to_shared_overlay_and_synthetic_paths(self):
@@ -86,7 +69,6 @@ class ManifestTests(unittest.TestCase):
                             bindings=[dict(name="game", ty="&Game<'_>", value="&*self")])],
         )
         self.assertEqual(tomllib.loads(sunrise.emit_manifest(manifest)), manifest)
-
 
 class SourceTreeTests(unittest.TestCase):
     def test_split_gameplay_local_includes_are_pasted_into_their_logical_owner(self):
@@ -215,7 +197,6 @@ class SourceTreeTests(unittest.TestCase):
             self.assertEqual(sunrise.strip_markers(root), 1)
             self.assertEqual(file.read_text(), "pub fn f() {}\n")
 
-
 class SmodTests(unittest.TestCase):
     def test_registry_probe_is_outside_the_workspace_and_keeps_shipping_native_rows(self):
         compat = sunrise.target_compat()
@@ -268,7 +249,6 @@ source = "src/modules/sample.rs"
                 sunrise.command_registry_check(argparse.Namespace(sdk=sdk, fetch=False))
             self.assertEqual(shipping.read_text(), shipping_text)
             self.assertEqual((out / "registry-probe-Cargo.lock").read_text(), "version = 4\n")
-
 
     def test_sdk_dependencies_have_one_declaration_and_a_complete_lock_graph(self):
         for target in ("horizon", "sunrise"):
@@ -346,7 +326,6 @@ source = "src/modules/sample.rs"
         self.assertEqual(counts["sources_with_impl_game"], ["a.rs"])
         self.assertEqual(counts["sources_with_mod_decl"], ["b.rs"])
 
-
 class TraitifyTests(unittest.TestCase):
     SOURCE = (
         "use x;\n\n"
@@ -391,7 +370,6 @@ class TraitifyTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sunrise.traitify("impl Game<'_> {\n    fn a(&self) {\n", "FooGame")
 
-
 class ImportTraitsTests(unittest.TestCase):
     TRAITS = ["crate::game::a::AGame", "crate::game::b::BGame"]
 
@@ -435,7 +413,6 @@ class ImportTraitsTests(unittest.TestCase):
         self.assertEqual(traits, ["crate::game::remote::claim_borders_economy::ClaimBordersEconomyGame"])
         self.assertIn("impl ClaimBordersEconomyGame for Game<'_>", (self.out / "economy.rs").read_text())
 
-
 class PlatformMergeTests(unittest.TestCase):
     def merged(self, base, *extras):
         with tempfile.TemporaryDirectory() as tmp:
@@ -473,7 +450,6 @@ class PlatformMergeTests(unittest.TestCase):
         self.assertTrue(list((sunrise.PLATFORM / "platform.d").glob("*.toml")))
         self.assertIn("map-images", [m["id"] for m in platform.get("module", [])])
 
-
 class PlatformOnlyInjectionTests(unittest.TestCase):
     RULE = dict(target="sunrise_client::game::native_hooks::base::Game<'_>::native_mouse_button_post",
                 helper="h.rs", bindings=[dict(name="key", ty="&str", value="key")])
@@ -504,11 +480,11 @@ class PlatformOnlyInjectionTests(unittest.TestCase):
                 project = Path(tmp) / "mods" / "draimhorizon"
                 bundle = tomllib.loads((project / "horizon-mixin.toml").read_text(encoding="utf-8"))
                 helpers = {i["id"]: (project / i["helper"]).read_text(encoding="utf-8") for i in bundle["injection"]
-                           if i["id"] in ("menu-mouse", "bar-click-mouse")}
+                           if i["id"] in ("menu-mouse",)}
             finally:
                 sunrise.OUT = old
         rows = {i["id"]: i for i in bundle["injection"]}
-        for id, fn in (("menu-mouse", "claim_borders_menu_open_mouse"), ("bar-click-mouse", "baritone_click_key_mouse")):
+        for id, fn in (("menu-mouse", "claim_borders_menu_open_mouse"),):
             self.assertTrue(rows[id]["target"].endswith("::native_mouse_button_post"), id)
             # Bindings may only be target parameters, so the helper turns the GLFW index into the key name.
             self.assertEqual([(b["name"], b["value"]) for b in rows[id]["bindings"]],
@@ -527,7 +503,6 @@ class PlatformOnlyInjectionTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "no \\(game, key, action\\) helper"):
                 sunrise.derive_mouse_helpers(Path(tmp), {"x": dict(helper="m.rs", helper_from="h.rs")})
 
-
 def usage_accepts(usage, line):
     """Whether Sunrise's client chat tree takes `line` for `usage` (the rules of native_server::usage_nodes)."""
     name, *arguments = usage.split()
@@ -544,7 +519,6 @@ def usage_accepts(usage, line):
             return optional
         rest = rest[1:]
     return not rest
-
 
 class ClientCommandUsageTests(unittest.TestCase):
     ENTRY = (sunrise.PLATFORM / "overlay" / "crate" / "mod_entry.rs").read_text(encoding="utf-8")
@@ -572,7 +546,7 @@ class ClientCommandUsageTests(unittest.TestCase):
         # The forms mixins/draimhorizon/{command,client}.rs read: the words after the name go to the handler.
         lines = ["r", "r hello", "r hello there  world", "reply hi", "reply", "party", "party invite Name",
                  "party accept Name", "friend", "friend add Name", "wp", "wp add #ff0000 Home", "waypoint list",
-                 "dfarm", "dfarm pos1", "dfarm save wheat", "horizonmenu", "claimborders", "claimborders refresh",
+                 "horizonmenu", "claimborders", "claimborders refresh",
                  "claimborders menu"]
         for line in lines:
             self.assertTrue(usage_accepts(usages[line.split()[0]], line), line)
@@ -581,7 +555,6 @@ class ClientCommandUsageTests(unittest.TestCase):
         self.assertFalse(usage_accepts("r", "r hello"))
         self.assertTrue(usage_accepts("r [message:text]", "r hello"))
         self.assertFalse(usage_accepts("horizonmenu", "horizonmenu now"))
-
 
 class SunriseSuggestTests(unittest.TestCase):
     SOURCE = sunrise.PLATFORM / "overlay" / "crate" / "suggest.rs"
@@ -599,11 +572,10 @@ class SunriseSuggestTests(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_the_hook_applies_only_a_list_built_for_the_text_it_holds(self):
-        hook = (sunrise.PLATFORM / "overlay" / "baritone" / "hooks" / "suggest_hook.rs").read_text(encoding="utf-8")
+        hook = (sunrise.PLATFORM / "overlay" / "nickname_suggestions_hook.rs").read_text(encoding="utf-8")
         self.assertIn("suggest::nicknames(&input.value)", hook)
         self.assertNotIn("take_nicknames", hook)
         self.assertNotIn("request_nicknames", self.SOURCE.read_text(encoding="utf-8"))
-
 
 class SmodSkipTests(unittest.TestCase):
     def test_skipped_injections_are_left_out_of_the_smod_project(self):
@@ -613,7 +585,6 @@ class SmodSkipTests(unittest.TestCase):
         ids = {i["id"] for i in bundle["injection"]}
         self.assertLessEqual(set(skip), ids, "[smod.skip] names an injection the bundle does not have")
         self.assertTrue(all(skip.values()), "every skip carries its reason")
-
 
 class SmodCheckTests(unittest.TestCase):
     def test_registry_probe_keeps_only_explicit_adapter_rows_and_refuses_missing_ids(self):
@@ -781,7 +752,6 @@ class SmodCheckTests(unittest.TestCase):
             self.assertIn("pins differ", str(refused.exception))
             self.assertFalse(ran.exists())
 
-
 class PublicApiCheckTests(unittest.TestCase):
     def test_another_sdk_is_refused_before_generating_or_compiling_the_public_crate(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -793,7 +763,6 @@ class PublicApiCheckTests(unittest.TestCase):
                     sunrise.command_public_check(argparse.Namespace(sdk=sdk, fetch=False))
                 generate.assert_not_called()
                 compile.assert_not_called()
-
 
 class StageAdaptationTests(unittest.TestCase):
     def test_launcher_spellings_are_retargeted_for_the_source_stage_only(self):
@@ -812,7 +781,6 @@ class StageAdaptationTests(unittest.TestCase):
             self.assertNotIn("forbid", (root / "crates/sunrise-client/src/lib.rs").read_text())
             with self.assertRaises(SystemExit):
                 sunrise.relax_for_launcher_access(root)  # already applied: the source changed shape
-
 
 if __name__ == "__main__":
     unittest.main()

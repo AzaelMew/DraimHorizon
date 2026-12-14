@@ -1,6 +1,6 @@
 # DraimHorizon
 
-Maps, friends, chat, trading tools and automation for Horizon SMP, with native packages for **Horizon** and **Sunrise**.
+Maps, friends, chat, trading tools and manual schematic previews for Horizon SMP, with native packages for **Horizon** and **Sunrise**.
 
 Open the mod menu with **J**. Use **M** for the map, **B** for trading tools and **X** for a waypoint.
 
@@ -40,7 +40,7 @@ The detailed guide includes illustrated controls and feature-specific limits. Ga
 
 ![In-game chat with language badges and message cards](docs/showcase/chat-normal.png)
 
-[Features and controls](docs/features.md) · [Navigation](docs/navigation.md) · [Construction](docs/construction.md) · [Farming and schematics](docs/automation.md) · [Chat translation](docs/chat-translation.md)
+[Features and controls](docs/features.md) · [Manual schematics](docs/automation.md) · [Chat translation](docs/chat-translation.md)
 
 ## Friends and relay
 

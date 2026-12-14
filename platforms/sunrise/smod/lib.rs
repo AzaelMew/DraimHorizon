@@ -145,7 +145,6 @@ impl Hooks for Mod {
         camera_zoom::fov(host, &mut event.degrees);
     }
     fn player_turn(&self, host: &dyn ClientHost, event: &mut PlayerTurnEvent) {
-        manual_look::turn(event.x, event.y);
         camera_zoom::turn(host, &mut event.x, &mut event.y);
     }
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {

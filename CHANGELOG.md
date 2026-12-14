@@ -2,6 +2,10 @@
 
 ## 1.0.1
 
+- Remove the entire Baritone tab and Experiments > Automation, including navigation, automatic mining/building, farm/drain/storage jobs and their input hooks, commands and hotkeys. Preserve existing saved data.
+- Keep Auto Eat, Auto Tools and Auto Click. Replace the former Controls helper category with Auto Click only; remove Auto Resume and Human Look.
+- Keep manual schematic loading, previews, editing, materials, layers, capture, sharing, verification and map art; remove only Build. Keep nickname suggestions independent of the retired bot handler.
+
 - Inline local Rust includes across Sunrise's split gameplay crates for source staging. Mount the frame bridge in the merged source owner for that check while retaining its SDK-indexed destination in the shipping package.
 
 - Replace the completed outgoing-button drawing and manual camera-turn native hooks with public Sunrise events. Native automation reads the same three-second manual-camera lease; unrelated chat/gameplay callbacks remain enabled for migration.
@@ -308,7 +312,6 @@
 - Auto Eat never wastes hunger points: it waits until the entire food value fits, with no oversized-food fallback. The old fixed 14/20 trigger no longer delays smaller selected snacks. Saturation is not part of the check. Pending meals recheck the selected item and allowlist before using it, and farm food-availability checks respect the same filter.
 - Review correction: candidate selection, pending meals and farm food availability resolve each stack's effective food component through Horizon's consumption resolver, instead of using registry defaults. Modified bread restoring 8 points waits until 12/20; removed or zero-nutrition food components are not edible supplies. Four native regressions cover larger/smaller overrides, removal/zero nutrition and same-item component changes. Test-only module paths also work inside the injected client.
 
-
 ## 0.40.2
 
 - Chat row cache: pressure no longer flushes the whole cache. Entries are evicted one at a time, least recently used first (a hit or insert refreshes an entry; an ordered index finds the oldest in O(log n), hits stay a bucket lookup), so rows still painted survive a resize drag that produces a new exact-width layout every frame. Widths are still compared as exact `f32` bits: no rounding, throttling or geometry change. Count and character budgets are updated on every insert and eviction. Oversized layouts are rejected without evicting anything; Full/Cut variants and forced hash collisions stay separate entries when one of them is evicted.
@@ -359,7 +362,6 @@
 - The preview panel on the screen is redrawn as a card: the file under the Lucide layers icon, its place, turn and layer in a muted line, status chips (blocks in the file, still to place nearby, wrong nearby, or "nearby all matches"), and the editor's keys as key caps with what each does: the four move keys on a row of their own, the others in two columns. Page Up shows as PGUP; it was shown as UP, the same as the arrow key.
 - Preview layers, each player's own choice: all layers, one layer, or every layer up to one (to look inside a build). It applies to every preview the player sees, friends' too, and is kept in their settings; the chosen layer is outlined in the box and named on the panel.
 - The import limits in the guide match the reader (256 blocks to a side, 262 144 blocks).
-
 
 ## 0.39.21
 
@@ -434,7 +436,6 @@
 - The farm works every enabled plot of the world it is in, wherever the player stands when it starts, so after a reconnect it finds its field again (it used to take the player's position at that moment as the middle of the field, and worked the wrong place or nothing). Each plot is shared between the selected crops like the square field, every level between the two corners counts (plus a block above and below), turning plots on or off applies while the farm runs, walking back goes to a place to stand in the middle of the nearest plot, and drops and the composter are looked for by the plots. Without enabled plots the farm works the square around the start as before. A plot has a side of at most 64 and at most 12 levels; the enabled plots of a world together at most 16 384 cells (the farm reads them twice a second on the game thread).
 - The farm has no harvest limit any more: the Limit control is gone and the farm works until it is stopped.
 - Schematic previews are kept per world across restarts again: they were keyed by a value that counted up at every resource reload and started again with the game. Previews kept the old way are read under the new key.
-
 
 ## 0.39.10
 
@@ -588,7 +589,7 @@
 
 ## 0.38.1
 
-- Mining with nothing open around: standing in sandstone with sand overhead, the planner digs a stair up through the rock to the sand. A new test pins it (sand seven blocks up, rock everywhere else: a route of at least five steps that breaks blocks). 
+- Mining with nothing open around: standing in sandstone with sand overhead, the planner digs a stair up through the rock to the sand. A new test pins it (sand seven blocks up, rock everywhere else: a route of at least five steps that breaks blocks).
 - Mining no longer stops for good after a fixed number of dug routes: the budget (24 routes, 3 failures) now counts only those without a mined block in between, and a confirmed break resets it. A long job in a desert, which needs many routes one after the other, goes on; a route that keeps failing still ends it.
 - After a storage trip the miner walks back to where it stopped before it goes on (0.38.0), and the farm walks back to its beds when it is far from them (0.36.1), so a distant storage is not a problem for either.
 - Not verified in game.
@@ -927,13 +928,11 @@
 - Merge PR #11: launcher bundle ID is draimhorizon; old settings/data remain under claim_borders. This is a manual reinstall migration, not an in-place launcher update; custom bindings and activation state may reset.
 - Retain the official Nightly policy and verified 6560641 source; do not adopt the main snapshot from the older PR.
 
-
 ## 0.24.1
 
 - Target the official Horizon Nightly 2026-11-07 source commit 6560641, instead of Horizon main.
 - Resolve and check the published Nightly tag in the compatibility tool and release CI. Keep the tested full commit SHA and source hashes reproducible.
 - Document the mandatory official Nightly policy in AGENTS.md; add regression checks for annotated tags, missing tags and avoiding a main fallback.
-
 
 ## 0.24.0
 
@@ -944,7 +943,6 @@
 - Use top settings tabs, centered language controls and a centered Experiments confirmation with Lucide warning/check icons and soft action colors.
 - Require official Lucide UI and documentation icons in AGENTS.md.
 - Refresh Horizon compatibility to 6cc93d1.
-
 
 - Chat translation button is now a compact 39 px direction tag (for example `EN>RU`; `?` means auto-detected input) with no `:...` suffix. The chat input box starts right after it. Left click toggles outgoing translation; right click opens a full-screen **Translation languages** screen.
 - Four independent choices — **Input** (language you write in, or Auto detect), **Output** (language sent), **Chat into** (language incoming chat is translated into) and **Chat from** (language incoming chat is written in, or Auto detect) — each from 20 common languages: English, Russian, Finnish, Polish, German, French, Spanish, Italian, Portuguese, Ukrainian, Dutch, Swedish, Danish, Czech, Turkish, Arabic, Hindi, Japanese, Korean, Chinese. An explicit Input or Chat from is sent to Google (`sl`) and DeepL (`source_lang`). Choosing **Chat from** fixes short messages that auto-detection skips; it also bypasses the common-languages filter.
@@ -962,7 +960,6 @@
 - Compact waypoint rows and delete own Seed Map waypoints with a double left click.
 - Ask once for explicit consent before opening Experiments; declining keeps features unchanged.
 - Launcher limitation: GitHub native mod rows still display the stable bundle ID; Horizon Launcher needs display-name support.
-
 
 ## 0.23.0
 
@@ -1001,7 +998,6 @@
 - Затенение рельефа использует высоты соседних регионов, убирая искусственные линии на непрерывных склонах через каждые 256 блоков.
 - При небольшом перетаскивании переиспользуется привязанный к миру снимок рельефа с запасом по краям; неизменённые результаты больше не загружают текстуру заново. Прежняя плотность видимых пикселей сохранена.
 - Если видимая область превышает кеш подробных регионов, используются существующие обзоры чанков вместо постоянного чтения и вытеснения регионов. Дальний рельеф становится грубее; сохранённая карта и формат её файлов не изменены.
-
 
 ## 0.22.5
 

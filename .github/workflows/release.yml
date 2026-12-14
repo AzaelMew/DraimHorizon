@@ -58,6 +58,19 @@ jobs:
           rustfmt --edition 2024 --check mixins/draimhorizon/*.rs
           cargo clippy --workspace --all-targets --locked -- -D warnings
           cargo test --workspace --locked
+      - name: Prepare formatting patch after a failed check
+        if: failure()
+        run: |
+          cargo fmt --all
+          rustfmt --edition 2024 mixins/draimhorizon/*.rs
+          git diff --binary > "${RUNNER_TEMP}/format.patch"
+      - name: Upload formatting diagnostic
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: formatting-diagnostic
+          path: ${{ runner.temp }}/format.patch
+          if-no-files-found: warn
       - name: Verify relay and encrypted client exchange
         timeout-minutes: 5
         run: |

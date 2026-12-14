@@ -1,5 +1,9 @@
 ## DraimHorizon 1.0.1 preparation
 
+- Remove the entire Baritone tab and Experiments > Automation, including navigation, automatic mining/building, farm/drain/storage jobs and their input hooks, commands and hotkeys. Preserve existing saved data.
+- Keep Auto Eat, Auto Tools and Auto Click. Replace the former Controls helper category with Auto Click only; remove Auto Resume and Human Look.
+- Keep manual schematic loading, previews, editing, materials, layers, capture, sharing, verification and map art; remove only Build. Keep nickname suggestions independent of the retired bot handler.
+
 The managed relay is deployed on port 9443 with verified TLS, signed authentication, encrypted bidirectional routing and realm isolation using ephemeral protocol clients. Targeted certificate renewal passed its simulation. Operator validation/rollback instructions are in `relay/DEPLOY-MANAGED.md`. Deployment archives include templates but exclude local environment files and certificate keys. Actual cross-client gameplay acceptance is still pending.
 
 The Sunrise public adapter now includes a recorded GUI canvas, chat cards, account/server-scoped chat history, incoming translation and queued outgoing translation through the public host. Capture and reply handlers recheck the session before use. Translated text that begins a split packet with a slash stays chat text; it cannot execute as a command. Full package and launcher acceptance are still required.
@@ -18,6 +22,6 @@ Missing-hook diagnostics show same-name SDK candidates and explain explicit SDK 
 
 The approved native frame bridge now has a production foundation: it publishes owned player/frame samples and accepts at most four deferred commands, each limited to 255 UTF-16 units and a 500 ms lifetime. It checks the actual mod enable state, account, server and world epoch before execution, and holds no lock while calling game command hooks. Original frame partial ticks and event dispatch remain intact. The SDK registry probe includes this one implemented adapter and its two support modules; it does not replace full package validation. Other feature controllers still require their event-specific adapters.
 
-The outgoing direction button now uses only its public screen event, and manual camera turns use `player_turn`. All native automation tasks read the same three-second camera lease written by that public event. Zero movement does not renew the lease. Other chat callbacks still include teleport, claim and completion observers and remain pending.
+The outgoing direction button now uses only its public screen event, and the retired automation camera lease is removed. Other chat callbacks still include teleport, claim and completion observers and remain pending.
 
 This is preparation work, not an installable public release. The Sunrise adapter still has 62 unsupported native hook rows. Those callbacks include gameplay behavior beyond the public J/Friends menu and cannot be removed without losing features. Horizon Nightly `7ec3f5b` passed SDK validation and staged compilation at the preceding menu revision; the generator changes require current-head verification. See `platforms/sunrise/dev-migration.md` for the current blockers.

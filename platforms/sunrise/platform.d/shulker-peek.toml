@@ -24,8 +24,3 @@ reason = "the tooltip component draws itself (overlay/crate/shulker_peek_tooltip
 [injection.shulker-peek-colors]
 drop = true
 reason = "Hooks::render_tooltip_texture (overlay/crate/shulker_peek_tooltip.rs)"
-
-[[rewrite]]
-pattern = '''crate::game::claim_borders_shulker_peek::'''
-replace = '''mod_draimhorizon::shulker_peek::'''
-files = ["haul_view.rs"]

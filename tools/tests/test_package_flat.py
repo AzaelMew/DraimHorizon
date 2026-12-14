@@ -23,7 +23,6 @@ EXTENSION = {"horizon": "hmod", "sunrise": "smod"}
 # Horizon keeps networking game-side; Sunrise has an independently checked public registry route.
 NETWORK_DEPENDENCIES = ("ring", "rustls", "ureq")
 
-
 def load_sunrise(platform):
     """tools/sunrise.py selects its product when it is imported, so load a copy per platform."""
     saved = os.environ.get("DRAIM_TARGET")
@@ -38,7 +37,6 @@ def load_sunrise(platform):
         else:
             os.environ["DRAIM_TARGET"] = saved
     return module
-
 
 class FlatPackageTests(unittest.TestCase):
     """Generate each platform's project into a scratch tree: the real target/ may be in use by a launcher build."""
@@ -153,6 +151,24 @@ class FlatPackageTests(unittest.TestCase):
                 self.assertTrue(name.startswith(("LICENSE", "COPYING", "NOTICE")))
             self.assertLessEqual(len(package_flat.package_files(package["project"])), package_flat.MAX_FILES)
 
+    def test_packages_keep_qol_and_manual_schematics_without_bot_entry_points(self):
+        for _, package in self.each():
+            native = package["manifest"]["native"]
+            hooks = {row["id"] for row in native.get("mixin", [])}
+            modules = {row["id"] for row in native.get("module", [])}
+            self.assertIn("qol-input", modules)
+            self.assertIn("schematic-library", modules)
+            self.assertIn("schematic-view", modules)
+            self.assertIn("qol-input-before", hooks)
+            self.assertIn("qol-input-after", hooks)
+            self.assertIn("chat-nickname-suggestions", hooks)
+            self.assertFalse(any(id.startswith(("bar-", "baritone-")) for id in hooks | modules))
+            self.assertNotIn("mining-ack", hooks)
+            self.assertNotIn("navigation-input", hooks)
+            project = package["project"]
+            self.assertFalse(any("baritone" in str(p.relative_to(project)).lower()
+                                 for p in project.rglob("*") if p.is_file()))
+
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():
             manifest_name = package_flat.PLATFORMS[platform]["manifest"]
@@ -231,7 +247,6 @@ class FlatPackageTests(unittest.TestCase):
             self.assertIn("pub color:", text)
             self.assertIn("pub tiles:", text)
             self.assertIn("pub(crate) fn packed_rgba(", maps.read_text(encoding="utf-8"))
-
 
 if __name__ == "__main__":
     unittest.main()

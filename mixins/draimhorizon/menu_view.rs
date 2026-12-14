@@ -65,19 +65,11 @@ pub(super) fn reset() {
     state(|s| {
         let previous = std::mem::take(&mut s.menu);
         *s = State::default();
-        s.menu.keep_baritone(&previous);
+        s.menu.keep_schematics(&previous);
     });
 }
-/// The Baritone task the Experiments tab currently describes, for the action keys.
-/// It works with the menu closed: the settings survive `open` and `reset`.
-pub(super) fn baritone_request(running: bool) -> Result<model::Action, String> {
-    state(|s| s.menu.baritone_request(running))
-}
-/// Whether the action keys act on the Baritone tab (rather than on Automation).
-pub(super) fn baritone_scope() -> bool {
-    state(|s| s.menu.keys_scope_is_baritone_tab())
-}
-/// Whether the Baritone tab last on screen is Schematics.
+
+/// Whether the Schematics tab was last on screen.
 pub(super) fn schematic_mode() -> bool {
     state(|s| s.menu.tab == model::Tab::Schematics)
 }
@@ -85,7 +77,7 @@ pub(super) fn open() {
     state(|s| {
         let previous = std::mem::take(&mut s.menu);
         s.menu = model::Menu::default();
-        s.menu.keep_baritone(&previous);
+        s.menu.keep_schematics(&previous);
         s.actions.clear();
         s.pressed.clear();
         s.paste_fields.clear();
@@ -316,16 +308,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                 false,
             );
         }
-        // The rows of the Mining picker, worked out once a frame, for the icons of its tiles.
-        let mine_rows = (s.menu.tab == model::Tab::Baritone
-            && s.menu.baritone_section == model::BaritoneSection::Mining)
-            .then(|| {
-                crate::game::claim_borders_mine_picker::entries(
-                    &s.model.blocks,
-                    s.menu.language,
-                    &s.menu.baritone_block,
-                )
-            });
         for widget in widgets {
             if widget.control == Some(model::Control::MapArtImage) {
                 draw_map_art(game, batch, widget.rect, s.model.map_art.plan.as_deref());
@@ -423,10 +405,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         "Руды и автоматизация: ферма, осушение",
                         "Ores and automation: farm and drain",
                     ),
-                    model::Tab::Baritone => (
-                        "Навигация Baritone: маршруты, обходы, прыжки и подъёмы",
-                        "Baritone navigation: routes, detours, jumps and climbs",
-                    ),
+
                     model::Tab::Schematics => (
                         "Схемы: показ, друзья, слои и постройка",
                         "Schematics: preview, friends, layers and building",
@@ -677,26 +656,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                 continue;
             }
 
-            if let Some(model::Control::BaritoneMode(mode)) = widget.control
-                && w < 56.0
-            {
-                let icon = match mode {
-                    model::BaritoneMode::Farm => ui::Icon::Restock,
-                    model::BaritoneMode::Drain => ui::Icon::Grid,
-                    model::BaritoneMode::Sort => ui::Icon::Chest,
-                };
-                ui::icon(
-                    game,
-                    batch,
-                    icon,
-                    [x + (w - 12.0) * 0.5, y + (h - 12.0) * 0.5, 12.0, 12.0],
-                    ui::preferences(game).accent.color(),
-                );
-                if hover {
-                    ui::tooltip(game, batch, &widget.text, screen.mouse);
-                }
-                continue;
-            }
             if widget.control == Some(model::Control::Language)
                 || matches!(
                     widget.control,
@@ -705,7 +664,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                             | model::Control::TradingGroup(_)
                             | model::Control::ExperimentalTab(_)
                             | model::Control::HelperCategory(_)
-                            | model::Control::BaritoneMode(_)
                             | model::Control::ClaimsSection(_)
                             | model::Control::ChatSection(_)
                             | model::Control::PartyFilter(_)
@@ -778,7 +736,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                             widget.control,
                             Some(model::Control::Tab(
                                 model::Tab::Experimental
-                                    | model::Tab::Baritone
                                     | model::Tab::Schematics
                             ))
                         ))
@@ -829,57 +786,10 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                     w -= 14.0;
                 }
             }
-            if hover
-                && matches!(
-                    widget.control,
-                    Some(model::Control::NavigationWaypoint | model::Control::NavigationPlayer)
-                )
-            {
-                request_tip = Some(match widget.control {
-                    Some(model::Control::NavigationWaypoint) => {
-                        let mut choices = s
-                            .model
-                            .navigation_waypoints
-                            .iter()
-                            .take(8)
-                            .map(|waypoint| waypoint.name.as_str())
-                            .collect::<Vec<_>>()
-                            .join(" • ");
-                        if s.model.navigation_waypoints.len() > 8 {
-                            choices.push_str(" …");
-                        }
-                        if choices.is_empty() {
-                            widget.text.clone()
-                        } else {
-                            format!("{}\n{}", widget.text, choices)
-                        }
-                    }
-                    Some(model::Control::NavigationPlayer) => {
-                        let mut choices = s
-                            .model
-                            .navigation_players
-                            .iter()
-                            .take(8)
-                            .map(|(_, name)| name.as_str())
-                            .collect::<Vec<_>>()
-                            .join(" • ");
-                        if s.model.navigation_players.len() > 8 {
-                            choices.push_str(" …");
-                        }
-                        if choices.is_empty() {
-                            widget.text.clone()
-                        } else {
-                            format!("{}\n{}", widget.text, choices)
-                        }
-                    }
-                    _ => widget.text.clone(),
-                });
-            }
-            // Mining targets are item icons; the name is shown as a tooltip.
+
+            // Food and ore choices use item textures; names are shown as tooltips.
             if let Some(
-                control @ (model::Control::FarmCropPick(_)
-                | model::Control::BaritoneMineRow(_)
-                | model::Control::AutoEatFood(_)
+                control @ (model::Control::AutoEatFood(_)
                 | model::Control::ExperimentalOreToggle(_)),
             ) = widget.control
             {
@@ -891,18 +801,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         crate::game::claim_borders_experimental::icon(index)
                             .or_else(|| crate::game::claim_borders_mining::icon(index))
                     }
-                    model::Control::FarmCropPick(crop) => Some(crop.icon()),
-                    model::Control::BaritoneMineRow(index) => mine_rows
-                        .as_ref()
-                        .and_then(|rows| rows.get(index))
-                        .and_then(|row| match row {
-                            crate::game::claim_borders_mine_picker::Entry::Preset(i) => {
-                                crate::game::claim_borders_mining::icon(*i)
-                            }
-                            crate::game::claim_borders_mine_picker::Entry::Block(id) => {
-                                Some(id.as_str())
-                            }
-                        }),
+
                     model::Control::AutoEatFood(index) => s
                         .model
                         .auto_eat_options
@@ -1044,10 +943,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         Some(model::Field::MapArtFloor) => ("Основание: ", "Floor: "),
                         Some(model::Field::MapArtBackground) => ("Фон: ", "Background: "),
                         Some(model::Field::SchematicOrigin) => ("XYZ: ", "XYZ: "),
-                        Some(model::Field::NavigationX) => ("X: ", "X: "),
-                        Some(model::Field::NavigationY) => ("Y: ", "Y: "),
-                        Some(model::Field::NavigationZ) => ("Z: ", "Z: "),
-                        Some(model::Field::BaritoneBlock) => ("Блок: ", "Block: "),
+
                         Some(model::Field::ClaimOwner) => ("Игрок: ", "Player: "),
                         Some(model::Field::Name) => ("Имя: ", "Name: "),
                         Some(model::Field::Color | model::Field::PriorityColor) => {
@@ -1077,7 +973,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                                 model::Tab::Chat => ("Чат", "Chat"),
                                 model::Tab::Helpers => ("Помощники", "QOL"),
                                 model::Tab::Experimental => ("Эксперименты", "Experiments"),
-                                model::Tab::Baritone => ("Baritone", "Baritone"),
+
                                 model::Tab::Schematics => ("Схемы", "Schematics"),
                                 model::Tab::Settings => ("Настройки", "Settings"),
                                 model::Tab::Trading => ("Торговля", "Trading"),
@@ -1229,21 +1125,7 @@ pub(super) fn key(game: &Game<'_>, key: &str, modifiers: u32, canceled: &mut boo
         }
         // While a screen is open the game does not pass keys to the mod, so the action keys
         // are also handled here, for the tab on screen, unless a text field is being edited.
-        if modifiers == 0 && s.menu.baritone_keys_active() {
-            let bindings = crate::game::claim_borders_navigation::Hotkey::ALL
-                .map(|action| game.native_mod_key(claims::ID, action.id(), action.preset()));
-            if let Some(action) = crate::game::claim_borders_navigation::hotkey(
-                key,
-                true,
-                true,
-                false,
-                bindings.each_ref().map(String::as_str),
-            ) {
-                *canceled = true;
-                enqueue(s, model::Action::BaritoneKey(action));
-                return;
-            }
-        }
+
         if s.menu.dispatch_key(&s.model, s.screen_size, key, modifiers) {
             *canceled = true;
         }

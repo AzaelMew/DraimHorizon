@@ -5,7 +5,7 @@
 // containers' contents, signs' text and entities are not saved.
 use crate::game::{
     Game, claim_borders_litematica_selection as sel, claim_borders_litematica_writer as writer,
-    claim_borders_schematic_places as places, claim_borders_workshop_view as workshop,
+    claim_borders_schematic_places as places, claim_borders_schematic_library as workshop,
 };
 use horizon_client::{gizmos::Gizmos, text::Text};
 use std::{
@@ -42,7 +42,7 @@ fn text(ru: &'static str, en: &'static str) -> &'static str {
     crate::game::claim_borders_chat_view::current_language().text(ru, en)
 }
 fn with<T>(game: &Game<'_>, f: impl FnOnce(&mut Capture) -> T) -> T {
-    let scope = crate::game::claim_borders_navigation_view::scope(game).unwrap_or_default();
+    let scope = crate::game::claim_borders_qol_input::scope(game).unwrap_or_default();
     let mut guard = CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
     let c = guard.get_or_insert_with(Capture::default);
     // Another world: the old one's selection is dropped.
@@ -326,7 +326,7 @@ pub(super) fn render(game: &Game<'_>, g: &mut Gizmos) {
     let Some(c) = guard.as_ref() else {
         return;
     };
-    let scope = crate::game::claim_borders_navigation_view::scope(game).unwrap_or_default();
+    let scope = crate::game::claim_borders_qol_input::scope(game).unwrap_or_default();
     if c.scope != scope {
         return;
     }

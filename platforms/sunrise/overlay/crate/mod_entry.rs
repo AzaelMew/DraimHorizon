@@ -42,7 +42,7 @@ pub fn relay_autoconnect(host: &mut dyn mod_api::ClientHost) -> Option<bool> {
 /// One usage per client command, as `mod_api::Command` spells it. Every handler takes the words after
 /// the name itself, so each ends in optional text (`r` and `reply` take the whole line as the message);
 /// the game's chat tree rejects an argument a usage does not declare.
-pub const USAGES: [&str; 9] = [
+pub const USAGES: [&str; 8] = [
     "claimborders [action:word]",
     "horizonmenu",
     "party [args:text]",
@@ -51,11 +51,10 @@ pub const USAGES: [&str; 9] = [
     "waypoint [args:text]",
     "r [message:text]",
     "reply [message:text]",
-    "dfarm [args:text]",
-];
+    ];
 
 /// (id, default key, label).
-const KEYS: [(&str, &str, &str); 22] = [
+const KEYS: [(&str, &str, &str); 18] = [
     (
         "ore_experiment",
         "key.keyboard.o",
@@ -80,22 +79,6 @@ const KEYS: [(&str, &str, &str); 22] = [
         crate::camera_zoom::DEFAULT_KEY,
         "DraimHorizons: camera zoom",
     ),
-    (
-        "navigation_preview",
-        "key.keyboard.keypad.1",
-        "Baritone: preview",
-    ),
-    (
-        "navigation_start",
-        "key.keyboard.keypad.2",
-        "Baritone: start / resume",
-    ),
-    (
-        "navigation_pause",
-        "key.keyboard.keypad.3",
-        "Baritone: pause",
-    ),
-    ("navigation_stop", "key.keyboard.keypad.4", "Baritone: stop"),
     (
         "schematic_toggle",
         "key.keyboard.insert",

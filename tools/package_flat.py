@@ -37,18 +37,12 @@ PLATFORMS = {
 }
 # Licence texts of the ported code: native packages keep only root files with these prefixes.
 LICENSES = {
-    "baritone/LICENSE": "LICENSE-baritone",
-    "baritone/COPYING": "COPYING-baritone",
-    "baritone/LICENSE-Part-2.jpg": "LICENSE-baritone-Part-2.jpg",
-    "baritone/NOTICE.md": "NOTICE-baritone.md",
     "litematica/LICENSE": "LICENSE-litematica",
     "litematica/NOTICE.md": "NOTICE-litematica.md",
 }
 
-
 def project_version():
     return tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
-
 
 def package_files(project):
     """The files a launcher packs, as it selects them: Cargo.toml, src/**, root licence and readme files."""
@@ -61,7 +55,6 @@ def package_files(project):
     if len(files) > MAX_FILES or sum(map(len, files.values())) > MAX_BYTES:
         raise SystemExit("the native package exceeds the launchers' entry or size limit")
     return files
-
 
 def pack(platform, project):
     spec = PLATFORMS[platform]
@@ -80,7 +73,6 @@ def pack(platform, project):
     out.with_suffix(out.suffix + ".sha256").write_text(f"{hashlib.sha256(out.read_bytes()).hexdigest()}  {out.name}\n")
     return out
 
-
 def generated_project(platform):
     """The package is `tools/sunrise.py smod`'s project, the one built and run by the launcher: it inlines
     the relay client for the native adapter, exposes a public registry-backed counterpart where configured,
@@ -93,7 +85,6 @@ def generated_project(platform):
         shutil.copyfile(BUNDLE / original, project / target)
     return project
 
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=sorted(PLATFORMS))
@@ -101,7 +92,6 @@ def main():
     project = generated_project(args.platform)
     artifact = pack(args.platform, project)
     print(json.dumps(dict(project=str(project), artifact=str(artifact), size=artifact.stat().st_size), indent=2))
-
 
 if __name__ == "__main__":
     try:

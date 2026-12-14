@@ -3,7 +3,7 @@
 // Each one has its own switch (the QOL tab; Russian «Помощники») and is off until it is turned on.
 use crate::game::{
     Game, claim_borders as claims, claim_borders_autoclick as pace, claim_borders_menu::Helper,
-    claim_borders_navigation_view as walk,
+    claim_borders_qol_input as walk,
 };
 use horizon_client::menu::Input;
 use std::{
@@ -100,7 +100,7 @@ pub(super) fn tick(game: &mut Game<'_>) {
     }
     drop(watch);
     if on(game, Helper::Tools) {
-        crate::game::claim_borders_navigation_view::auto_tool(game);
+        crate::game::claim_borders_qol_input::auto_tool(game);
     }
 }
 /// When the auto-clicker's clock started, its pace, and whether its key was down last tick.
@@ -147,7 +147,7 @@ pub(super) fn autoclick(game: &mut Game<'_>) {
         }
         click.key_was_down = down;
     }
-    if !(playing && on(game, Helper::AutoClick)) || walk::task_running() {
+    if !(playing && on(game, Helper::AutoClick)) {
         click.clicker.reset();
         return;
     }
