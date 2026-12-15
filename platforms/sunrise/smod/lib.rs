@@ -38,6 +38,7 @@ impl Hooks for Mod {
         public_outgoing::tick(host);
         public_translation_editor::tick(host);
         public_menu::tick(host);
+        public_economy::tick(&*host);
         public_hud::tick(host);
         public_minimap::tick(host);
         public_teleport::tick(host);
@@ -82,7 +83,8 @@ impl Hooks for Mod {
         host: &dyn ClientHost,
         event: &mut GuiLayerPreEvent<'_>,
     ) -> mod_api::Flow {
-        if public_chat_view::gui_layer(host, event.layer, event.draw) {
+        if public_economy::gui_layer(host, event.layer)
+            || public_chat_view::gui_layer(host, event.layer, event.draw) {
             mod_api::Flow::Cancel
         } else {
             mod_api::Flow::Continue
@@ -90,6 +92,7 @@ impl Hooks for Mod {
     }
     fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
         public_chat_view::screen_shown(event.screen, true);
+        public_inventory_search::shown(host, event.screen);
         if event.screen.id == "chat" && host.on("draimhorizon") {
             public_outgoing::layout_input(event.screen, event.widgets);
         }
@@ -98,6 +101,7 @@ impl Hooks for Mod {
         public_chat_view::screen_shown(event.screen, false);
         public_translation_editor::closing(event.screen);
         public_menu::closing(event.screen);
+        public_inventory_search::closing(event.screen);
     }
     fn screen_mouse_scrolled_pre(
         &self,
@@ -118,6 +122,7 @@ impl Hooks for Mod {
         host: &mut dyn ClientHost,
         event: &mut ScreenMouseButtonPressedPreEvent<'_>,
     ) -> mod_api::Flow {
+        if public_inventory_search::pressed(&*host, event.screen, event.button) { return mod_api::Flow::Cancel; }
         if public_translation_editor::pressed(host, event.screen, event.button) {
             return mod_api::Flow::Cancel;
         }
@@ -145,8 +150,21 @@ impl Hooks for Mod {
         }
     }
 
-    fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
+    fn screen_mouse_button_released_pre(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut mod_api::ScreenMouseButtonReleasedPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if public_inventory_search::released(&*host, event.screen, event.button) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+
+    fn register(&self, registrar: &mut dyn Registrar, context: &RegistrationContext) {
         mod_entry::register(registrar);
+        public_inventory_search::register(registrar, context);
     }
     fn register_client_commands(
         &self,
@@ -217,6 +235,7 @@ impl Hooks for Mod {
         if public_menu::draw(host, event.screen, event.draw) {
             return;
         }
+        public_inventory_search::draw(host, event.screen, event.draw);
         // The outgoing-translation button on the chat screen.
         if event.screen.id == "chat" && host.on("draimhorizon") {
             public_chat_view::draw_on_screen(host, event.draw, |host, ui| {
@@ -232,11 +251,13 @@ impl Hooks for Mod {
         host: &mut dyn ClientHost,
         event: &mut ScreenCharTypedPreEvent<'_>,
     ) -> mod_api::Flow {
-        if public_menu::typed(&*host, event.screen, event.c) { mod_api::Flow::Cancel }
+        if public_inventory_search::typed(&*host, event.screen, event.c, event.modifiers)
+            || public_menu::typed(&*host, event.screen, event.c) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
     }
     fn screen_key_pressed_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> mod_api::Flow {
-        if public_menu::key(&*host, event.screen, event.key) { mod_api::Flow::Cancel }
+        if public_inventory_search::key(&*host, event.screen, event.key, event.modifiers)
+            || public_menu::key(&*host, event.screen, event.key) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
     }
     fn render_hand(
@@ -254,6 +275,7 @@ impl Hooks for Mod {
         public_minimap::reset(host);
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
+        public_inventory_search::reset();
         public_chat::level_unload();
         public_claims::leave();
         public_teleport::reset();

@@ -85,6 +85,23 @@ the corresponding behavior; missing handlers cannot be hidden by dropping their 
 
 ## Next implementation boundary
 
+Inventory search uses public screen render/input/closing callbacks and item-scoped
+decorations registered from the startup item registry. Its existing pure input,
+sort and preference models remain shared with native adapters through re-exports.
+Only the old search controller's calls are removed from generated generic helpers;
+inventory sorting, commerce and the remaining screen handlers stay active. Menu
+generation, player UUID and world epoch guard focus, query reuse and captured
+clicks. No container writes are introduced. A missing startup item registry must
+remain an explicit acceptance limitation, not an assumed item list.
+
+`economy-hide-sidebar` is replaced by public `gui_layer_pre` for the exact
+`minecraft:scoreboard_sidebar` layer. Native and public paths use the same
+`economy::Preferences::hide_sidebar` policy and saved decoder. A single background
+worker reads at most 8193 bytes and refreshes the existing `economy` setting within
+two seconds; a previous instance's result cannot update the new instance. This
+replacement suppresses only vanilla drawing. `server_ui::sidebar` and its custom
+cards remain under the independent `social-hud` port and must not be retired here.
+
 The first interface is implemented in `client_host.rs`: remote session metadata, player-list reads
 and local notices. Horizon's relay helpers now use it. `client_state.rs` owns the shared
 process-local state; Sunrise moves its pure models into the mod crate and re-exports the same
