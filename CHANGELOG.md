@@ -2,6 +2,8 @@
 
 ## 1.1.0
 
+- Recover the Sunrise minimap texture after an unknown/lost allocation, keep refused uploads hidden and release a successful stale-session allocation.
+
 - Bind experimental ore predictions to the explicitly selected world seed, invalidate generators and results after seed changes, and require input before prediction. Loaded-chunk highlighting remains independent of a seed.
 
 - Read loaded client chunks through Sunrise's side-shared Host::chunk API for minimap terrain and cave-light detection; the previous server-only lookup returned no snapshots on a client.
