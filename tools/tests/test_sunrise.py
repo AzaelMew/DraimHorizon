@@ -558,6 +558,7 @@ class ClientCommandUsageTests(unittest.TestCase):
 
 class SunriseSuggestTests(unittest.TestCase):
     SOURCE = sunrise.PLATFORM / "overlay" / "crate" / "suggest.rs"
+    MODEL = sunrise.PLATFORM / "overlay" / "crate" / "suggest_state.rs"
 
     def test_nickname_snapshot_logic_in_the_mod_crate(self):
         rustc = shutil.which("rustc")
@@ -565,7 +566,7 @@ class SunriseSuggestTests(unittest.TestCase):
             self.skipTest("no rustc")
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "suggest_tests"
-            build = subprocess.run([rustc, "--edition", "2024", "--test", str(self.SOURCE), "-o", str(binary)],
+            build = subprocess.run([rustc, "--edition", "2024", "--test", str(self.MODEL), "-o", str(binary)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(binary), "--test-threads=1"], capture_output=True, text=True)
