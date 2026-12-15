@@ -5,7 +5,6 @@ use mod_api::{
     ClientTickPreEvent,
     ComputeFovEvent, GuiLayerPreEvent, Hooks, ScreenClosingEvent, ScreenInitPostEvent,
     ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent,
-    HumanoidSetupAnimEvent,
     MouseScrollingEvent, PlayerTurnEvent, RegisterClientCommandsEvent,
     RegisterClientTooltipComponentFactoriesEvent, Registrar, RegistrationContext,
     RenderFramePreEvent, RenderHandEvent, RenderTooltipGatherComponentsEvent,
@@ -284,8 +283,6 @@ impl Hooks for Mod {
             });
         }
     }
-    // Likewise the humanoid observer, where the `pat-arm` injection blends the patting arm.
-    fn humanoid_setup_anim(&self, _: &dyn ClientHost, _: &mut HumanoidSetupAnimEvent<'_>) {}
     // The menu mixin receives typed characters only while a mod listens.
     fn screen_char_typed_pre(
         &self,

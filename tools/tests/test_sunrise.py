@@ -599,6 +599,9 @@ class SmodCheckTests(unittest.TestCase):
             with patch.object(sunrise, "OUT", out), patch.object(sunrise, "PROFILE", "preview"):
                 sunrise.command_smod(args)
                 preview = tomllib.loads((out / "smod/draimhorizon/sunrise-mod.toml").read_text())
+                arm = next(row for row in full["native"]["mixin"] if row["id"] == "pat-arm")
+                self.assertEqual(arm["target"], "sunrise_sim::mobs::anim::setup")
+                self.assertIn("pat-arm", sunrise.load_platform()["smod"]["registry_probe_mixins"])
                 self.assertEqual(preview["id"], full["id"])
                 self.assertEqual(preview["version"], full["version"])
                 self.assertEqual(preview["name"], "DraimHorizon Test Preview")

@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+- Route third-person pat poses through the Sunrise simulation model setup, matching both entity ID and join sequence.
+
 - Show saved waypoints on the Sunrise explored map with names on hover.
 
 - Restore discrete Auto Click pulses in the Sunrise preview using ordinary input mappings. Keep the button and pace session-local and start disabled on every world change.

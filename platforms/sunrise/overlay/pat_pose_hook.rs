@@ -1,10 +1,10 @@
 // The model pass: blend the patting arm of `m`, if it pats (poses come from the mod crate).
 fn claim_borders_pat_pose(
     _value: (),
-    m: &sunrise_client::mobs::Mob,
-    p: &mut sunrise_client::mobs::anim::Poses,
+    m: &crate::mobs::Mob,
+    p: &mut crate::mobs::anim::Poses,
 ) {
-    let Some(arm) = mod_draimhorizon::pat::pose_for(m.id, m.join.get()) else {
+    let Some(arm) = mod_draimhorizon::pat::pose_for(m.core.id, m.core.join.get()) else {
         return;
     };
     let left = arm.left.unwrap_or_else(|| m.main_arm_left());

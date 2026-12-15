@@ -1,16 +1,11 @@
-# Render parity with Horizon: patting arm pose in third person.
-
-# The `mobs` module of sunrise_client_lib cannot be patched by the launcher (E0252/E0432 in the
-# generated copy), so the pose is blended in the game crate's humanoid observer instead: it runs
-# once per humanoid setupAnim, before the arm pose, with the mob and its Poses. Sunrise builds
-# that observer only while a mod listens to `humanoid_setup_anim`, so smod/lib.rs must
-# register a no-op listener for it (see the note in the report).
+# Match Horizon's final pose pass. The Dev simulation crate exposes both the model
+# and its join sequence. The public humanoid event only supplies the entity id.
 [injection.pat-arm]
-target = "sunrise_client::game::humanoid_setup_anim::<Game<'_> as HumanoidSetup>::before_arm_pose"
+target = "sunrise_sim::mobs::anim::setup"
 kind = "RETURN"
 helper = "pat_pose_hook.rs"
 bindings = [
   { name = "_value", ty = "()", value = "$value" },
-  { name = "m", ty = "&sunrise_client::mobs::Mob", value = "mob" },
-  { name = "p", ty = "&mut sunrise_client::mobs::anim::Poses", value = "&mut *poses" },
+  { name = "m", ty = "&crate::mobs::Mob", value = "m" },
+  { name = "p", ty = "&mut crate::mobs::anim::Poses", value = "&mut *p" },
 ]
