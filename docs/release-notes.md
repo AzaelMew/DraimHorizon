@@ -8,6 +8,8 @@ Seed Map no longer contains a built-in world seed. Open the native Seed Map to e
 
 Sunrise exposes the same session selection in **J → World seed**. Enter the number and choose **Apply / clear**. Empty input clears it. The public Sunrise prediction renderer is still being ported: configuring a seed does not claim that the disabled generator is restored. The retained native worker receives the selected seed and scopes its replies to it. Changing the seed cancels old work, clears the image and replaces the engine inside that same bounded worker; rapid edits never spawn a thread per seed. Structure placement uses that same seed. Found-POI files keep their existing seed-specific paths and format and are not deleted; no found marks are loaded or exchanged without an explicit seed.
 
+Experimental ore prediction uses the same explicit seed selection. Without it, prediction waits for input; clearing or changing it cancels old work, clears predicted marks and invalidates the generator cache. Ordinary loaded-chunk highlighting does not require a seed.
+
 ### Pinned Sunrise native-route join workaround
 
 On Sunrise Dev `814d486`, installing TP1 activated the built-in GeckoLib library in the owner's native profile. GeckoLib declares required client animation payloads that Horizon SMP does not advertise. The client refused the join with `incompatible payload geckolib:block_entity_anim_trigger (Play): Missing`, local declaration present, peer absent.

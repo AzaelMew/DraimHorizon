@@ -2,6 +2,8 @@
 
 ## 1.1.0
 
+- Bind experimental ore predictions to the explicitly selected world seed, invalidate generators and results after seed changes, and require input before prediction. Loaded-chunk highlighting remains independent of a seed.
+
 - Read loaded client chunks through Sunrise's side-shared Host::chunk API for minimap terrain and cave-light detection; the previous server-only lookup returned no snapshots on a client.
 
 - Suppress the independently drawn focused vanilla chat history on Sunrise through the public placement event while preserving the chat input, widgets and vanilla mode. The modern cards still replace the HUD chat slot.
