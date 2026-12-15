@@ -247,6 +247,8 @@ class FlatPackageTests(unittest.TestCase):
                 entry = (package["project"] / "src/lib.rs").read_text(encoding="utf-8")
                 self.assertEqual(entry.count("public_inventory_helpers::tick(host)"), 1)
                 self.assertIn("public_inventory_helpers::reset()", entry)
+                screen_init = entry.split("fn screen_init_post(", 1)[1].split("fn screen_closing(", 1)[0]
+                self.assertIn("public_inventory_helpers::reset()", screen_init)
 
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():

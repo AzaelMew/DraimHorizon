@@ -94,6 +94,8 @@ impl Hooks for Mod {
         }
     }
     fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        // A screen can open and close between ticks; manual item moves must not look consumed.
+        public_inventory_helpers::reset();
         public_chat_view::screen_shown(event.screen, true);
         public_inventory_search::shown(host, event.screen);
         if event.screen.id == "chat" && host.on("draimhorizon") {
