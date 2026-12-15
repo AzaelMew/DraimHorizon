@@ -263,9 +263,9 @@ mod tests {
         field(&mut Ui { canvas: &mut canvas, measure: &Font, prefs: style::Preferences::default() }, [24.0, 50.0, 70.0, 22.0], &input, true, "X: ", [0.0; 2]);
         let ops = canvas.finish();
         let (clip, children) = ops.iter().find_map(|op| match op { Op::Scope { scissor: Some(clip), children, .. } => Some((clip, children)), _ => None }).unwrap();
-        assert!(children.iter().any(|op| matches!(op, Op::Text { text, .. } if text.ends_with("точки") && text.chars().count() < input.value.chars().count())));
+        assert!(children.iter().any(|op| matches!(op, Op::Text { text, .. } if !text.is_empty() && input.value.ends_with(text) && text.chars().count() < input.value.chars().count())));
         for op in children { if let Op::Fill { rect, .. } = op {
-            assert!(rect[0] >= clip[0] && rect[0] + rect[2] <= clip[2]);
+            assert!(rect[0] >= clip[0] && rect[0] + rect[2] <= clip[0] + clip[2]);
         }}
         assert!(children.iter().any(|op| matches!(op, Op::Fill { rect, .. } if rect[2] == 1.0)));
     }
