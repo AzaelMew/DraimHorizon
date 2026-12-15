@@ -249,10 +249,22 @@ worker; jobs and results carry the account, world epoch, server, path, scope
 and a fresh generation, so a stale or failed result never touches another
 instance. Each tick adopts the live instance before applying completed disk
 results, and rechecks the live host owner before restoring claims or sending
-the initial refresh. A failed or unaccepted save keeps its latest snapshot
-pending with backed-off retry and an explicit warning; a scope exit hands the
-latest snapshot to the worker or the bounded deferred queue, which later ticks
-retry. Typed
+the initial refresh. A failed or unaccepted live save keeps its latest snapshot
+pending with backed-off retry and an explicit warning. A scope exit queues its
+latest snapshot in a bounded exit queue coalesced by exact path/scope (at most
+4 distinct scopes): the snapshot stays tracked until the worker confirms the
+write, failed exit saves retry with bounded 1-30 s backoff and explicit
+diagnostics, and a re-entered path waits to enqueue its Load until that exit
+snapshot is confirmed, so the loaded cache cannot predate it. If four distinct
+scopes already occupy the exit queue, the oldest is evicted with an explicit
+diagnostic; this policy does not retain every snapshot.
+
+The old native `claim_memory` controller/storage remains compiled in the full
+package. Its tick hook is refused, so only the public path runs on Sunrise
+today, but that refusal is not a permanent writer-ownership solution: native
+memory readers/writers need a shared ownership shim before full native
+acceptance. Native command/evidence handlers and the remaining
+capture/map/input gates stay retained. Typed
 `/claim`, `/unclaim` and `/claims` cannot be observed: they neither mutate the
 directory immediately nor protect their replies, and the record updates on the
 next refresh. Single player has no remote scope in this adapter, the public
