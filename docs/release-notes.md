@@ -1,5 +1,10 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise chat and request cards now own their public rendering paths. Chat stays
+hidden with F1 unless its input screen is open, and Chat Hidden still hides it
+while typing. Capture, nickname completion and native input layout remain
+separate migration work.
+
 Sunrise teleport/trade cards and pending answers now expire on account, server
 or world changes. The public auto-trust sender remains disconnected until typed
 `/untrust` can preserve manual revocations; the existing native controller is

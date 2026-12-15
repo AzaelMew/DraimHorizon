@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Replace Sunrise's legacy chat drawing callback with the public feed and request-card renderers. Preserve modern-off, hidden chat, commands-only visibility and F1 behavior while retaining separate capture/input migration gates.
+
 - Bind Sunrise request cards and bounded queued answers to the exact account, server and world. Keep the public auto-trust sender disconnected until typed manual revocations are preserved; retain the native controller and grants.
 
 - Port read-only Sunrise inventory search to public screen events and item decorations, preserving bounded UTF-8 editing, Ctrl-F, clipboard, result counts, commerce exclusions and item highlighting. Keep Horizon's native adapter and manual sorting controls.

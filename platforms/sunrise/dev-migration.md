@@ -45,7 +45,8 @@ be assigned according to the state and methods they use, rather than a filename 
 
 ## Lifecycle and menu boundaries
 
-The old package has 64 mixin rows absent from the SDK's replaceable-function index.
+The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
+After the approved automation removal and implemented public replacements, 41 retained rows remain.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
 `crate::game::ClientGame` for readability.
@@ -62,17 +63,17 @@ Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK re
 Same-name candidates are diagnostic evidence, not equivalent replacements. Do not remove failed
 rows, weaken the SDK gate or retarget to a different function merely to make validation pass.
 
-The 64 remaining rows cannot be retired as one generic lifecycle/menu replacement. In particular:
+The remaining rows cannot be retired as one generic lifecycle/menu replacement. In particular:
 
 | Legacy callback | Behavior that must survive before retiring it |
 | --- | --- |
-| `connect` / `disconnect` (`reset.rs`) | Cancels navigation, construction, capture, verification, mining, inventory and map state as well as relay/chat state |
-| `social-tick` (`tick.rs`) | Drives workshop, construction, navigation, ghosts, capture and verification in addition to the public relay tick |
-| `menu-open` | Dispatches trades, waypoint, map, navigation, ore and patting keys as well as J |
+| `connect` / `disconnect` (`reset.rs`) | Clears manual helpers, capture, verification, inventory, claim, map and chat state as well as relay state |
+| `social-tick` (`tick.rs`) | Drives schematic ghosts, capture and verification in addition to the public relay tick |
+| `menu-open` | Dispatches trades, waypoint, map, ore and patting keys as well as J |
 | `menu-frame` | Migrates old key defaults and drives native client/patting frame controllers |
 | `menu-render` | Draws commerce, container overlays, map, inventory editor, waypoint popup and settings as well as the new public menu |
 | Chat capture hooks | Deliver economy, claim replies, auto-trust, claim observations and teleport requests in addition to cards/history |
-| Mining/navigation/Baritone hooks | Intercept input and observe server acknowledgements at their original event, not after rendering |
+| Manual helper and inventory hooks | Preserve Auto Eat, Auto Tools, Auto Click, sorting and manual interaction at their original events |
 
 The approved `finish_render_frame` bridge can supply owned snapshots and deferred operations,
 but it cannot replace cancellation, pre-render drawing or tick-exact input. Its separate spike
@@ -80,7 +81,7 @@ does not validate the full package. The production foundation now lives in `over
 and `overlay/crate/frame_bridge.rs`: it independently reads enable/account/server/world epoch at
 execution, peeks the original partial ticks, expires commands/samples after 500 ms and releases its
 lock before game calls. Its explicit native rows are compiled in the isolated registry probe;
-the 64 unported legacy rows remain in the full package gate. Public screen, input, chat and packet callbacks must retain
+the retained legacy rows remain in the full package gate. Public screen, input, chat and packet callbacks must retain
 the corresponding behavior; missing handlers cannot be hidden by dropping their native rows.
 
 ## Next implementation boundary
