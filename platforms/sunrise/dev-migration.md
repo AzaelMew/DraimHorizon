@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved automation removal and implemented public replacements, 42 retained rows remain.
+After the approved automation removal and implemented public replacements, 41 retained rows remain.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
 `crate::game::ClientGame` for readability.
@@ -85,6 +85,29 @@ the retained legacy rows remain in the full package gate. Public screen, input, 
 the corresponding behavior; missing handlers cannot be hidden by dropping their native rows.
 
 ## Next implementation boundary
+
+`visibility-models` has no verified public replacement on the pinned build.
+`creatures_client::living_draw::ClientGame::living_geometry` evaluates
+`LivingVisibility::skips` before `mod_render_pre`, so `render_living_pre` never
+sees an ordinary invisible mob. `LivingVisibility::of` and
+`ClientGame::other_creature_geometry` are explicitly refused by the SDK (no
+replacement slot); `living_geometry` is also refused. A render-state modifier
+runs later and cannot restore a body skipped there. Server-side
+`living_visibility` changes targeting visibility, not model drawing. Keep the
+native gate until a renderer can preserve real metadata/effects, opaque body
+rendering, resource-pack poses, depth, camera exclusions and culling. Neither
+mutating live invisibility flags nor revealing through walls is a replacement.
+
+Nickname preparation no longer needs `chat_key_code`: the native frame bridge
+publishes full-roster names through a small child of the chat module, where it
+can check private chat-search state and command permission. The existing
+`ChatScreen::update_command_info` hook computes matches from its current input;
+native Tab/navigation remains intact. Idle, non-draft inputs refresh through
+the screen's public edit callback without changing text/caret/selection; a
+visible list is left alone. Unsupported commands never use that refresh path.
+Names are owner-bound and expire after 500 ms; public frame-pre also refreshes
+the bridge's account/server/world owner. The registry probe compiles both native
+hooks and all three supporting modules. Input-layout and capture rows remain.
 
 The approved native frame bridge also reads `Remote.listed` and resolves every
 listed UUID through `Remote.tab_players`. This is the same membership source as

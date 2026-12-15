@@ -100,6 +100,7 @@ impl Hooks for Mod {
         }
     }
     fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
+        if event.screen.id == "chat" { suggest::reset(); }
         public_chat_view::screen_shown(event.screen, false);
         public_translation_editor::closing(event.screen);
         public_menu::closing(event.screen);
@@ -182,6 +183,7 @@ impl Hooks for Mod {
         camera_zoom::turn(host, &mut event.x, &mut event.y);
     }
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
+        frame_bridge::tick(&*host);
         camera_zoom::frame(&*host, event.elapsed);
     }
     // The wheel steps the zoom factor while zoomed, in place of the hotbar.
@@ -258,6 +260,10 @@ impl Hooks for Mod {
         else { mod_api::Flow::Continue }
     }
     fn screen_key_pressed_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> mod_api::Flow {
+        // Ctrl-F changes the game's private chat-search state during this event.
+        // Drop old names before the native screen updates its new query.
+        if event.screen.id == "chat" && ((event.key == "key.keyboard.f" && event.modifiers & 2 != 0)
+            || matches!(event.key, "key.keyboard.enter" | "key.keyboard.kp.enter")) { suggest::reset(); }
         if public_inventory_search::key(&*host, event.screen, event.key, event.modifiers)
             || public_menu::key(&*host, event.screen, event.key) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
@@ -274,6 +280,7 @@ impl Hooks for Mod {
     }
     fn client_level_unload(&self, host: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
         frame_bridge::reset();
+        suggest::reset();
         public_minimap::reset(host);
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();

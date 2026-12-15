@@ -35,6 +35,7 @@ pub fn frame(game: &mut crate::game::ClientGame<'_>) {
         });
         if scope(game).as_ref() == Some(owner) { bridge::publish_roster(owner, rows); }
     }
+    crate::game::client_side::chat::draimhorizon_nicknames::publish(game, actual.as_ref());
     if let Some(operation) = bridge::take_operation(actual.as_ref()) {
         // A second actual-game check is adjacent to the call; no lock is held across game hooks.
         if scope(game).as_ref() == Some(&operation.scope) {

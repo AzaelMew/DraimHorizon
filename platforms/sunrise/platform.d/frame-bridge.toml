@@ -1,5 +1,5 @@
 # The approved native read/operation bridge. Other hook rows remain until their behavior is ported.
-independent_sources = ["native_bridge/frame.rs", "native_bridge/ops.rs", "native_bridge/hook.rs"]
+independent_sources = ["native_bridge/frame.rs", "native_bridge/ops.rs", "native_bridge/hook.rs", "native_bridge/nicknames.rs"]
 
 [injection.frame-bridge]
 target = "sunrise_client_gameplay::game::native_hooks::render_frame_post::crate::game::ClientGame<'_>::finish_render_frame"
@@ -22,4 +22,10 @@ source = "native_bridge/ops.rs"
 
 [smod]
 registry_probe_mixins = ["frame-bridge", "chat-nickname-suggestions"]
-registry_probe_modules = ["frame-bridge-sample", "frame-bridge-ops"]
+registry_probe_modules = ["frame-bridge-sample", "frame-bridge-ops", "nickname-session"]
+
+[[module]]
+id = "nickname-session"
+file = "crates/sunrise-client-gameplay/src/game/interface/chat.rs"
+name = "draimhorizon_nicknames"
+source = "native_bridge/nicknames.rs"

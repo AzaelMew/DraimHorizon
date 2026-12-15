@@ -2,7 +2,8 @@ fn claim_borders_nickname_suggestions(screen: &mut ChatScreen, m: &Measure) -> s
     // Player names for the commands that take one, filtered by the text the screen holds right now. The
     // list is built and shown in this update; any other input, or no match, takes the vanilla update.
     let input = &screen.input;
-    if input.cursor == input.value.chars().count()
+    if screen.layout == SuggestLayout::CHAT && screen.abilities.send_commands
+        && input.cursor == input.value.chars().count()
         && input.highlight == input.cursor
         && !(screen.keep_suggestions && screen.suggestions.is_some())
     {

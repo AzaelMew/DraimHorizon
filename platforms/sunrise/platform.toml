@@ -121,15 +121,6 @@ reason = "only the two Horizon login-brand hooks use it; Sunrise drops both (see
 pattern = 'sunrise_client::mobs::anim::claim_borders_pat_pose as pose'
 replace = 'mod_draimhorizon::pat as pose'
 [[rewrite]]
-# Sunrise applies the list inside the chat screen's own update (the chat-nickname-suggestions hook), computed from the
-# text it holds then: the game only publishes the online names and its filter while the chat may list them.
-pattern = 'let Some\(names\) = game\.remote_online_names\(\) else \{\s*return;\s*\};'
-replace = '''let Some(names) = game.remote_online_names() else {
-        return;
-    };
-    mod_draimhorizon::suggest::publish_nicknames(model::nickname_suggestions, &names);'''
-files = ["chat_view.rs"]
-[[rewrite]]
 pattern = 'screen\.draimhorizons_nickname_list\(&Measure\(&game\.gui\.atlas\.font\), start, names, force\);'
 replace = 'let _ = (&Measure(&game.gui.atlas.font), screen, start, names, force);'
 files = ["chat_view.rs"]

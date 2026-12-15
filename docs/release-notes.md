@@ -1,5 +1,11 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise nickname completion uses the complete session-owned roster for supported
+player-name commands. Native ChatScreen still owns selection, Tab cycling and
+the caret. Search mode, command restrictions, session changes and a stopped
+bridge discard the mod's suggestions. The native SDK probe now compiles the
+private chat-state reader as well as the frame and screen-update hooks.
+
 Friends search and relay discovery use the complete server-listed player roster
 from the guarded native bridge, including players beyond the first 80 Tab rows.
 It refreshes every 200 ms and expires after 500 ms. At most 2048 valid profiles

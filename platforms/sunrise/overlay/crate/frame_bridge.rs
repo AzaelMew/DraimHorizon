@@ -184,6 +184,13 @@ pub fn roster(host: &dyn ClientHost) -> Option<Roster> {
     bridge(|b| b.read_roster(actual.as_ref(), Instant::now()))
 }
 
+/// Read-only identity for lower-crate callbacks; public tick and frame-pre refresh it.
+pub fn active_scope() -> Option<Scope> { bridge(|b| b.active.clone()) }
+
+pub fn roster_for(actual: &Scope) -> Option<Roster> {
+    bridge(|b| b.read_roster(Some(actual), Instant::now()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
