@@ -29,6 +29,7 @@ impl Hooks for Mod {
         );
         if changed {
             pat::publish_hand(None);
+            public_teleport::reset();
         }
         if let Some(session) = current.as_ref() {
             public_session::initialize(host, session);

@@ -553,7 +553,7 @@ pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Te
         // An exact server request becomes a card; a teleport request is not also a chat card,
         // as natively, while a trade request keeps its chat line.
         if system && let Some((_, accept, _)) = crate::teleport::parse(&line) {
-            crate::public_teleport::capture(&line);
+            crate::public_teleport::capture(host, &line);
             if !accept.starts_with("trade ") {
                 return false;
             }

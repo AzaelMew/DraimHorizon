@@ -18,23 +18,57 @@ use std::{
 
 const ID: &str = "draimhorizon";
 const LIFETIME_MS: u64 = 60_000;
+const COMMAND_LIMIT: usize = 4;
+const COMMAND_TTL: std::time::Duration = std::time::Duration::from_millis(500);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Owner {
+    account: u128,
+    server: String,
+    epoch: u64,
+}
+
+fn live_owner(host: &dyn ClientHost) -> Option<Owner> {
+    if !host.on(ID) { return None; }
+    let server = host.client_session().client_server()?;
+    let address = server.address?;
+    if server.integrated_local || !crate::runtime::is_horizon_smp(&address) { return None; }
+    let player = host.local_player()?;
+    Some(Owner { account: player.uuid(), server: address.to_owned(), epoch: player.entity().epoch().get() })
+}
+
+struct Answer {
+    owner: Owner,
+    command: String,
+    at: Instant,
+}
 
 struct State {
+    owner: Option<Owner>,
     requests: model::Requests,
     clock: Instant,
     hits: Vec<([f32; 4], u64, bool)>,
     viewport: [f32; 2],
-    commands: VecDeque<String>,
+    commands: VecDeque<Answer>,
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
+            owner: None,
             requests: model::Requests::default(),
             clock: Instant::now(),
             hits: Vec::new(),
             viewport: [0.0; 2],
             commands: VecDeque::new(),
+        }
+    }
+}
+
+impl State {
+    fn observe(&mut self, next: Option<Owner>) {
+        if self.owner != next {
+            *self = Self { owner: next, ..Self::default() };
         }
     }
 }
@@ -56,36 +90,38 @@ pub fn reset() {
 }
 
 /// A server line: true when it is an exact request, which now has a card.
-pub fn capture(line: &str) -> bool {
+pub fn capture(host: &dyn ClientHost, line: &str) -> bool {
+    let owner = live_owner(host);
     state(|s| {
+        s.observe(owner);
+        if s.owner.is_none() { return false; }
         let now = now(s);
         s.requests.capture(line, now)
     })
 }
 
-fn on_horizon(host: &dyn ClientHost) -> bool {
-    host.client_session()
-        .client_server()
-        .and_then(|server| server.address)
-        .is_some_and(|address| crate::runtime::is_horizon_smp(&address))
-}
-
 /// The client tick: sends the chosen answers, only while still on Horizon SMP.
 pub fn tick(host: &mut dyn ClientHost) {
-    if !host.on(ID) || !on_horizon(&*host) {
-        reset();
-        return;
-    }
-    let commands = state(|s| s.commands.drain(..).collect::<Vec<_>>());
-    for command in commands {
-        if let Err(error) = host.send_chat(&format!("/{command}")) {
+    let owner = live_owner(&*host);
+    let commands = state(|s| {
+        s.observe(owner);
+        s.commands.drain(..).collect::<Vec<_>>()
+    });
+    for answer in commands {
+        // Recheck immediately before each effect, outside the state mutex.
+        if answer.at.elapsed() > COMMAND_TTL || live_owner(&*host).as_ref() != Some(&answer.owner) {
+            continue;
+        }
+        if let Err(error) = host.send_chat(&format!("/{}", answer.command)) {
             eprintln!("[DraimHorizon] request answer not sent: {error}");
         }
     }
 }
 
 pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
-    if !host.on(ID) || host.hud_mode() != HudMode::AllVisible || !on_horizon(host) {
+    let owner = live_owner(host);
+    state(|s| s.observe(owner.clone()));
+    if owner.is_none() || host.hud_mode() != HudMode::AllVisible {
         state(|s| s.hits.clear());
         return;
     }
@@ -109,10 +145,17 @@ pub fn draw(host: &dyn ClientHost, draw: &mut dyn DrawContext) {
             measure: &measure,
             prefs,
         };
-        state(|s| {
+        // Font/texture reads during painting may call the host; never hold State across them.
+        let (requests, at) = state(|s| {
             let now = now(s);
-            s.viewport = viewport;
-            s.hits = paint(&mut ui, &s.requests, now, cursor, language);
+            (s.requests.entries.clone(), now)
+        });
+        let mut snapshot = model::Requests::default();
+        snapshot.entries = requests;
+        let hits = paint(&mut ui, &snapshot, at, cursor, language);
+        if live_owner(host) != owner { return Ok(()); }
+        state(|s| {
+            if s.owner == owner { s.viewport = viewport; s.hits = hits; }
         });
         gui_canvas::replay(&recording.finish(), canvas);
         Ok(())
@@ -184,10 +227,13 @@ fn paint(
 
 /// A left click on the chat screen: true when it hit a card button, whose answer is queued.
 pub fn pressed(host: &dyn ClientHost, screen: &ScreenView<'_>, button: i32) -> bool {
-    if !host.on(ID) || screen.id != "chat" || button != 0 {
+    let owner = live_owner(host);
+    if owner.is_none() || screen.id != "chat" || screen.mod_screen.is_some() || button != 0 {
+        state(|s| s.observe(owner));
         return false;
     }
     state(|s| {
+        if s.owner != owner { s.observe(owner); return false; }
         if s.viewport != [screen.rect[2], screen.rect[3]] {
             return false;
         }
@@ -200,8 +246,9 @@ pub fn pressed(host: &dyn ClientHost, screen: &ScreenView<'_>, button: i32) -> b
             return false;
         };
         let now = now(s);
+        if s.commands.len() >= COMMAND_LIMIT { return true; }
         if let Some(command) = s.requests.choose(id, accept, now) {
-            s.commands.push_back(command);
+            s.commands.push_back(Answer { owner: s.owner.clone().unwrap(), command, at: Instant::now() });
         }
         true
     })
@@ -216,6 +263,26 @@ mod tests {
     impl Measure for Fixed {
         fn width(&self, text: &str) -> f32 {
             text.chars().count() as f32 * 6.0
+        }
+    }
+
+    #[test]
+    fn account_server_world_and_disconnect_drop_requests_hits_and_queued_answers() {
+        let first = Owner { account: 1, server: "horizon.example".into(), epoch: 2 };
+        let mut account = first.clone(); account.account = 9;
+        let mut server = first.clone(); server.server = "other.example".into();
+        let mut world = first.clone(); world.epoch = 3;
+        for next in [Some(account), Some(server), Some(world), None] {
+            let mut s = State::default();
+            s.observe(Some(first.clone()));
+            s.requests.capture("Zen0g asks to teleport to you: /tpaccept Zen0g or /tpdeny Zen0g.", 0);
+            s.hits.push(([0.0, 0.0, 20.0, 20.0], 1, true));
+            s.commands.push_back(Answer { owner: first.clone(), command: "tpaccept Zen0g".into(), at: Instant::now() });
+            s.observe(Some(first.clone()));
+            assert_eq!(s.requests.entries.len(), 1);
+            s.observe(next.clone());
+            assert_eq!(s.owner, next);
+            assert!(s.requests.entries.is_empty() && s.hits.is_empty() && s.commands.is_empty());
         }
     }
 
