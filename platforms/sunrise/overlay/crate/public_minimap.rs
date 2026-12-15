@@ -418,7 +418,7 @@ pub fn tick(host: &mut dyn ClientHost) {
         s.shown = Some(shown);
         Some((pixels, s.texture, scanned_tiles))
     });
-    let Some((pixels, created, scanned_tiles)) = image else {
+    let Some((pixels, existed, scanned_tiles)) = image else {
         return;
     };
     if !scanned_tiles.is_empty() {
@@ -427,22 +427,37 @@ pub fn tick(host: &mut dyn ClientHost) {
     let Some(id) = texture_id() else {
         return;
     };
-    // Uploaded outside the lock: the host call can be slow.
-    let uploaded = if created {
+    // Uploaded outside the lock: the host call can be slow. `existed` is the previous allocation
+    // flag; success is tracked only on an Ok result, and a lost/unknown device returns to create.
+    let uploaded = if existed {
         host.update_dynamic_texture(&id, SIZE as u32, SIZE as u32, &pixels)
     } else {
         host.create_dynamic_texture(&id, SIZE as u32, SIZE as u32, 1, &pixels)
     };
+    let uploaded_ok = uploaded.is_ok();
+    let allocation_kept = match &uploaded {
+        Ok(()) => true,
+        Err(mod_api::DynamicTextureError::Unknown)
+        | Err(mod_api::DynamicTextureError::Unavailable)
+        | Err(mod_api::DynamicTextureError::NotOwned) => false,
+        Err(mod_api::DynamicTextureError::NameTaken) => true,
+        Err(_) => existed,
+    };
+    // A successful create must still be released if the owner changed before the upload result
+    // was recorded; reset() releases only when this flag is set.
+    if uploaded_ok {
+        state(|s| s.texture = true);
+    }
     if owner(&*host).as_ref() != Some(&expected_owner) {
         reset(host);
         return;
     }
     state(|s| {
         if same_scope(s.scope.as_ref(), &expected_owner, &expected_dimension) {
-            s.texture = uploaded.is_ok() || created;
-            if uploaded.is_err() {
-                // An old allocation can still contain the previous world's image.
-                // Keep it allocated for a later update, but do not draw it.
+            s.texture = allocation_kept;
+            if !uploaded_ok {
+                // An old allocation can still contain the previous world's image: hide it; a
+                // lost allocation clears the flag so the next attempt creates it again.
                 s.shown = None;
             }
         }
