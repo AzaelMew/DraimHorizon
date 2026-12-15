@@ -800,6 +800,22 @@ class PublicApiCheckTests(unittest.TestCase):
                 compile.assert_not_called()
 
 class StageAdaptationTests(unittest.TestCase):
+    def test_split_sunrise_entry_build_keeps_parity_generator_and_refuses_unfrozen_api(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = write(root, "crates/sunrise-client/build.rs", 'fn main() { sunrise_game_discovery::parity_fixtures::write_crate_table(&manifest, &out); }\n')
+            source = write(root, "crates/sunrise-client/src/lib.rs", "// split entry\n")
+            original = script.read_text()
+            sunrise.prepare_build(root)
+            self.assertEqual(script.read_text(), original)
+            source.write_text('include!(concat!(env!("OUT_DIR"), "/game_modules.rs"));\n')
+            with self.assertRaisesRegex(SystemExit, "generated API includes"):
+                sunrise.prepare_build(root)
+            source.write_text("// split entry\n")
+            script.write_text("fn main() {}\n")
+            with self.assertRaisesRegex(SystemExit, "build.rs changed"):
+                sunrise.prepare_build(root)
+
     def test_launcher_spellings_are_retargeted_for_the_source_stage_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

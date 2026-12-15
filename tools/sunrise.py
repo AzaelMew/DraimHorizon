@@ -1435,6 +1435,15 @@ def prepare_build(modded):
     source for the mixin tool; the pasted copies are the source of truth for this check."""
     script = modded / "crates" / CLIENT / "build.rs"
     text = script.read_text(encoding="utf-8")
+    if S == "sunrise" and "sunrise_mod_api_gen::generate" not in text:
+        # Split Dev keeps API generation in the gameplay crates. This entry crate
+        # only generates parity fixtures; none of its pasted includes need freezing.
+        if "sunrise_game_discovery::parity_fixtures::write_crate_table" not in text:
+            raise SystemExit("sunrise-client/build.rs changed: update prepare_build")
+        for path in (modded / CLIENT_SRC).rglob("*.rs"):
+            if any(match["name"] in INLINED for match in INCLUDE.finditer(path.read_text(encoding="utf-8"))):
+                raise SystemExit("Sunrise entry crate still has generated API includes")
+        return
     call = re.search(rf"    {S}_mod_api_gen::generate\([^;]*\)\s*\.expect\(\"generating native mod API\"\);\n", text)
     if call is None:
         raise SystemExit(f"{CLIENT}/build.rs changed: update prepare_build")
