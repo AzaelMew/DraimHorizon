@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved automation removal and implemented public replacements, 41 retained rows remain.
+After the approved automation removal and implemented public replacements, 42 retained rows remain.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
 `crate::game::ClientGame` for readability.
@@ -118,6 +118,10 @@ only builtin items: later content-mod items use visible live menu slot boxes for
 their borders instead. Hidden/covered slots are never painted by this fallback.
 Recipe-book icons for later content-mod items outside the menu have no global
 decoration listener in the pinned API and remain an explicit acceptance gap.
+The native decoration acceptance row and module are retained until that gap is
+closed. Generic helpers no longer call the old input controller twice; retaining
+the SDK row is a mandatory completion gate, not a claim that the old native body
+already compiles on Dev.
 
 `economy-hide-sidebar` is replaced by public `gui_layer_pre` for the exact
 `minecraft:scoreboard_sidebar` layer. Native and public paths use the same

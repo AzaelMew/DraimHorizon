@@ -180,7 +180,7 @@ class FlatPackageTests(unittest.TestCase):
             self.assertEqual([(b["name"], b["value"]) for b in hook["bindings"]],
                              [("screen", "&mut *self"), ("m", "m")])
 
-    def test_inventory_search_retirement_keeps_other_native_inventory_controllers(self):
+    def test_inventory_search_keeps_the_native_acceptance_row_until_full_item_coverage(self):
         for platform, package in self.each():
             native = package["manifest"]["native"]
             hooks = {row["id"] for row in native["mixin"]}
@@ -189,12 +189,12 @@ class FlatPackageTests(unittest.TestCase):
                 self.assertIn("inventory-search-highlight", hooks)
                 self.assertIn("inventory-search", modules)
                 continue
-            self.assertNotIn("inventory-search-highlight", hooks)
-            self.assertNotIn("inventory-search", modules)
+            self.assertIn("inventory-search-highlight", hooks)
+            self.assertIn("inventory-search", modules)
             self.assertIn("inventory-tools-below-items", hooks)
             self.assertIn("inventory-sort-view", modules)
             for row in native["mixin"]:
-                if "helper" in row:
+                if "helper" in row and row["id"] != "inventory-search-highlight":
                     source = (package["project"] / row["helper"]).read_text(encoding="utf-8")
                     self.assertNotIn("claim_borders_inventory_search_view::", source, row["id"])
 
