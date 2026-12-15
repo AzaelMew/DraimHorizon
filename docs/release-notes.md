@@ -1,5 +1,11 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise Auto Totem and hotbar refill now use public client ticks and normal menu
+swaps. Both stay off until enabled. Refill watches only the last item of a stack,
+keeps its three-second window and yields to a missing offhand totem. Screens,
+account/world/menu changes and disabling the mod discard observations. Auto Eat,
+Auto Tools and Auto Click retain their independent input migration gates.
+
 Show Invisible Entities is removed from Sunrise, including its menu control and
 native rendering modules. Horizon retains the feature. Existing preferences are
 preserved; Sunrise does not read or write this setting.

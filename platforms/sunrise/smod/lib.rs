@@ -35,6 +35,7 @@ impl Hooks for Mod {
             public_session::initialize(host, session);
         }
         public_relay::tick(host);
+        public_inventory_helpers::tick(host);
         public_chat::tick(&*host);
         public_outgoing::tick(host);
         public_translation_editor::tick(host);
@@ -285,6 +286,7 @@ impl Hooks for Mod {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
         public_inventory_search::reset();
+        public_inventory_helpers::reset();
         public_chat::level_unload();
         public_claims::leave();
         public_teleport::reset();

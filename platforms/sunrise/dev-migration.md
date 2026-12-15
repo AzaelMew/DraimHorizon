@@ -86,6 +86,19 @@ the corresponding behavior; missing handlers cannot be hidden by dropping their 
 
 ## Next implementation boundary
 
+Auto Totem and hotbar refill use public client ticks and `MenuRef::click` Swap
+operations, preserving the existing opt-in settings, totem priority, 350 ms swap
+gap and three-second last-item refill window. A single bounded settings worker
+reads the existing files; no schema or paths change. The controller checks the
+exact account/world epoch/menu, the 46-slot player layout and matching inventory
+contents, then rechecks the owner and contents immediately before the normal
+predicted click without holding its mutex. Screens/unload/owner changes clear
+observations; the native frame bridge also clears them while the mod is disabled,
+when public listeners may stop. The generated native helper now retains only
+Auto Tools and its independent Auto Click code. No input acceptance row is
+retired: Auto Eat, Tools/Click and manual schematic keys still need their own
+verified event boundaries.
+
 The owner removed Show Invisible Entities from Sunrise on 2026-12-15. Its
 `visibility-models` row, three renderer/policy modules and menu control are
 omitted only on Sunrise; Horizon and saved preferences are preserved. The

@@ -225,6 +225,29 @@ class FlatPackageTests(unittest.TestCase):
                 self.assertIn("show_invisible_entities: false", client)
                 self.assertIn("This feature is disabled on Sunrise.", client)
 
+    def test_public_inventory_helpers_do_not_run_twice_or_remove_input_gates(self):
+        for platform, package in self.each():
+            native = package["manifest"]["native"]
+            modules = {row["id"]: row for row in native["module"]}
+            hooks = {row["id"] for row in native["mixin"]}
+            helper = (package["project"] / modules["helpers"]["source"]).read_text(encoding="utf-8")
+            for hook in ("qol-input-before", "qol-input-after"):
+                self.assertIn(hook, hooks)
+            if platform == "horizon":
+                self.assertIn("static WATCH", helper)
+                self.assertIn("Helper::Totem", helper)
+                self.assertIn("Helper::Fill", helper)
+            else:
+                self.assertNotIn("static WATCH", helper)
+                self.assertNotIn("Helper::Totem", helper)
+                self.assertNotIn("Helper::Fill", helper)
+                self.assertIn("Helper::Tools", helper)
+                self.assertIn("fn on(", helper)
+                self.assertIn("fn autoclick(", helper)
+                entry = (package["project"] / "src/lib.rs").read_text(encoding="utf-8")
+                self.assertEqual(entry.count("public_inventory_helpers::tick(host)"), 1)
+                self.assertIn("public_inventory_helpers::reset()", entry)
+
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():
             manifest_name = package_flat.PLATFORMS[platform]["manifest"]

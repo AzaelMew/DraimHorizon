@@ -14,6 +14,8 @@ pub fn scope(game: &crate::game::ClientGame<'_>) -> Option<mod_draimhorizon::fra
 
 pub fn frame(game: &mut crate::game::ClientGame<'_>) {
     use mod_draimhorizon::frame_bridge as bridge;
+    // Public listeners may stop while disabled; never retain an old refill observation.
+    if !game.on("draimhorizon") { mod_draimhorizon::public_inventory_helpers::reset(); }
     let actual = scope(game);
     let sample = actual.as_ref().and_then(|scope| {
         let player = game.common.player.as_ref()?;
