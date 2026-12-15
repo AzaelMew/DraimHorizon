@@ -309,6 +309,13 @@ class FlatPackageTests(unittest.TestCase):
             if row["file"] == "crates/horizon-client/src/game.rs":
                 self.assertNotIn(row["name"], game_modules)
 
+    def test_horizon_ghost_frame_preserves_the_render_environment(self):
+        horizon = self.packages["horizon"]
+        hook = next(row for row in horizon["manifest"]["native"]["mixin"] if row["id"] == "ghost-world-drawn")
+        source = (horizon["project"] / hook["helper"]).read_text(encoding="utf-8")
+        self.assertIn("look: world.look,", source)
+        self.assertNotIn("WorldLook::default", source)
+
     def test_horizon_map_images_use_the_mod_atlas_and_reupload_after_a_reset(self):
         horizon = self.packages["horizon"]
         native = horizon["manifest"]["native"]

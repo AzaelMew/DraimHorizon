@@ -2,6 +2,8 @@
 
 ## 1.1.0
 
+- Preserve the frame's real WorldLook in the Horizon ghost-render adapter, fixing the native launcher's missing-look build error. Compile the separate modified render crate during source checks.
+
 - Replace the built-in Seed Map world seed with explicit, blank-by-default session input. Add Sunrise J World seed controls and a native seed-entry form, refuse invalid 64-bit values, bind predictions and found POIs to the chosen seed, cancel old workers and retain existing saved POI files. The full Sunrise generator remains migration work.
 - Document the owner-confirmed Horizon SMP join workaround for pinned Sunrise Dev's native route: disable unused built-in GeckoLib using its normal mod switch when its required animation payload is absent on the server. Keep payload admission checks and dependent content requirements intact.
 

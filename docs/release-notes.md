@@ -16,4 +16,6 @@ For a profile that does not use GeckoLib-dependent content, disable **GeckoLib**
 
 ### Verification and remaining work
 
+The Horizon ghost-frame adapter now passes the actual frame's `WorldLook` instead of leaving the required field out. This addresses the owner's native launcher E0063 build error. Source checks also compile `horizon-mod-render`, which contains that adapter and is outside the main client's build graph. Native launcher acceptance is recorded separately from manifest-index validation.
+
 Current-head Actions will check the shared runtime/model, public Sunrise API, native registry route, complete limited-preview SDK package and actual Horizon client. Full Sunrise still retains its 39 unsupported callback gates; seed generation and other disabled native tools need complete public adapters before re-enabling. No merge, release, relay host, upstream issue or Discover change is included in this continuation.

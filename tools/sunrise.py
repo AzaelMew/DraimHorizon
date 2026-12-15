@@ -1342,7 +1342,9 @@ def command_stage(args):
     relax_for_launcher_access(OUT / "modded")
     if args.check:
         # Not --locked: the staged workspace gains the mod crate, so its lock file changes.
-        run(["cargo", "check", "-p", CLIENT, "--lib", "-j", str(args.jobs),
+        # Render adapters are injected into a separate crate, outside CLIENT's dependency graph.
+        render = ["-p", "horizon-mod-render"] if S == "horizon" else []
+        run(["cargo", "check", "-p", CLIENT, *render, "--lib", "-j", str(args.jobs),
              "--target-dir", str(OUT / "check-modded")], cwd=OUT / "modded")
         print(f"{CLIENT} compiles with the bundle applied")
 
