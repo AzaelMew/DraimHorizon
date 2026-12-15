@@ -244,8 +244,10 @@ impl Scanner {
                 if !stale {
                     continue;
                 }
-                let Some(chunk) = level
-                    .chunk_ref(host, [key.0, key.1])
+                // `LevelRef::chunk_ref` is server-only and returns None on a client; `Host::chunk`
+                // finds a loaded client chunk, whose snapshot is captured on either side.
+                let Some(chunk) = host
+                    .chunk(level, [key.0, key.1])
                     .and_then(|chunk| chunk.snapshot(host))
                 else {
                     self.tiles.remove(&key);

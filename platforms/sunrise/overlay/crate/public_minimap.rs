@@ -271,8 +271,9 @@ fn covered_above(
     }
     let x = position[0].floor() as i32;
     let z = position[2].floor() as i32;
-    let Some(chunk) = level
-        .chunk_ref(host, [x >> 4, z >> 4])
+    // Client chunk lookup; `LevelRef::chunk_ref` is server-only.
+    let Some(chunk) = host
+        .chunk(level, [x >> 4, z >> 4])
         .and_then(|chunk| chunk.snapshot(host))
     else {
         return false;
