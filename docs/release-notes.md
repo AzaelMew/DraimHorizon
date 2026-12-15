@@ -2,7 +2,8 @@
 
 Sunrise Auto Totem and hotbar refill now use public client ticks and normal menu
 swaps. Both stay off until enabled. Refill watches only the last item of a stack,
-keeps its three-second window and yields to a missing offhand totem. Screens,
+keeps its three-second window and observes the inventory after the totem swap,
+so that move cannot invent a previously observed last item. Screens,
 account/world/menu changes and disabling the mod discard observations. Auto Eat,
 Auto Tools and Auto Click retain their independent input migration gates.
 

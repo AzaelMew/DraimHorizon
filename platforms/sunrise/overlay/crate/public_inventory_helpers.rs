@@ -33,11 +33,14 @@ struct Watch {
 }
 
 impl Watch {
-    fn plan(&mut self, items: &Inventory, offhand_empty: bool, prefs: Preferences, now: Instant) -> Option<(usize, SwapWith)> {
-        let ready = self.last_swap.is_none_or(|at| now.saturating_duration_since(at) >= SWAP_GAP);
+    fn ready(&self, now: Instant) -> bool {
+        self.last_swap.is_none_or(|at| now.saturating_duration_since(at) >= SWAP_GAP)
+    }
+
+    fn plan(&mut self, items: &Inventory, prefs: Preferences, now: Instant) -> Option<(usize, SwapWith)> {
+        let ready = self.ready(now);
         let find = |id: &str, from| (from..36).find(|slot| items[*slot].as_ref().is_some_and(|(item, count)| item == id && *count > 0));
-        let mut action = (prefs.totem && offhand_empty && ready)
-            .then(|| find(TOTEM, 0).map(|slot| (slot, SwapWith::Offhand))).flatten();
+        let mut action = None;
         for (hotbar, held) in items.iter().take(9).enumerate() {
             if !prefs.fill {
                 self.seen[hotbar] = None;
@@ -61,6 +64,12 @@ impl Watch {
         }
         action
     }
+}
+
+fn totem_slot(items: &Inventory, offhand_empty: bool, enabled: bool) -> Option<usize> {
+    (enabled && offhand_empty).then(|| (0..36).find(|slot| {
+        items[*slot].as_ref().is_some_and(|(item, count)| item == TOTEM && *count > 0)
+    })).flatten()
 }
 
 #[derive(Default)]
@@ -156,12 +165,29 @@ pub fn tick(host: &mut dyn ClientHost) {
     if !state(|s| s.preferences.totem || s.preferences.fill) { reset(); return; }
     let Some((items, offhand_empty)) = snapshot(host, actual) else { reset(); return; };
     let now = Instant::now();
-    let action = state(|s| s.watch.plan(&items, offhand_empty, s.preferences, now));
+    let prefs = state(|s| s.preferences);
+    if state(|s| s.watch.ready(now))
+        && let Some(slot) = totem_slot(&items, offhand_empty, prefs.totem) {
+        let _ = swap(host, actual, &items, offhand_empty, slot, SwapWith::Offhand, now);
+    }
+    // Native helpers observe refill AFTER the totem's predicted swap, even if it failed.
+    // A successful move must not invent a previously observed last item in that hotbar slot.
+    if owner(host) != Some(actual) { reset(); return; }
+    let Some((items, offhand_empty)) = snapshot(host, actual) else { reset(); return; };
+    let action = state(|s| s.watch.plan(&items, prefs, now));
     let Some((slot, with)) = action else { return; };
+    let _ = swap(host, actual, &items, offhand_empty, slot, with, now);
+}
+
+fn swap(host: &mut dyn ClientHost, actual: Owner, items: &Inventory,
+    offhand_empty: bool, slot: usize, with: SwapWith, now: Instant) -> bool {
     // No lock spans a host call. Recheck the live owner and inventory immediately before send.
-    if owner(host) != Some(actual) || snapshot(host, actual) != Some((items, offhand_empty)) { return; }
+    if owner(host) != Some(actual) || snapshot(host, actual) != Some((items.clone(), offhand_empty)) { return false; }
     if actual.menu.click(host, &[MenuClick::Swap { slot: menu_slot(slot), with }]) {
         state(|s| { if s.owner == Some(actual) { s.watch.last_swap = Some(now); } });
+        true
+    } else {
+        false
     }
 }
 
@@ -202,12 +228,12 @@ mod tests {
         items[3] = stack("minecraft:stone", 12);
         items[19] = stack("minecraft:bread", 20);
         let prefs = Preferences { fill: true, ..Preferences::default() };
-        assert_eq!(watch.plan(&items, true, prefs, at), None);
+        assert_eq!(watch.plan(&items, prefs, at), None);
         items[2] = None;
         items[3] = None;
-        assert_eq!(watch.plan(&items, true, prefs, at), Some((19, SwapWith::Hotbar(2))));
+        assert_eq!(watch.plan(&items, prefs, at), Some((19, SwapWith::Hotbar(2))));
         items[2] = stack("minecraft:apple", 3);
-        assert_eq!(watch.plan(&items, true, prefs, at), None);
+        assert_eq!(watch.plan(&items, prefs, at), None);
     }
 
     #[test]
@@ -219,13 +245,16 @@ mod tests {
         items[18] = stack("minecraft:bread", 4);
         items[20] = stack(TOTEM, 1);
         let prefs = Preferences { totem: true, fill: true };
-        assert_eq!(watch.plan(&items, false, prefs, at), None);
+        assert_eq!(totem_slot(&items, false, prefs.totem), None);
+        assert_eq!(watch.plan(&items, prefs, at), None);
         items[0] = None;
-        assert_eq!(watch.plan(&items, true, prefs, at), Some((20, SwapWith::Offhand)));
+        assert_eq!(totem_slot(&items, true, prefs.totem), Some(20));
         watch.last_swap = Some(at);
-        assert_eq!(watch.plan(&items, false, prefs, at + SWAP_GAP - Duration::from_millis(1)), None);
-        assert_eq!(watch.plan(&items, false, prefs, at + SWAP_GAP), Some((18, SwapWith::Hotbar(0))));
-        assert_eq!(watch.plan(&items, false, prefs, at + REFILL_FOR + Duration::from_millis(1)), None);
+        assert!(!watch.ready(at));
+        assert_eq!(watch.plan(&items, prefs, at), None);
+        assert_eq!(watch.plan(&items, prefs, at + SWAP_GAP - Duration::from_millis(1)), None);
+        assert_eq!(watch.plan(&items, prefs, at + SWAP_GAP), Some((18, SwapWith::Hotbar(0))));
+        assert_eq!(watch.plan(&items, prefs, at + REFILL_FOR + Duration::from_millis(1)), None);
     }
 
     #[test]
@@ -236,14 +265,38 @@ mod tests {
         items[0] = stack("minecraft:bread", 1);
         items[10] = stack("minecraft:bread", 20);
         let prefs = Preferences { fill: true, ..Preferences::default() };
-        watch.plan(&items, true, prefs, at);
+        watch.plan(&items, prefs, at);
         items[0] = None;
-        watch.plan(&items, true, Preferences::default(), at);
-        assert_eq!(watch.plan(&items, true, prefs, at), None);
+        watch.plan(&items, Preferences::default(), at);
+        assert_eq!(watch.plan(&items, prefs, at), None);
         assert!(enabled("true\n".as_bytes()));
         for raw in ["false".into(), "yes".into(), "true".to_owned() + &" ".repeat(65)] {
             assert!(!enabled(raw.as_bytes()));
         }
         assert_eq!((menu_slot(0), menu_slot(8), menu_slot(9), menu_slot(35)), (36, 44, 9, 35));
+    }
+
+    #[test]
+    fn first_totem_move_is_not_a_last_item_observation_and_failure_keeps_refill_available() {
+        let at = Instant::now();
+        let mut items = empty();
+        items[2] = stack(TOTEM, 1);
+        items[18] = stack(TOTEM, 5);
+        let prefs = Preferences { totem: true, fill: true };
+        let mut watch = Watch::default();
+        assert_eq!(totem_slot(&items, true, prefs.totem), Some(2));
+        // The successful ordinary prediction has moved slot 2 before refill observes it.
+        items[2] = None;
+        watch.last_swap = Some(at);
+        assert_eq!(watch.plan(&items, prefs, at), None);
+        assert_eq!(watch.plan(&items, prefs, at + SWAP_GAP), None);
+        // A refused totem click does not consume the swap budget or block a valid refill.
+        watch.last_swap = None;
+        items[0] = stack("minecraft:bread", 1);
+        items[20] = stack("minecraft:bread", 10);
+        watch.plan(&items, prefs, at);
+        items[0] = None;
+        assert!(watch.ready(at));
+        assert_eq!(watch.plan(&items, prefs, at), Some((20, SwapWith::Hotbar(0))));
     }
 }

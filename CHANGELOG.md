@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Preserve Sunrise helper ordering by observing hotbar refill after the totem's predicted swap, including refusal; reset observations when a screen opens even between ticks.
+
 - Move Sunrise Auto Totem and hotbar refill to public ticks and ordinary predicted menu swaps. Bind observations to account/world/menu, forget them behind screens or on disable, preserve last-item-only refill and totem priority, and remove their duplicate native execution. Auto Eat, Auto Tools and Auto Click remain separate migration gates.
 
 - Update the compatibility and migration notes with verified Horizon compilation, the current Sunrise API/probe results and retained callback gates; remove obsolete automation and roster-limit claims.
