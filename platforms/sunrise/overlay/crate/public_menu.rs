@@ -20,17 +20,18 @@ struct Stamp {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab { Friends, Requests, Find, Network, Chat }
+enum Tab { Friends, Requests, Find, Network, Chat, Helpers }
 
 impl Tab {
-    const ALL: [Self; 5] = [Self::Friends, Self::Requests, Self::Find, Self::Network, Self::Chat];
+    const ALL: [Self; 6] = [Self::Friends, Self::Requests, Self::Find, Self::Network, Self::Chat, Self::Helpers];
     fn label(self, l: Language) -> &'static str {
         match self {
             Self::Friends => l.text("Друзья", "Friends"),
             Self::Requests => l.text("Заявки", "Requests"),
-            Self::Find => l.text("Поиск", "Find player"),
+            Self::Find => l.text("Поиск", "Find"),
             Self::Network => l.text("Сеть", "Network"),
             Self::Chat => l.text("Чат", "Chat"),
+            Self::Helpers => l.text("Помощники", "Helpers"),
         }
     }
 }
@@ -81,6 +82,7 @@ struct Snapshot {
     storage: bool,
     settings: public_chat::Settings,
     complete_roster: bool,
+    helpers: Option<[bool; 2]>,
 }
 
 struct Menu {
@@ -166,6 +168,7 @@ fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
     let language = settings.language;
     let expected = stamp(host);
     let (roster, complete_roster) = crate::public_session::players(host);
+    let helpers = crate::public_inventory_helpers::settings(host);
     client_state::state(|c| {
         let current = expected.as_ref().is_some_and(|s| s.scope == c.scope && s.started == c.started);
         let mut rows = Vec::new();
@@ -224,7 +227,7 @@ fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
                 language.text("Хранилище друзей недоступно. Проверьте ошибку загрузки.", "Friends storage is unavailable. Check the startup error.").into()
             } else if current { c.network_status.text(language) } else { language.text("Войдите на сервер; ожидается профиль игрока.", "Join a server; waiting for your player profile.").into() },
             own_code: if current { c.own_code.clone() } else { String::new() },
-            connected: current && c.connected, auto: c.auto_relay, storage: current && c.party.is_some() && c.pins.is_some(), settings, complete_roster }
+            connected: current && c.connected, auto: c.auto_relay, storage: current && c.party.is_some() && c.pins.is_some(), settings, complete_roster, helpers }
     })
 }
 
@@ -265,13 +268,14 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         button(ui, &mut m.hits, [left + (inner + 4.0) * 0.5, height - 42.0, (inner - 4.0) * 0.5, 20.0], l.text("Отмена", "Cancel"), false, mouse, Some(Action::CancelConfirm));
         return;
     }
-    let tab_width = (w - 16.0) / 5.0;
+    let columns = if (w - 16.0) / Tab::ALL.len() as f32 >= 80.0 { Tab::ALL.len() } else { 3 };
+    let tab_width = (w - 16.0) / columns as f32;
     for (i, tab) in Tab::ALL.into_iter().enumerate() {
-        button(ui, &mut m.hits, [x + 8.0 + i as f32 * tab_width, 32.0, tab_width - 2.0, 18.0], tab.label(l), m.tab == tab, mouse, Some(Action::Tab(tab)));
+        button(ui, &mut m.hits, [x + 8.0 + (i % columns) as f32 * tab_width, 32.0 + (i / columns) as f32 * 22.0, tab_width - 2.0, 18.0], tab.label(l), m.tab == tab, mouse, Some(Action::Tab(tab)));
     }
     let left = x + 8.0;
     let inner = w - 16.0;
-    let mut top = 58.0;
+    let mut top = 58.0 + ((Tab::ALL.len() - 1) / columns) as f32 * 22.0;
     if m.tab == Tab::Find {
         button(ui, &mut m.hits, [left, top, inner, 18.0], &format!("{}: {}{}", l.text("Имя", "Name"), m.query, if m.search { "_" } else { "" }), m.search, mouse, Some(Action::Search));
         top += 22.0;
@@ -333,16 +337,29 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         button(ui, &mut m.hits, [left, top, inner, 20.0], l.text("Повторить подключение", "Retry connection"), false, mouse, s.stamp.as_ref().map(|_| Action::Relay(true)));
         button(ui, &mut m.hits, [left, top + 24.0, inner, 20.0], l.text("Отключить relay", "Disconnect relay"), false, mouse, s.stamp.as_ref().map(|_| Action::Relay(false)));
         button(ui, &mut m.hits, [left, top + 48.0, inner, 20.0], &format!("{}: {}", l.text("Автоподключение", "Auto-connect"), on_off(l, s.auto)), s.auto, mouse, Some(Action::Auto(!s.auto)));
+    } else if m.tab == Tab::Helpers {
+        if let Some([totem, fill]) = s.helpers {
+            for (i, (key, name, on)) in [
+                ("auto_totem", l.text("Авто-тотем", "Auto Totem"), totem),
+                ("auto_fill", l.text("Пополнение стека", "Hotbar refill"), fill),
+            ].into_iter().enumerate() {
+                button(ui, &mut m.hits, [left, top + i as f32 * 24.0, inner, 20.0],
+                    &format!("{name}: {}", on_off(l, on)), on, mouse, Some(Action::Setting(key, !on)));
+            }
+        } else {
+            ui.text(&ui.clip(l.text("Загрузка настроек…", "Loading settings…"), inner), [left, top], style::MUTED, 1.0);
+        }
     } else {
+        let step = ((height - 16.0 - top - 20.0) / 4.0).clamp(20.0, 24.0);
         for (i, (key, name, on)) in [
             ("chat_modern", l.text("Карточки чата", "Chat cards"), s.settings.modern),
             ("chat_translate", l.text("Перевод входящих", "Incoming translation"), s.settings.translate),
             ("chat_outgoing_en", l.text("Перевод исходящих", "Outgoing translation"), s.settings.outgoing_enabled),
         ].into_iter().enumerate() {
-            button(ui, &mut m.hits, [left, top + i as f32 * 24.0, inner, 20.0], &format!("{name}: {}", on_off(l, on)), on, mouse, Some(Action::Setting(key, !on)));
+            button(ui, &mut m.hits, [left, top + i as f32 * step, inner, 20.0], &format!("{name}: {}", on_off(l, on)), on, mouse, Some(Action::Setting(key, !on)));
         }
-        button(ui, &mut m.hits, [left, top + 72.0, inner, 20.0], l.text("Языки перевода", "Translation languages"), false, mouse, Some(Action::Languages));
-        button(ui, &mut m.hits, [left, top + 96.0, inner, 20.0], &format!("Language / Язык: {}", l.code().to_ascii_uppercase()), false, mouse, Some(Action::Language(l.other())));
+        button(ui, &mut m.hits, [left, top + 3.0 * step, inner, 20.0], l.text("Языки перевода", "Translation languages"), false, mouse, Some(Action::Languages));
+        button(ui, &mut m.hits, [left, top + 4.0 * step, inner, 20.0], &format!("Language / Язык: {}", l.code().to_ascii_uppercase()), false, mouse, Some(Action::Language(l.other())));
     }
     if !m.feedback.is_empty() {
         ui.tooltip(&m.feedback, [left, height - 54.0]);
@@ -392,6 +409,7 @@ fn save_preference(host: &dyn ClientHost, key: &str, value: &str) -> Result<(), 
     if result.is_err() { let _ = std::fs::remove_file(pending); }
     result.map_err(|_: std::io::Error| error())?;
     public_chat::reload_settings();
+    if matches!(key, "auto_totem" | "auto_fill") { crate::public_inventory_helpers::reload_settings(); }
     Ok(())
 }
 
@@ -513,18 +531,21 @@ mod tests {
         let stamp = Stamp { scope: "scope".into(), started: Instant::now() };
         let mut settings = public_chat::Settings::default();
         settings.language = Language::English;
-        for size in [[240.0, 200.0], [640.0, 360.0]] {
+        for (size, language) in [([240.0, 200.0], Language::English),
+            ([240.0, 200.0], Language::Russian), ([640.0, 360.0], Language::English),
+            ([640.0, 360.0], Language::Russian)] {
+            settings.language = language;
             for tab in Tab::ALL {
                 let mut m = Menu::new(None);
                 m.tab = tab;
                 m.page = usize::MAX;
                 m.query = "Player1".into();
-                let s = Snapshot {
-                    stamp: Some(stamp.clone()), language: Language::English,
+                let mut s = Snapshot {
+                    stamp: Some(stamp.clone()), language,
                     rows: (0..12).map(|i| Row { uuid: i, name: format!("Player{i}"), code: Some("a".repeat(24)),
                         online: true, changed: false, incoming: tab == Tab::Requests, outgoing: false }).collect(),
                     status: "Connected".into(), own_code: "b".repeat(24), connected: true,
-                    auto: true, storage: true, settings: settings.clone(), complete_roster: true,
+                    auto: true, storage: true, settings: settings.clone(), complete_roster: true, helpers: Some([true, false]),
                 };
                 let mut canvas = Canvas::new(size);
                 let mut ui = Ui { canvas: &mut canvas, measure: &Font, prefs: style::Preferences::default() };
@@ -536,7 +557,23 @@ mod tests {
                     assert!(actions.iter().all(|a| a.name.contains("Player1")));
                 }
                 if tab == Tab::Chat {
-                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Language(Language::Russian))));
+                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Language(next) if *next == language.other())));
+                }
+                if matches!(tab, Tab::Chat | Tab::Helpers) {
+                    for (i, (a, _)) in m.hits.iter().enumerate() {
+                        for (b, _) in m.hits.iter().skip(i + 1) {
+                            assert!(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0]
+                                || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]);
+                        }
+                    }
+                }
+                if tab == Tab::Helpers {
+                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Setting("auto_totem", false))));
+                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Setting("auto_fill", true))));
+                    assert_eq!(m.hits.iter().filter(|(_, a)| matches!(a, Action::Setting(_, _))).count(), 2);
+                    s.helpers = None;
+                    paint(&mut m, &s, &mut ui, [0.0, 0.0]);
+                    assert!(!m.hits.iter().any(|(_, a)| matches!(a, Action::Setting(_, _))));
                 }
                 m.confirm = Some(BoundAction { stamp: stamp.clone(), uuid: 2, name: "Alex".into(), code: Some("a".repeat(24)), action: FriendAction::Accept });
                 paint(&mut m, &s, &mut ui, [0.0, 0.0]);

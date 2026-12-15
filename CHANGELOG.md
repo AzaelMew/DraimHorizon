@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Expose the migrated Auto Totem and hotbar refill in Sunrise's public J Helpers page. Keep existing preferences, disable controls until settings load, reject pre-save worker results, and lay out six tabs without losing compact chat controls in English or Russian.
+
 - Preserve Sunrise helper ordering by observing hotbar refill after the totem's predicted swap, including refusal; reset observations when a screen opens even between ticks.
 
 - Move Sunrise Auto Totem and hotbar refill to public ticks and ordinary predicted menu swaps. Bind observations to account/world/menu, forget them behind screens or on disable, preserve last-item-only refill and totem priority, and remove their duplicate native execution. Auto Eat, Auto Tools and Auto Click remain separate migration gates.

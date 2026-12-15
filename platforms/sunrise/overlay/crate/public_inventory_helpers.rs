@@ -78,10 +78,25 @@ struct State {
     watch: Watch,
     path: Option<PathBuf>,
     preferences: Preferences,
+    preferences_ready: bool,
+    revision: u64,
     checked: Option<Instant>,
-    worker: Option<(PathBuf, mpsc::Receiver<Preferences>)>,
+    worker: Option<(PathBuf, u64, mpsc::Receiver<Preferences>)>,
 }
 impl State {
+    fn invalidate_preferences(&mut self) {
+        self.preferences = Preferences::default();
+        self.preferences_ready = false;
+        self.revision = self.revision.wrapping_add(1);
+        self.checked = None;
+        self.observe(None);
+    }
+    fn accept_preferences(&mut self, path: &Path, revision: u64, prefs: Preferences) {
+        if self.path.as_deref() == Some(path) && self.revision == revision {
+            self.preferences = prefs;
+            self.preferences_ready = true;
+        }
+    }
     fn observe(&mut self, owner: Option<Owner>) {
         if self.owner != owner || owner.is_none() {
             self.watch = Watch::default();
@@ -91,14 +106,13 @@ impl State {
     fn poll(&mut self, path: PathBuf) {
         if self.path.as_ref() != Some(&path) {
             self.path = Some(path.clone());
-            self.preferences = Preferences::default();
-            self.checked = None;
-            self.observe(None);
+            self.invalidate_preferences();
         }
-        if let Some((worker_path, receiver)) = &self.worker {
+        if let Some((worker_path, revision, receiver)) = &self.worker {
             match receiver.try_recv() {
                 Ok(preferences) => {
-                    if worker_path == &path { self.preferences = preferences; }
+                    let (worker_path, revision) = (worker_path.clone(), *revision);
+                    self.accept_preferences(&worker_path, revision, preferences);
                     self.worker = None;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => self.worker = None,
@@ -110,7 +124,7 @@ impl State {
         let worker_path = path.clone();
         if std::thread::Builder::new().name("draimhorizon-helper-settings".into())
             .spawn(move || { let _ = sender.send(preferences(&worker_path)); }).is_ok() {
-            self.worker = Some((path, receiver));
+            self.worker = Some((path, self.revision, receiver));
         }
         self.checked = Some(Instant::now());
     }
@@ -120,6 +134,22 @@ fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     f(&mut STATE.get_or_init(|| Mutex::new(State::default())).lock().unwrap_or_else(|e| e.into_inner()))
 }
 pub fn reset() { state(|s| s.observe(None)); }
+
+fn settings_path(host: &dyn ClientHost) -> PathBuf {
+    crate::data_storage::settings_data_dir(|| {
+        host.instance_dir().join("sunrise-mods/.sunrise-mod-data").join(ID)
+    })
+}
+
+/// Drawing reads only this instance's completed settings snapshot.
+pub fn settings(host: &dyn ClientHost) -> Option<[bool; 2]> {
+    let path = settings_path(host);
+    state(|s| (s.path.as_ref() == Some(&path) && s.preferences_ready)
+        .then_some([s.preferences.totem, s.preferences.fill]))
+}
+
+/// A successful menu save invalidates older in-flight reads before another helper can act.
+pub fn reload_settings() { state(State::invalidate_preferences); }
 
 fn owner(host: &dyn ClientHost) -> Option<Owner> {
     if !host.on(ID) || !host.playing() || !host.window_focused() { return None; }
@@ -155,14 +185,12 @@ fn snapshot(host: &dyn ClientHost, owner: Owner) -> Option<(Inventory, bool)> {
 }
 
 pub fn tick(host: &mut dyn ClientHost) {
-    let path = crate::data_storage::settings_data_dir(|| {
-        host.instance_dir().join("sunrise-mods/.sunrise-mod-data").join(ID)
-    });
+    let path = settings_path(host);
     state(|s| s.poll(path));
     let actual = owner(host);
     state(|s| s.observe(actual));
     let Some(actual) = actual else { return; };
-    if !state(|s| s.preferences.totem || s.preferences.fill) { reset(); return; }
+    if !state(|s| s.preferences_ready && (s.preferences.totem || s.preferences.fill)) { reset(); return; }
     let Some((items, offhand_empty)) = snapshot(host, actual) else { reset(); return; };
     let now = Instant::now();
     let prefs = state(|s| s.preferences);
@@ -201,6 +229,21 @@ mod tests {
         let entity = mod_api::EntityRef::new(mod_api::WorldEpoch::new(epoch), 1);
         let player = mod_api::__private::game::player_ref(entity, account);
         Owner { account, epoch, menu: mod_api::__private::game::menu_ref(player, 0, generation) }
+    }
+
+    #[test]
+    fn saved_switches_cannot_be_overwritten_by_an_older_read_or_another_instance() {
+        let path = PathBuf::from("instance-a");
+        let mut s = State { path: Some(path.clone()), ..State::default() };
+        s.accept_preferences(&path, 0, Preferences { totem: true, fill: true });
+        assert!(s.preferences_ready && s.preferences.totem && s.preferences.fill);
+        s.invalidate_preferences();
+        s.accept_preferences(&path, 0, Preferences { totem: true, fill: true });
+        assert!(!s.preferences_ready && !s.preferences.totem && !s.preferences.fill);
+        s.accept_preferences(Path::new("instance-b"), s.revision, Preferences { totem: true, fill: true });
+        assert!(!s.preferences_ready);
+        s.accept_preferences(&path, s.revision, Preferences::default());
+        assert!(s.preferences_ready && !s.preferences.totem && !s.preferences.fill);
     }
 
     #[test]

@@ -1,5 +1,10 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise's public **J → Helpers** page exposes Auto Totem and hotbar refill using
+their existing saved switches. Controls wait for a current settings snapshot;
+after a save, an older background read cannot reactivate a disabled helper. The
+six menu tabs wrap on compact GUIs, with chat controls kept inside the viewport.
+
 Sunrise Auto Totem and hotbar refill now use public client ticks and normal menu
 swaps. Both stay off until enabled. Refill watches only the last item of a stack,
 keeps its three-second window and observes the inventory after the totem swap,

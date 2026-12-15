@@ -99,6 +99,13 @@ Auto Tools and its independent Auto Click code. No input acceptance row is
 retired: Auto Eat, Tools/Click and manual schematic keys still need their own
 verified event boundaries.
 
+The public J menu exposes these two migrated helpers through the same saved
+boolean files. Its settings snapshot is tied to the instance path and a read
+revision: successful saves invalidate older in-flight reads before another helper
+can act. Controls are unavailable until a current read finishes. The six tabs
+wrap to two rows on compact GUIs; chat's five controls adapt their spacing to
+remain inside the viewport. This adds no replacement for Eat/Tools/Click.
+
 The owner removed Show Invisible Entities from Sunrise on 2026-12-15. Its
 `visibility-models` row, three renderer/policy modules and menu control are
 omitted only on Sunrise; Horizon and saved preferences are preserved. The
