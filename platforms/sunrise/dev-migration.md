@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility removal and implemented public replacements, 35 retained rows remain.
+After the approved Sunrise-only visibility removal and implemented public replacements, 34 retained rows remain.
 The Options entry uses a registered `open_menu` toggle consumed by the public tick. This replaces `menu-options-click`.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
@@ -143,8 +143,9 @@ The native input hooks still handle hold mode and saved preferences in the full 
 
 The public explored map projects saved waypoint icons and the player through
 the same view transform. Pins use the current session scope and selected dimension.
-The map worker drains on public shutdown. The native exit hook remains required
-for the other stores.
+On orderly shutdown the public client_stopping event drains public map and chat
+workers as well as the original five native stores. Logout clears session state
+without losing the registered final flush. Crash exits may skip client_stopping.
 
 The owner removed Show Invisible Entities from Sunrise on 2026-12-15. Its
 `visibility-models` row, three renderer/policy modules and menu control are

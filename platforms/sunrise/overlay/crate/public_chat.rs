@@ -518,6 +518,17 @@ pub fn level_unload() {
     state(State::reset);
 }
 
+/// A pending merge may still be queued after level unload. Wait outside STATE.
+pub fn finish() {
+    let previous = STATE.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(mut chat) = previous {
+        chat.finish_archive();
+        if let Some(worker) = chat.archive && !worker.flush() {
+            eprintln!("[DraimHorizon] Chat archive flush did not complete successfully");
+        }
+    }
+}
+
 /// A line from the server, before it shows. Returns true to drop it: public chat that
 /// "global chat off" hides. Everything else is recorded and left to the game.
 pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Text) -> bool {

@@ -4,20 +4,25 @@ use std::sync::{OnceLock, atomic::{AtomicBool, Ordering}};
 
 #[derive(Default)]
 struct NativeSession {
-    cleanup: OnceLock<fn()>,
+    cleanup: OnceLock<(fn(), fn())>,
     active: AtomicBool,
 }
 
 impl NativeSession {
-    fn enter(&self, cleanup: fn()) {
-        self.cleanup.get_or_init(|| cleanup);
+    fn enter(&self, cleanup: fn(), flush: fn()) {
+        self.cleanup.get_or_init(|| (cleanup, flush));
         self.active.store(true, Ordering::Release);
     }
 
     fn clear(&self) {
         if self.active.swap(false, Ordering::AcqRel) {
-            if let Some(cleanup) = self.cleanup.get() { cleanup(); }
+            if let Some((cleanup, _)) = self.cleanup.get() { cleanup(); }
         }
+    }
+
+    fn finish(&self) {
+        // Logout normally comes first. Map and chat workers survive session reset.
+        if let Some((_, flush)) = self.cleanup.get() { flush(); }
     }
 }
 
@@ -26,8 +31,9 @@ static SESSION: NativeSession = NativeSession {
     active: AtomicBool::new(false),
 };
 
-pub fn enter(cleanup: fn()) { SESSION.enter(cleanup); }
+pub fn enter(cleanup: fn(), flush: fn()) { SESSION.enter(cleanup, flush); }
 pub fn clear() { SESSION.clear(); }
+pub fn finish() { SESSION.finish(); }
 
 #[cfg(test)]
 mod tests {
@@ -37,15 +43,20 @@ mod tests {
     #[test]
     fn only_a_session_that_ran_native_controllers_needs_cleanup() {
         static CALLS: AtomicUsize = AtomicUsize::new(0);
+        static FLUSHES: AtomicUsize = AtomicUsize::new(0);
         let session = NativeSession::default();
         session.clear();
         for expected in 1..=2 {
             for _ in 0..4 {
-                session.enter(|| { CALLS.fetch_add(1, Ordering::Relaxed); });
+                session.enter(|| { CALLS.fetch_add(1, Ordering::Relaxed); },
+                              || { FLUSHES.fetch_add(1, Ordering::Relaxed); });
             }
             session.clear();
             session.clear();
             assert_eq!(CALLS.load(Ordering::Relaxed), expected);
         }
+        assert_eq!(FLUSHES.load(Ordering::Relaxed), 0);
+        session.finish();
+        assert_eq!(FLUSHES.load(Ordering::Relaxed), 1);
     }
 }

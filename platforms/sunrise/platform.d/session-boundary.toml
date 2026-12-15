@@ -18,3 +18,18 @@ source = "reset.rs"
 pattern = '(?m)^fn claim_borders_reset\(\)'
 replace = 'pub(super) fn claim_borders_reset()'
 files = ["reset.rs"]
+
+[injection.map-flush-on-exit]
+drop = true
+reason = "client_stopping drains the native stores and public chat and explored-map workers"
+
+[[module]]
+id = "session-flush"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "draimhorizon_shutdown"
+source = "map_exit_hook.rs"
+
+[[rewrite]]
+pattern = '(?m)^fn claim_borders_map_exit\(\)'
+replace = 'pub(super) fn claim_borders_map_exit()'
+files = ["map_exit_hook.rs"]

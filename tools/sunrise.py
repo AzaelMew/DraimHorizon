@@ -528,7 +528,10 @@ def bind_native_session(out, injections, independent_sources):
         body = re.search(r"^fn [^{]*\{\n", text, re.M | re.S)
         if body is None:
             raise SystemExit(f"{row['id']}: missing native controller body")
-        enter = "    mod_draimhorizon::native_session::enter(crate::game::draimhorizon_session::claim_borders_reset);\n"
+        enter = ("    mod_draimhorizon::native_session::enter(\n"
+                 "        crate::game::draimhorizon_session::claim_borders_reset,\n"
+                 "        crate::game::draimhorizon_shutdown::claim_borders_map_exit,\n"
+                 "    );\n")
         path.write_text(text[:body.end()] + enter + text[body.end():], encoding="utf-8")
         bound.add(helper)
 

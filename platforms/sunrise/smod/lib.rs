@@ -348,7 +348,9 @@ impl Hooks for Mod {
         mod_api::Flow::Continue
     }
     fn client_stopping(&self, _: &mut dyn ClientHost, _: &mut mod_api::ClientStoppingEvent) {
+        public_chat::finish();
         public_map::finish();
+        native_session::finish();
     }
 
     fn client_level_unload(&self, host: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {

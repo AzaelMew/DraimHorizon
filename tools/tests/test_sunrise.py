@@ -596,13 +596,17 @@ class SmodCheckTests(unittest.TestCase):
                 sunrise.command_smod(args)
                 full = tomllib.loads((out / "smod/draimhorizon/sunrise-mod.toml").read_text())
                 native = full["native"]
-                self.assertFalse({"connect", "disconnect"} & {row["id"] for row in native["mixin"]})
+                self.assertFalse({"connect", "disconnect", "map-flush-on-exit"} & {row["id"] for row in native["mixin"]})
                 reset = next(row for row in native["module"] if row["id"] == "session-reset")
                 project = out / "smod/draimhorizon"
                 cleanup = (project / reset["source"]).read_text()
                 self.assertIn("pub(super) fn claim_borders_reset()", cleanup)
                 self.assertIn("claim_borders_qol_input::reset()", cleanup)
                 self.assertIn("claim_borders_seed_found_view::reset()", cleanup)
+                shutdown = next(row for row in native["module"] if row["id"] == "session-flush")
+                flush = (project / shutdown["source"]).read_text()
+                for store in ("chat_view", "map_backend", "economy_client", "claim_observations_view", "seed_found_view"):
+                    self.assertIn(f"claim_borders_{store}::", flush)
                 tick = next(row for row in native["mixin"] if row["id"] == "social-tick")
                 self.assertIn("native_session::enter(", (project / tick["helper"]).read_text())
                 self.assertIn("pub const TEST_PREVIEW: bool = false", (out / "smod/draimhorizon/src/lib.rs").read_text())
