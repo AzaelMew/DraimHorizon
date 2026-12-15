@@ -98,11 +98,8 @@ impl Draft {
         for (i, rect) in [form.name, form.color, form.coordinates[0], form.coordinates[1], form.coordinates[2]].into_iter().enumerate() {
             let caption = match i { 0 => language.text("Имя", "Name"), 1 => "#RRGGBB", 2 => "X", 3 => "Y", _ => "Z" };
             if !form.compact || i < 2 { ui.text(caption, [rect[0], rect[1] - 10.0], style::MUTED, 1.0); }
-            let input = &self.fields[i];
-            let mut shown = input.value.clone();
-            if self.focus == i { shown.insert(input.cursor.min(shown.len()), '|'); }
-            if form.compact && i >= 2 { shown = format!("{caption}: {shown}"); }
-            ui.button(rect, &ui.clip(&shown, rect[2] - 10.0), self.focus == i, mouse);
+            let prefix = if form.compact && i >= 2 { format!("{caption}: ") } else { String::new() };
+            field(ui, rect, &self.fields[i], self.focus == i, &prefix, mouse);
             self.hits.push((rect, Hit::Field(i)));
         }
         let label = ui.clip(self.kind.label_in(language), form.kind[2] - 20.0);
@@ -114,6 +111,37 @@ impl Draft {
         ui.button(form.save, language.text("Сохранить", "Save"), false, mouse);
         self.hits.push((form.cancel, Hit::Cancel)); self.hits.push((form.save, Hit::Save));
     }
+}
+
+fn field(ui: &mut Ui<'_>, rect: [f32; 4], input: &TextInput, focus: bool, prefix: &str, mouse: [f32; 2]) {
+    ui.button(rect, "", focus, mouse);
+    let left = rect[0] + 5.0;
+    let x = left + ui.width(prefix);
+    let right = rect[0] + rect[2] - 5.0;
+    let width = (right - x).max(0.0);
+    let mut start = 0;
+    if focus {
+        while ui.width(&input.value[start..input.cursor]) > width * 0.7 {
+            let Some(c) = input.value[start..input.cursor].chars().next() else { break; };
+            start += c.len_utf8();
+        }
+    }
+    ui.canvas.push_clip([left, rect[1] + 2.0, right, rect[1] + rect[3] - 2.0]);
+    if focus {
+        let selection = input.selection();
+        let a = selection.start.max(start);
+        let b = selection.end.max(start);
+        let from = (x + ui.width(&input.value[start..a])).min(right);
+        let to = (x + ui.width(&input.value[start..b])).min(right);
+        if to > from { ui.rect([from, rect[1] + 3.0, to - from, rect[3] - 6.0], 0x665f8091); }
+    }
+    ui.text(prefix, [left, rect[1] + 6.0], style::MUTED, 1.0);
+    ui.text(&input.value[start..], [x, rect[1] + 6.0], style::TEXT, 1.0);
+    if focus {
+        let caret = x + ui.width(&input.value[start..input.cursor]);
+        ui.rect([caret, rect[1] + 5.0, 1.0, rect[3] - 10.0], 0xffe3ebf3);
+    }
+    ui.canvas.pop();
 }
 
 pub fn owner(host: &dyn ClientHost) -> Option<Owner> {
@@ -224,5 +252,21 @@ mod tests {
             d.key("key.keyboard.tab", 1); assert_eq!(d.focus, 0);
             assert!(matches!(d.key("key.keyboard.escape", 0), Some(Action::Cancel)));
         }}
+    }
+    #[test]
+    fn long_unicode_input_scrolls_to_the_caret_and_keeps_selection_clipped() {
+        use crate::gui_canvas::{Canvas, Measure, Op};
+        struct Font; impl Measure for Font { fn width(&self, text: &str) -> f32 { text.chars().count() as f32 * 6.0 } }
+        let mut input = TextInput::new("Очень длинное название точки".into());
+        input.anchor = Some(0);
+        let mut canvas = Canvas::new([240.0, 200.0]);
+        field(&mut Ui { canvas: &mut canvas, measure: &Font, prefs: style::Preferences::default() }, [24.0, 50.0, 70.0, 22.0], &input, true, "X: ", [0.0; 2]);
+        let ops = canvas.finish();
+        let (clip, children) = ops.iter().find_map(|op| match op { Op::Scope { scissor: Some(clip), children, .. } => Some((clip, children)), _ => None }).unwrap();
+        assert!(children.iter().any(|op| matches!(op, Op::Text { text, .. } if text.ends_with("точки") && text.chars().count() < input.value.chars().count())));
+        for op in children { if let Op::Fill { rect, .. } = op {
+            assert!(rect[0] >= clip[0] && rect[0] + rect[2] <= clip[2]);
+        }}
+        assert!(children.iter().any(|op| matches!(op, Op::Fill { rect, .. } if rect[2] == 1.0)));
     }
 }
