@@ -75,19 +75,12 @@ bindings = [
   { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
   { name = "chat", ty = "&crate::game::remote::chat_received::QueuedChat", value = "&chat" },
 ]
-# mob_geometry is test-only in Sunrise; other_creature_geometry runs once a frame from entity_geometry.
-[injection.visibility-models]
-target = "sunrise_client::game::creatures::Game<'_>::other_creature_geometry"
 # Sunrise's draw_inventory returns whether the inventory painter ran.
 [injection.live-commerce-inventory]
 helper = "sunrise/commerce_inventory_hook.rs"
 # Sunrise's chat_key_code returns whether it handled the key.
 [injection.chat-nickname-completion]
 helper = "sunrise/chat_completion_hook.rs"
-# Sunrise's end_predictions returns a Result: the helper hands it back unchanged.
-[[rewrite]]
-pattern = 'sunrise_client::mobs::render::claim_borders_visibility_model::'
-replace = 'crate::game::claim_borders_visibility_model::'
 
 # Modules whose Horizon file lives in a lower Sunrise crate must sit in the game crate
 # (E_MIXIN_MODULE_DESTINATION). Per-module overrides: `drop` removes the row (its code moved to
@@ -96,8 +89,6 @@ replace = 'crate::game::claim_borders_visibility_model::'
 to_crate = true
 reason = "launcher settings and typed hooks share one instance data directory"
 
-[module_override.visibility-model]
-file = "crates/sunrise-client/src/game.rs"
 [module_override.ghost-render]
 file = "crates/sunrise-client/src/game.rs"
 [module_override.terrain-bridge]

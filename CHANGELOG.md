@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Remove Show Invisible Entities only from Sunrise at the owner's request: omit its menu control and native renderer/modules, stop reading or writing its legacy preference there, and retain the complete Horizon feature and saved data.
+
 - Replace Sunrise's chat-input layout callback with public screen initialization and widget bounds, preserving space for the translation button on compact GUIs and resize. Keep native input content, caret and selection.
 
 - Publish Sunrise nickname completions from the guarded native bridge using the full server roster. Bind suggestions to account/server/world, expire them after 500 ms, preserve native Tab/caret/selection handling, and clear them for chat search or disabled command input.

@@ -206,6 +206,25 @@ class FlatPackageTests(unittest.TestCase):
             self.assertEqual("chat-input-layout" in hooks, platform == "horizon")
             self.assertIn("chat-capture", hooks)
 
+    def test_invisible_entity_removal_is_sunrise_only_and_does_not_touch_saved_preferences(self):
+        for platform, package in self.each():
+            native = package["manifest"]["native"]
+            hooks = {row["id"] for row in native["mixin"]}
+            modules = {row["id"]: row for row in native["module"]}
+            self.assertEqual("visibility-models" in hooks, platform == "horizon")
+            for name in ("visibility", "visibility-view", "visibility-model"):
+                self.assertEqual(name in modules, platform == "horizon")
+            menu = (package["project"] / modules["menu"]["source"]).read_text(encoding="utf-8")
+            client = (package["project"] / modules["client"]["source"]).read_text(encoding="utf-8")
+            if platform == "horizon":
+                self.assertIn("Show invisible entities (ban risk)", menu)
+                self.assertIn('"show_invisible_entities"', client)
+            else:
+                self.assertNotIn("Show invisible entities (ban risk)", menu)
+                self.assertNotIn('"show_invisible_entities"', client)
+                self.assertIn("show_invisible_entities: false", client)
+                self.assertIn("This feature is disabled on Sunrise.", client)
+
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():
             manifest_name = package_flat.PLATFORMS[platform]["manifest"]

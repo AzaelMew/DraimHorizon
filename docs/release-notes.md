@@ -1,5 +1,9 @@
 ## DraimHorizon 1.0.1 preparation
 
+Show Invisible Entities is removed from Sunrise, including its menu control and
+native rendering modules. Horizon retains the feature. Existing preferences are
+preserved; Sunrise does not read or write this setting.
+
 Sunrise chat input reserves translation-button space through public widget
 bounds on initialization and resize. The main input is selected separately from
 the bed button; applying the layout twice does not move it again.

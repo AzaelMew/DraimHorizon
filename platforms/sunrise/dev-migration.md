@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved automation removal and implemented public replacements, 40 retained rows remain.
+After the approved Sunrise-only visibility removal and implemented public replacements, 39 retained rows remain.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
 `crate::game::ClientGame` for readability.
@@ -86,17 +86,22 @@ the corresponding behavior; missing handlers cannot be hidden by dropping their 
 
 ## Next implementation boundary
 
-`visibility-models` has no verified public replacement on the pinned build.
+The owner removed Show Invisible Entities from Sunrise on 2026-12-15. Its
+`visibility-models` row, three renderer/policy modules and menu control are
+omitted only on Sunrise; Horizon and saved preferences are preserved. The
+shared legacy model shape remains for compatibility, but Sunrise does not read
+or write that setting. An unexpected internal action returns a localized error.
+
+The removed renderer had no verified public replacement on the pinned build.
 `creatures_client::living_draw::ClientGame::living_geometry` evaluates
 `LivingVisibility::skips` before `mod_render_pre`, so `render_living_pre` never
 sees an ordinary invisible mob. `LivingVisibility::of` and
 `ClientGame::other_creature_geometry` are explicitly refused by the SDK (no
 replacement slot); `living_geometry` is also refused. A render-state modifier
 runs later and cannot restore a body skipped there. Server-side
-`living_visibility` changes targeting visibility, not model drawing. Keep the
-native gate until a renderer can preserve real metadata/effects, opaque body
-rendering, resource-pack poses, depth, camera exclusions and culling. Neither
-mutating live invisibility flags nor revealing through walls is a replacement.
+`living_visibility` changes targeting visibility, not model drawing. The owner
+chose removal rather than changing the renderer-only contract. No live flags,
+effects, depth testing or camera/culling rules were changed as a workaround.
 
 Nickname preparation no longer needs `chat_key_code`: the native frame bridge
 publishes full-roster names through a small child of the chat module, where it
