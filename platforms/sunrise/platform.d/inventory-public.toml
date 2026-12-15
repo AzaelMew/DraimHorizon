@@ -1,0 +1,58 @@
+# Read-only search is complete on public screen events and ItemPart decorations.
+[injection.inventory-search-highlight]
+drop = true
+reason = "public inventory search decorates registered items through ItemPart::item_decorations"
+
+[module_override.inventory-search]
+drop = true
+reason = "public_inventory_search owns search text, geometry, clipboard and input handling"
+
+[module_override.input]
+to_crate = true
+reason = "share the existing pure inventory model with public screen callbacks"
+
+[[module]]
+id = "public-input"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_input"
+source = "public_state/input.rs"
+
+[module_override.inventory-sort]
+to_crate = true
+reason = "share the existing pure inventory model with public screen callbacks"
+
+[[module]]
+id = "public-inventory-sort"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_inventory_sort"
+source = "public_state/inventory_sort.rs"
+
+[module_override.inventory-preferences]
+to_crate = true
+reason = "share the existing pure inventory model with public screen callbacks"
+
+[[module]]
+id = "public-inventory-preferences"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_inventory_preferences"
+source = "public_state/inventory_preferences.rs"
+
+[[rewrite]]
+pattern = 'super::claim_borders_inventory_sort'
+replace = 'crate::inventory_sort'
+files = ["inventory_preferences.rs"]
+
+[[rewrite]]
+pattern = 'claim_borders_relay_client::translation::Language'
+replace = 'crate::language::Language'
+files = ["inventory_sort.rs"]
+
+[[rewrite]]
+pattern = '(?m)^\s*if crate::game::claim_borders_inventory_search_view::(?:character|key|mouse|release)\([^;]*?\)\s*\{\s*return;\s*\}\n'
+replace = ''
+files = ["menu_char_hook.rs", "menu_key_hook.rs", "menu_mouse_press_hook.rs", "menu_mouse_release_hook.rs"]
+
+[[rewrite]]
+pattern = '(?m)^.*claim_borders_inventory_search_view::(?:frame|render|reset)\([^\n]*\n'
+replace = ''
+files = ["client.rs", "inventory_tools_draw_hook.rs", "reset.rs"]

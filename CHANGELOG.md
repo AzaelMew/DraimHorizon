@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Port read-only Sunrise inventory search to public screen events and item decorations, preserving bounded UTF-8 editing, Ctrl-F, clipboard, result counts, commerce exclusions and item highlighting. Keep Horizon's native adapter and manual sorting controls.
+
 - Bind Sunrise's live minimap to the local player, server and world epoch, including single-player saves. Hide stale terrain across transitions or failed texture uploads, and clip coordinate chips within compact GUI bounds.
 
 - Draw HUD world markers on Sunrise's public canvas: own waypoints and online friends with faces, crosshair distance, Lucide icons and scaled labels, hidden with F1. Horizon now builds the same markers through the shared `hud_markers` module.

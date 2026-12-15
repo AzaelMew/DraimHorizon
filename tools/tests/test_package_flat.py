@@ -180,6 +180,24 @@ class FlatPackageTests(unittest.TestCase):
             self.assertEqual([(b["name"], b["value"]) for b in hook["bindings"]],
                              [("screen", "&mut *self"), ("m", "m")])
 
+    def test_inventory_search_retirement_keeps_other_native_inventory_controllers(self):
+        for platform, package in self.each():
+            native = package["manifest"]["native"]
+            hooks = {row["id"] for row in native["mixin"]}
+            modules = {row["id"] for row in native["module"]}
+            if platform == "horizon":
+                self.assertIn("inventory-search-highlight", hooks)
+                self.assertIn("inventory-search", modules)
+                continue
+            self.assertNotIn("inventory-search-highlight", hooks)
+            self.assertNotIn("inventory-search", modules)
+            self.assertIn("inventory-tools-below-items", hooks)
+            self.assertIn("inventory-sort-view", modules)
+            for row in native["mixin"]:
+                if "helper" in row:
+                    source = (package["project"] / row["helper"]).read_text(encoding="utf-8")
+                    self.assertNotIn("claim_borders_inventory_search_view::", source, row["id"])
+
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():
             manifest_name = package_flat.PLATFORMS[platform]["manifest"]

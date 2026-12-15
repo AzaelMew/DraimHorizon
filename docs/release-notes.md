@@ -1,5 +1,7 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise inventory search uses public screen input and ItemPart decorations. It keeps the search box, Ctrl-F, Unicode editing, clipboard, result counts and item borders, and excludes commerce and mod screens. Search focus and captured clicks belong to the exact menu/account/world; queries persist between menus only within that account and world. This adapter does not move items or replace manual sorting.
+
 The Sunrise minimap checks the current account, server, world epoch and dimension before drawing cached terrain or marks. Missing player reads clear the transient cache; failed texture uploads cannot display a previous world's image. Long coordinate text stays within its chip and screen bounds.
 
 Nickname completion uses each client's own render-crate callback. The Sunrise SDK registry probe now compiles this adapter alongside the native frame bridge; complete shipping-package validation remains mandatory.
