@@ -1,5 +1,9 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise chat input reserves translation-button space through public widget
+bounds on initialization and resize. The main input is selected separately from
+the bed button; applying the layout twice does not move it again.
+
 Sunrise nickname completion uses the complete session-owned roster for supported
 player-name commands. Native ChatScreen still owns selection, Tab cycling and
 the caret. Search mode, command restrictions, session changes and a stopped

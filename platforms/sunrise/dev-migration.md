@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved automation removal and implemented public replacements, 41 retained rows remain.
+After the approved automation removal and implemented public replacements, 40 retained rows remain.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
 `crate::game::ClientGame` for readability.
@@ -107,7 +107,11 @@ the screen's public edit callback without changing text/caret/selection; a
 visible list is left alone. Unsupported commands never use that refresh path.
 Names are owner-bound and expire after 500 ms; public frame-pre also refreshes
 the bridge's account/server/world owner. The registry probe compiles both native
-hooks and all three supporting modules. Input-layout and capture rows remain.
+hooks and all three supporting modules. The chat-input layout helper's other
+job is replaced by public screen initialization and `ScreenWidgets::set_bounds`:
+it reserves the same translation-button space, keeps the main input separate
+from other children, and is reapplied to the new initialization after resize.
+Capture rows remain required.
 
 The approved native frame bridge also reads `Remote.listed` and resolves every
 listed UUID through `Remote.tab_players`. This is the same membership source as

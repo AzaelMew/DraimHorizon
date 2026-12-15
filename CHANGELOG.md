@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Replace Sunrise's chat-input layout callback with public screen initialization and widget bounds, preserving space for the translation button on compact GUIs and resize. Keep native input content, caret and selection.
+
 - Publish Sunrise nickname completions from the guarded native bridge using the full server roster. Bind suggestions to account/server/world, expire them after 500 ms, preserve native Tab/caret/selection handling, and clear them for chat search or disabled command input.
 
 - Discover Sunrise friends and relay peers from the full server-listed roster through the session-bound native bridge. Refresh at most five times per second, expire after 500 ms, bound the snapshot to 2048 profiles and label the public 80-row fallback as partial.

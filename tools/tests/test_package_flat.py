@@ -203,8 +203,8 @@ class FlatPackageTests(unittest.TestCase):
             hooks = {row["id"] for row in package["manifest"]["native"]["mixin"]}
             self.assertEqual("chat-cards" in hooks, platform == "horizon")
             self.assertEqual("chat-nickname-completion" in hooks, platform == "horizon")
-            for pending in ("chat-capture", "chat-input-layout"):
-                self.assertIn(pending, hooks)
+            self.assertEqual("chat-input-layout" in hooks, platform == "horizon")
+            self.assertIn("chat-capture", hooks)
 
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():

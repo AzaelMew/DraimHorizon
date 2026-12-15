@@ -19,6 +19,10 @@ reason = "public gui_layer_pre draws the modern feed and render_gui_post draws s
 drop = true
 reason = "session-owned bridge names and ChatScreen update hook preserve current-input suggestions and native Tab navigation"
 
+[injection.chat-input-layout]
+drop = true
+reason = "screen_init_post reserves translation-button space through ScreenWidgets; native bridge replaces its nickname observer"
+
 # This helper only drew the outgoing direction button. Its public screen_render_post path
 # already draws the same target label, toggle state, provider-error colour and tooltip;
 # public mouse input opens the language editor or toggles the same saved preference.

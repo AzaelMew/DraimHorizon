@@ -278,24 +278,22 @@ pub fn button(size: [f32; 2]) -> [f32; 4] {
 
 /// Shrink the chat input so it starts after the button, as the native layout does.
 pub fn layout_input(screen: &mod_api::ScreenView<'_>, widgets: &mut dyn mod_api::ScreenWidgets) {
+    if screen.id != "chat" || screen.mod_screen.is_some() { return; }
     let [_, _, width, height] = screen.rect;
-    let button = button([width, height]);
+    let input = input_bounds(widgets.children().iter().map(|c| (c.id, c.rect)), [width, height]);
+    if let Some((id, rect)) = input { widgets.set_bounds(id, rect); }
+}
+
+fn input_bounds<T: Copy>(children: impl Iterator<Item = (T, [f32; 4])>, size: [f32; 2]) -> Option<(T, [f32; 4])> {
+    if !size.iter().all(|v| v.is_finite() && *v > 0.0) { return None; }
+    let button = button(size);
     let start = (button[0] + button[2]).ceil() + 4.0;
-    // Vanilla's ChatScreen input: an EditBox 12 px high on the bottom row.
-    let input = widgets
-        .children()
-        .iter()
-        .filter(|c| (c.rect[1] - (height - 12.0)).abs() < 1.0 && c.rect[3] <= 14.0)
-        .max_by(|a, b| a.rect[2].total_cmp(&b.rect[2]))
-        .map(|c| (c.id, c.rect));
-    if let Some((id, rect)) = input
-        && rect[0] < start
-    {
-        widgets.set_bounds(
-            id,
-            [start, rect[1], (width - start - 4.0).max(32.0), rect[3]],
-        );
-    }
+    // The main EditBox is the widest 12px bottom-row child; the bed button is separate.
+    let (id, rect) = children.filter(|(_, r)| r.iter().all(|v| v.is_finite())
+        && (r[1] - (size[1] - 12.0)).abs() < 1.0 && r[2] > 0.0 && r[3] > 0.0 && r[3] <= 14.0)
+        .max_by(|a, b| a.1[2].total_cmp(&b.1[2]))?;
+    let next = [start, rect[1], (size[0] - start - 4.0).max(32.0), rect[3]];
+    (rect != next).then_some((id, next))
 }
 
 /// Draw the button (and its tooltip under the cursor) on the chat screen.
@@ -348,6 +346,24 @@ pub fn pressed(host: &mut dyn ClientHost, size: [f32; 2], mouse: [f32; 2], butto
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_input_reserves_the_button_after_resize_without_moving_other_widgets() {
+        for size in [[240.0, 200.0], [320.0, 240.0], [854.0, 480.0]] {
+            let original = [4.0, size[1] - 12.0, size[0] - 8.0, 12.0];
+            let bed = [40.0, size[1] - 42.0, 120.0, 20.0];
+            let children = [(1, original), (2, bed), (3, [0.0, f32::NAN, 900.0, 12.0])];
+            let (id, rect) = input_bounds(children.into_iter(), size).unwrap();
+            assert_eq!(id, 1);
+            let b = button(size);
+            assert!(rect[0] >= b[0] + b[2] + 4.0);
+            assert_eq!([rect[1], rect[3]], [original[1], original[3]]);
+            assert_eq!(rect[0] + rect[2], size[0] - 4.0);
+            assert!(input_bounds([(id, rect)].into_iter(), size).is_none());
+        }
+        assert!(input_bounds([(1, [0.0, 0.0, 100.0, 12.0])].into_iter(), [320.0, 240.0]).is_none());
+        assert!(input_bounds(std::iter::empty::<(usize, [f32; 4])>(), [f32::NAN, 240.0]).is_none());
+    }
 
     #[test]
     fn provider_text_and_split_parts_never_turn_into_commands() {
