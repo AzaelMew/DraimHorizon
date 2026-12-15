@@ -19,7 +19,7 @@ use crate::{
 };
 use mod_api::ClientHost;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     path::PathBuf,
     sync::{
         Mutex, OnceLock,
@@ -148,8 +148,12 @@ struct State {
     /// The one-time restore or background refresh for this scope has been decided.
     initialized: bool,
     writable: bool,
+    /// Latest unconfirmed snapshot; kept for retry or scope exit until a save succeeds.
+    pending_save: Option<model::Directory>,
     saving: bool,
     dirty: bool,
+    backoff_ms: u64,
+    retry_at_ms: u64,
     clock: Instant,
     sent: BTreeMap<String, (u64, usize)>,
     frames: Vec<String>,
@@ -174,8 +178,11 @@ impl Default for State {
             load_sent: false,
             initialized: true,
             writable: true,
+            pending_save: None,
             saving: false,
             dirty: false,
+            backoff_ms: 0,
+            retry_at_ms: 0,
             clock: Instant::now(),
             sent: BTreeMap::new(),
             frames: Vec::new(),
@@ -231,7 +238,24 @@ fn save_error(error: &str, language: Language) -> String {
     }
 }
 
-/// Applies a finished save to `s`, or ignores it when it belongs to another instance.
+const SAVE_RETRY_MIN_MS: u64 = 1000;
+const SAVE_RETRY_MAX_MS: u64 = 30_000;
+/// Bounded snapshots kept for scopes that have already been left.
+const DEFERRED_QUEUE: usize = 4;
+type DeferredQueue = VecDeque<(Tag, model::Directory)>;
+
+fn schedule_retry(s: &mut State) -> u64 {
+    s.backoff_ms = if s.backoff_ms == 0 {
+        SAVE_RETRY_MIN_MS
+    } else {
+        (s.backoff_ms * 2).min(SAVE_RETRY_MAX_MS)
+    };
+    s.retry_at_ms = now(s).saturating_add(s.backoff_ms);
+    s.backoff_ms
+}
+
+/// Applies a finished save to `s`, or ignores it when it belongs to another instance. A failed
+/// save keeps the latest snapshot pending and schedules a backed-off retry with a warning.
 fn apply_save(s: &mut State, result: &DiskResult, language: Language) -> Option<String> {
     if !is_current(s, &result.tag) {
         return None;
@@ -241,11 +265,64 @@ fn apply_save(s: &mut State, result: &DiskResult, language: Language) -> Option<
     };
     s.saving = false;
     match outcome {
-        Ok(()) => None,
+        Ok(()) => {
+            s.backoff_ms = 0;
+            s.retry_at_ms = 0;
+            if s.dirty {
+                s.pending_save = Some(s.directory.clone());
+                s.dirty = false;
+            } else {
+                s.pending_save = None;
+            }
+            None
+        }
         Err(error) => {
+            s.pending_save = Some(s.directory.clone());
+            s.dirty = false;
+            schedule_retry(s);
             let warning = save_error(error, language);
             s.warning = Some(warning.clone());
             Some(warning)
+        }
+    }
+}
+
+/// Queues one bounded save attempt: keeps `pending_save` until the worker accepts it, and on a
+/// full or stopped worker keeps it for a backed-off retry with an explicit warning.
+fn dispatch_save(s: &mut State, sender: Option<&SyncSender<Job>>, language: Language) {
+    if !s.ready || !s.writable {
+        return;
+    }
+    if s.dirty && !s.saving {
+        s.pending_save = Some(s.directory.clone());
+        s.dirty = false;
+    }
+    if s.saving || s.pending_save.is_none() || now(s) < s.retry_at_ms {
+        return;
+    }
+    let Some(snapshot) = s.pending_save.clone() else {
+        return;
+    };
+    let Some(tag) = tag(s) else {
+        return;
+    };
+    let Some(sender) = sender else {
+        s.warning = Some(save_error("disk worker is unavailable", language));
+        schedule_retry(s);
+        return;
+    };
+    match sender.try_send(Job::Save(tag, snapshot)) {
+        Ok(()) => s.saving = true,
+        Err(TrySendError::Full(_)) => {
+            s.warning = Some(match language {
+                Language::Russian => "[Клеймы] Сохранение кеша отложено: очередь занята".into(),
+                Language::English => "[Claims] Cache save delayed: worker queue is full".into(),
+            });
+            schedule_retry(s);
+        }
+        Err(TrySendError::Disconnected(_)) => {
+            s.warning = Some(save_error("disk worker stopped", language));
+            schedule_retry(s);
         }
     }
 }
@@ -312,28 +389,121 @@ fn observe_gate(s: &State, current: Option<&Owner>) -> bool {
     s.ready && current.is_some() && s.owner.as_ref() == current
 }
 
-/// Best-effort non-blocking flush of the latest dirty directory on leaving the scope. The
-/// worker writes the old scope's own file; the late result is ignored as stale.
-fn flush_dirty() {
-    let pending = state(|s| {
-        if s.dirty && s.writable && s.ready {
-            Some((tag(s), s.directory.clone()))
-        } else {
-            None
-        }
-    });
-    let Some((Some(tag), directory)) = pending else {
+fn deferred_queue() -> &'static Mutex<DeferredQueue> {
+    static DEFERRED: OnceLock<Mutex<DeferredQueue>> = OnceLock::new();
+    DEFERRED.get_or_init(|| Mutex::new(DeferredQueue::new()))
+}
+
+fn deferred_push(queue: &mut DeferredQueue, tag: Tag, directory: model::Directory) {
+    if queue.len() >= DEFERRED_QUEUE {
+        queue.pop_front();
+    }
+    queue.push_back((tag, directory));
+}
+
+/// Hands a leaving scope's latest snapshot to the worker, or to the bounded deferred queue when
+/// the worker queue is full; the snapshot is not discarded before the worker accepts it.
+fn queue_exit(s: &State, sender: Option<&SyncSender<Job>>, deferred: &mut DeferredQueue) {
+    if !s.ready || !s.writable || !(s.dirty || s.pending_save.is_some()) {
+        return;
+    }
+    let Some(tag) = tag(s) else {
         return;
     };
-    state(|s| s.dirty = false);
-    if let Some(sender) = worker() {
-        let _ = sender.try_send(Job::Save(tag, directory));
+    let snapshot = s.directory.clone();
+    match sender {
+        Some(sender) => match sender.try_send(Job::Save(tag, snapshot)) {
+            Ok(()) => {}
+            Err(TrySendError::Full(Job::Save(tag, directory)))
+            | Err(TrySendError::Disconnected(Job::Save(tag, directory))) => {
+                deferred_push(deferred, tag, directory);
+            }
+            Err(_) => {}
+        },
+        None => deferred_push(deferred, tag, snapshot),
     }
 }
 
+/// Enqueues deferred snapshots while the bounded worker queue has room; the rest stay queued.
+fn flush_deferred_queue(queue: &mut DeferredQueue, sender: Option<&SyncSender<Job>>) -> usize {
+    let mut sent = 0;
+    while let Some((tag, directory)) = queue.front() {
+        let Some(sender) = sender else {
+            break;
+        };
+        match sender.try_send(Job::Save(tag.clone(), directory.clone())) {
+            Ok(()) => {
+                queue.pop_front();
+                sent += 1;
+            }
+            Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => break,
+        }
+    }
+    sent
+}
+
+fn flush_deferred() {
+    if deferred_queue()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_empty()
+    {
+        return;
+    }
+    let Some(sender) = worker() else {
+        return;
+    };
+    let mut queue = deferred_queue().lock().unwrap_or_else(|e| e.into_inner());
+    flush_deferred_queue(&mut queue, Some(sender));
+}
+
+/// Adopts the live instance before any disk result is applied: a different owner, scope or
+/// instance path starts a fresh generation and hands the old scope's latest snapshot off for
+/// writing. Returns true when a new instance was adopted.
+fn adopt_live(
+    s: &mut State,
+    current_owner: &Owner,
+    scope: &str,
+    own: u128,
+    name: String,
+    path: PathBuf,
+    sender: Option<&SyncSender<Job>>,
+) -> bool {
+    if s.owner.as_ref() == Some(current_owner) && s.scope == scope && s.path == path {
+        return false;
+    }
+    leaving_snapshot(s, sender);
+    *s = State {
+        owner: Some(current_owner.clone()),
+        generation: next_generation(),
+        scope: scope.to_owned(),
+        own,
+        name,
+        path,
+        ready: false,
+        load_sent: false,
+        initialized: false,
+        clock: Instant::now(),
+        ..State::default()
+    };
+    true
+}
+
+fn leaving_snapshot(s: &State, sender: Option<&SyncSender<Job>>) {
+    if !s.ready || !s.writable || !(s.dirty || s.pending_save.is_some()) {
+        return;
+    }
+    let mut queue = deferred_queue().lock().unwrap_or_else(|e| e.into_inner());
+    queue_exit(s, sender, &mut queue);
+}
+
 pub fn reset() {
-    flush_dirty();
-    state(|s| *s = State::default());
+    let needs = state(|s| s.ready && s.writable && (s.dirty || s.pending_save.is_some()));
+    let sender = if needs { worker() } else { None };
+    state(|s| {
+        leaving_snapshot(s, sender);
+        *s = State::default();
+    });
 }
 
 pub fn network_reset() {
@@ -348,6 +518,8 @@ pub fn own() -> Option<Vec<runtime::Claim>> {
 /// Once a client tick: poll disk results, load a new scope on the worker, coalesce saves, then
 /// restore/request own land and exchange the latest pages with the live relay peers.
 pub fn tick(host: &mut dyn ClientHost) {
+    // Retry snapshots left by scopes that already exited while the bounded queue was full.
+    flush_deferred();
     if !host.on(runtime::ID) {
         reset();
         return;
@@ -379,8 +551,30 @@ pub fn tick(host: &mut dyn ClientHost) {
     let language = language();
     let data_root = host.config_dir().to_path_buf();
     let mut notices: Vec<String> = Vec::new();
+    let sender = worker();
 
-    // Finished disk work first: stale results never touch this instance.
+    // Adopt the live instance BEFORE any completed disk result is applied: an old scope's load
+    // must never restore its land into a new account, world or instance path.
+    let hash = map_history::hash(scope.as_bytes());
+    let path = data_root
+        .join("claim_borders")
+        .join(format!("land-{hash:016x}.json"));
+    if state(|s| {
+        adopt_live(
+            s,
+            &current_owner,
+            &scope,
+            own,
+            name.clone(),
+            path.clone(),
+            sender,
+        )
+    }) {
+        claim_replies::bind(&scope);
+    }
+
+    // Finished disk work for the live instance only: stale results from the previous scope are
+    // ignored after the adoption above.
     for result in drain_results() {
         let mut applied: Option<(Option<Vec<runtime::Claim>>, bool)> = None;
         state(|s| match result.kind {
@@ -392,6 +586,11 @@ pub fn tick(host: &mut dyn ClientHost) {
             }
         });
         if let Some((land, refresh)) = applied {
+            // Recheck the live host owner immediately before restoring or refreshing.
+            if owner(&*host).as_ref() != Some(&current_owner) {
+                reset();
+                return;
+            }
             if let Some(land) = land {
                 runtime::with_state(|s| s.restore(land));
             }
@@ -402,68 +601,14 @@ pub fn tick(host: &mut dyn ClientHost) {
         }
     }
 
-    // Adopt a new account/server/world/instance path: fresh generation, nothing carried over.
-    let hash = map_history::hash(scope.as_bytes());
-    let path = data_root
-        .join("claim_borders")
-        .join(format!("land-{hash:016x}.json"));
-    if state(|s| s.owner.as_ref() != Some(&current_owner) || s.scope != scope || s.path != path) {
-        flush_dirty();
-        state(|s| {
-            *s = State {
-                owner: Some(current_owner.clone()),
-                generation: next_generation(),
-                scope: scope.clone(),
-                own,
-                name,
-                path,
-                directory: model::Directory::default(),
-                ready: false,
-                load_sent: false,
-                initialized: false,
-                writable: true,
-                saving: false,
-                dirty: false,
-                clock: Instant::now(),
-                sent: BTreeMap::new(),
-                frames: Vec::new(),
-                revision: 0,
-                warning: None,
-                cursor: 0,
-                pull: false,
-                wanted: BTreeSet::new(),
-            };
-        });
-        claim_replies::bind(&scope);
-    }
-
-    // Send the load once, and issue saves only from the latest snapshot with one in flight.
-    let sender = worker();
     let ready = state(|s| {
-        if !s.ready && !s.load_sent {
-            if let Some(sender) = sender
-                && let Some(tag) = tag(s)
-                && sender.try_send(Job::Load(tag)).is_ok()
-            {
-                s.load_sent = true;
-            }
-        } else if s.ready
-            && s.writable
-            && s.dirty
-            && !s.saving
+        if !s.ready
+            && !s.load_sent
             && let Some(sender) = sender
             && let Some(tag) = tag(s)
+            && sender.try_send(Job::Load(tag)).is_ok()
         {
-            match sender.try_send(Job::Save(tag, s.directory.clone())) {
-                Ok(()) => {
-                    s.saving = true;
-                    s.dirty = false;
-                }
-                Err(TrySendError::Full(_)) => {}
-                Err(TrySendError::Disconnected(_)) => {
-                    s.warning = Some(save_error("disk worker stopped", language));
-                }
-            }
+            s.load_sent = true;
         }
         s.ready
     });
@@ -473,6 +618,7 @@ pub fn tick(host: &mut dyn ClientHost) {
         }
         return;
     }
+    state(|s| dispatch_save(s, sender, language));
 
     // The relay tick ran before this one: recompute the peers for this exact live owner.
     let live_owner = owner(&*host);
@@ -788,13 +934,116 @@ mod tests {
         assert!(warning.contains("disk full"));
         assert!(!live.saving, "the live save finished, failed");
         assert!(live.warning.is_some());
+        assert!(
+            live.pending_save.is_some(),
+            "failed snapshot kept for retry"
+        );
+        assert_eq!(live.backoff_ms, SAVE_RETRY_MIN_MS);
+        assert!(live.retry_at_ms >= SAVE_RETRY_MIN_MS);
+        // Retry waits for the backoff, then hands the kept snapshot to the worker.
+        let (sender, jobs) = sync_channel::<Job>(1);
+        dispatch_save(&mut live, Some(&sender), Language::English);
+        assert!(!live.saving, "backoff has not elapsed yet");
+        live.retry_at_ms = 0;
+        dispatch_save(&mut live, Some(&sender), Language::English);
+        assert!(live.saving && live.pending_save.is_some());
+        assert!(matches!(jobs.try_recv(), Ok(Job::Save(..))));
         let ok = DiskResult {
             tag: current,
             kind: DiskResultKind::Save(Ok(())),
         };
-        live.saving = true;
         assert_eq!(apply_save(&mut live, &ok, Language::English), None);
         assert!(!live.saving);
+        assert!(
+            live.pending_save.is_none(),
+            "a confirmed save clears the snapshot"
+        );
+        assert_eq!(live.backoff_ms, 0);
+    }
+
+    #[test]
+    fn a_full_worker_queue_on_exit_keeps_the_snapshot_for_retry() {
+        let mut live = ready_state();
+        let claim = runtime::Claim {
+            dimension: "minecraft:overworld".into(),
+            x: 0,
+            z: 0,
+        };
+        assert!(
+            live.directory
+                .local(live.own, &live.name, "", vec![claim])
+                .unwrap()
+        );
+        live.dirty = true;
+        let (sender, occupied) = sync_channel::<Job>(1);
+        assert!(sender.try_send(Job::Load(tag(&live).unwrap())).is_ok());
+        let mut deferred = DeferredQueue::new();
+        queue_exit(&live, Some(&sender), &mut deferred);
+        assert_eq!(
+            deferred.len(),
+            1,
+            "the full queue keeps the exiting snapshot"
+        );
+        assert_eq!(deferred.front().unwrap().0, tag(&live).unwrap());
+        // Later ticks hand deferred snapshots to the worker when it has room.
+        let (sender, jobs) = sync_channel::<Job>(1);
+        assert_eq!(flush_deferred_queue(&mut deferred, Some(&sender)), 1);
+        assert!(deferred.is_empty());
+        assert!(matches!(jobs.try_recv(), Ok(Job::Save(..))));
+        let _ = occupied.try_recv();
+    }
+
+    #[test]
+    fn an_old_completed_load_on_the_first_new_owner_tick_cannot_restore_into_the_new_session() {
+        let old_owner = owner(42, 2, "play.example");
+        let mut old_directory = model::Directory::default();
+        assert!(
+            old_directory
+                .local(
+                    42,
+                    "Me",
+                    "",
+                    vec![runtime::Claim {
+                        dimension: "minecraft:overworld".into(),
+                        x: 0,
+                        z: 0,
+                    }],
+                )
+                .unwrap()
+        );
+        let mut live = State {
+            owner: Some(old_owner.clone()),
+            generation: 3,
+            scope: "old#42".into(),
+            own: 42,
+            name: "Me".into(),
+            path: PathBuf::from("land-old.json"),
+            directory: old_directory.clone(),
+            ready: true,
+            initialized: true,
+            ..State::default()
+        };
+        let old_result = DiskResult {
+            tag: tag(&live).unwrap(),
+            kind: DiskResultKind::Load(Ok(old_directory)),
+        };
+        // First tick of a new account/world/instance path: tick adopts before applying results.
+        let new_owner = owner(43, 5, "play.example");
+        assert!(adopt_live(
+            &mut live,
+            &new_owner,
+            "new#43",
+            43,
+            "Other".into(),
+            PathBuf::from("land-new.json"),
+            None,
+        ));
+        assert_eq!(live.owner.as_ref(), Some(&new_owner));
+        assert!(!live.ready && live.directory.records.is_empty());
+        // The old completed Load arrives now; it must not complete the new scope or restore land.
+        assert_eq!(apply_load(&mut live, &old_result, Language::English), None);
+        assert!(!live.ready, "an old load must not complete the new scope");
+        assert!(live.directory.records.is_empty());
     }
 
     #[test]

@@ -247,7 +247,12 @@ relay helpers (the native view's tick hook is still refused, so only this path
 writes the cache on Sunrise). Loads and coalesced saves run on one bounded
 worker; jobs and results carry the account, world epoch, server, path, scope
 and a fresh generation, so a stale or failed result never touches another
-instance. Typed
+instance. Each tick adopts the live instance before applying completed disk
+results, and rechecks the live host owner before restoring claims or sending
+the initial refresh. A failed or unaccepted save keeps its latest snapshot
+pending with backed-off retry and an explicit warning; a scope exit hands the
+latest snapshot to the worker or the bounded deferred queue, which later ticks
+retry. Typed
 `/claim`, `/unclaim` and `/claims` cannot be observed: they neither mutate the
 directory immediately nor protect their replies, and the record updates on the
 next refresh. Single player has no remote scope in this adapter, the public
