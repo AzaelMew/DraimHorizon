@@ -393,8 +393,6 @@ def command_generate(args):
     if PROFILE == "preview":
         preview = tomllib.loads((PLATFORM / "preview.toml").read_text(encoding="utf-8"))
         injections, modules = preview_rows(injections, modules, preview)
-        manifest["mod"] = {**manifest["mod"], "name": "DraimHorizon Test Preview",
-                           "description": preview["description"]}
     manifest_out = dict(
         mod=manifest["mod"],
         compatibility=dict(horizon_revision=compat["revision"]),
@@ -643,6 +641,9 @@ def smod_counts(modules, sources):
 
 def smod_manifest(bundle, compat, injections, modules):
     mod = bundle["mod"]
+    if PROFILE == "preview":
+        preview = tomllib.loads((PLATFORM / "preview.toml").read_text(encoding="utf-8"))
+        mod = {**mod, "name": "DraimHorizon Test Preview", "description": preview["description"]}
     lines = [
         f"id = {toml_value(mod['id'])}",
         f"name = {toml_value(mod.get('name', 'DraimHorizon'))}",

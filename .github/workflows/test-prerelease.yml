@@ -74,8 +74,28 @@ jobs:
           git -C .local/sunrise remote add origin https://github.com/sunrise-org/sunrise
           git -C .local/sunrise fetch --depth 1 origin "$revision"
           git -C .local/sunrise checkout --detach "$revision"
+      - name: Restore pinned source build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/sunrise-preview/check-original
+            target/sunrise-preview/mixins-cli
+          key: sunrise-preview-${{ runner.os }}-${{ hashFiles('compatibility.json') }}-${{ github.run_id }}
+          restore-keys: sunrise-preview-${{ runner.os }}-${{ hashFiles('compatibility.json') }}-
       - name: Compile the staged test-profile client
         run: DRAIM_PROFILE=preview python3 tools/sunrise.py stage --sunrise .local/sunrise --check --jobs 3 2>&1 | tee sunrise-preview-stage.log
+      - name: Save pinned source build cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/sunrise-preview/check-original
+            target/sunrise-preview/mixins-cli
+          key: sunrise-preview-${{ runner.os }}-${{ hashFiles('compatibility.json') }}-${{ github.run_id }}
       - name: Preserve test artifacts and diagnostics
         if: always()
         uses: actions/upload-artifact@v7

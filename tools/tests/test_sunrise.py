@@ -601,6 +601,7 @@ class SmodCheckTests(unittest.TestCase):
                 preview = tomllib.loads((out / "smod/draimhorizon/sunrise-mod.toml").read_text())
                 self.assertEqual(preview["id"], full["id"])
                 self.assertEqual(preview["version"], full["version"])
+                self.assertEqual(preview["name"], "DraimHorizon Test Preview")
                 self.assertEqual({row["id"] for row in preview["native"]["mixin"]}, {"frame-bridge", "chat-nickname-suggestions"})
                 self.assertEqual({row["id"] for row in preview["native"]["module"]}, {"frame-bridge-sample", "frame-bridge-ops", "nickname-session"})
                 self.assertGreater(len(full["native"]["mixin"]), len(preview["native"]["mixin"]))
@@ -611,6 +612,7 @@ class SmodCheckTests(unittest.TestCase):
                 sunrise.command_generate(argparse.Namespace(sunrise=None, stage=True))
                 stage = tomllib.loads((out / "mods/draimhorizon/horizon-mixin.toml").read_text())
                 self.assertEqual(stage.get("crate", []), [])
+                self.assertLessEqual(set(stage["mod"]), {"id", "version", "priority"})
                 self.assertEqual(len(stage["injection"]), 2)
                 self.assertTrue(any(row["file"].endswith("cut_merged_render_frame_post.rs") for row in stage["module"]))
 
