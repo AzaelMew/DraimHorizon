@@ -665,6 +665,7 @@ pub fn draw(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawC
             let desired = desired_query(v, aspect);
             let shown = accepted_matches(v, tex, &desired);
             Snapshot {
+                scope: v.scope.clone(),
                 dimension: v.dimension.clone(),
                 live_dimension: v.live_dimension.clone(),
                 layer_id: v.layer_id,
@@ -690,6 +691,7 @@ pub fn draw(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawC
 }
 
 struct Snapshot {
+    scope: String,
     dimension: String,
     live_dimension: String,
     layer_id: i32,
@@ -706,6 +708,47 @@ struct Snapshot {
 
 fn dimension_label(dimension: &str) -> &str {
     dimension.strip_prefix("minecraft:").unwrap_or(dimension)
+}
+
+fn project(rect: [f32; 4], center: [f64; 2], bpp: f64, aspect: f64, point: [f64; 2]) -> Option<[f32; 2]> {
+    let span = 128.0 * bpp;
+    let u = 0.5 + (point[0] - center[0]) / (span * aspect);
+    let v = 0.5 + (point[1] - center[1]) / span;
+    ((0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v))
+        .then_some([rect[0] + rect[2] * u as f32, rect[1] + rect[3] * v as f32])
+}
+
+fn pins(ui: &mut Ui<'_>, rect: [f32; 4], view: &Snapshot, mouse: [f32; 2]) {
+    let visible = client_state::state(|c| {
+        if c.scope != view.scope { return Vec::new(); }
+        let Some(store) = &c.waypoints else { return Vec::new(); };
+        store.all(&c.scope).into_iter()
+            .filter(|w| w.dimension == view.dimension)
+            .filter_map(|w| {
+                let at = project(rect, view.center, view.bpp, view.aspect, [w.position[0], w.position[2]])?;
+                Some((at, w.kind, w.color, w.name.clone()))
+            })
+            .take(96).collect::<Vec<_>>()
+    });
+    if visible.is_empty() { return; }
+    ui.canvas.push_clip(rect);
+    let mut hover = None;
+    for ([x, y], kind, color, name) in visible {
+        ui.fill([x - 6.0, y - 6.0, 12.0, 12.0], 0xcc101622);
+        ui.icon(crate::public_hud::icon(kind), [x - 5.0, y - 5.0, 10.0, 10.0], color);
+        if (mouse[0] - x).abs() <= 6.0 && (mouse[1] - y).abs() <= 6.0 {
+            hover = Some((x, y, name));
+        }
+    }
+    if let Some((x, y, name)) = hover {
+        let label = ui.clip(&name, rect[2] - 12.0);
+        let width = ui.width(&label) + 8.0;
+        let left = (x - width * 0.5).min(rect[0] + rect[2] - width).max(rect[0]);
+        let top = if y - rect[1] < 24.0 { y + 8.0 } else { y - 24.0 };
+        ui.fill([left, top, width, 15.0], 0xef101622);
+        ui.text(&label, [left + 4.0, top + 3.0], style::TEXT, 1.0);
+    }
+    let _ = ui.canvas.pop();
 }
 
 fn paint(
@@ -759,20 +802,9 @@ fn paint(
             [VIEW_SIZE as i32, VIEW_SIZE as i32],
             0xffffffff,
         );
-        let span_h = 128.0 * snapshot.bpp;
-        let span_w = span_h * snapshot.aspect;
-        let x0 = rect[0] as f64;
-        let y0 = rect[1] as f64;
-        let rx = (((snapshot.player[0] - (snapshot.center[0] - span_w * 0.5)) / span_w)
-            * f64::from(rect[2])) as f32;
-        let ry = (((snapshot.player[1] - (snapshot.center[1] - span_h * 0.5)) / span_h)
-            * f64::from(rect[3])) as f32;
-        let at = [x0 as f32 + rx, y0 as f32 + ry];
+        pins(ui, rect, snapshot, mouse);
         if snapshot.dimension == snapshot.live_dimension
-            && at[0] >= rect[0]
-            && at[0] <= rect[0] + rect[2]
-            && at[1] >= rect[1]
-            && at[1] <= rect[1] + rect[3]
+            && let Some(at) = project(rect, snapshot.center, snapshot.bpp, snapshot.aspect, snapshot.player)
         {
             ui.canvas.push_clip(rect);
             let yaw = snapshot.yaw.to_radians();
@@ -1032,6 +1064,16 @@ pub fn reset(host: &mut dyn ClientHost) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_projection_tracks_pan_zoom_and_clips_invalid_points() {
+        let rect = [10.0, 20.0, 256.0, 128.0];
+        let at = |center, bpp, point| project(rect, center, bpp, 2.0, point);
+        assert_eq!(at([8.0, -4.0], 1.0, [8.0, -4.0]), Some([138.0, 84.0]));
+        assert_eq!(at([0.0; 2], 2.0, [256.0, -128.0]), Some([266.0, 20.0]));
+        assert_eq!(at([0.0; 2], 1.0, [256.0, -128.0]), None);
+        assert_eq!(at([0.0; 2], 1.0, [f64::NAN, 1.0]), None);
+    }
 
     #[test]
     fn map_rect_and_controls_fit_a_minimum_gui() {

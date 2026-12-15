@@ -14,7 +14,7 @@ In J → Helpers choose left or right click and a pace from 1 to 15 clicks per s
 
 Press **M** while playing on a server to open the explored map. Drag or use WASD or the arrow keys to pan, scroll to zoom, press **C** to recenter, **Tab** to cycle saved dimensions and **Esc** to close. Reopening requests a fresh image even at the same coordinates.
 
-New surface terrain comes from the enabled minimap with Remember enabled. The viewer uses existing atlas files and can read saved cave bands. Recording new cave bands, single-player viewing, waypoint and claim overlays, and seed prediction on this screen remain unavailable.
+New surface terrain comes from the enabled minimap with Remember enabled. The viewer uses existing atlas files and can read saved cave bands. Saved waypoint icons follow the selected dimension and reveal names on hover. Recording new cave bands, single-player viewing, claim overlays, and seed prediction on this screen remain unavailable.
 
 ### Enter the world's seed explicitly
 
