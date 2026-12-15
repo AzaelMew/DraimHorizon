@@ -245,6 +245,22 @@ impl WaypointStore {
         self.find_mut(server, id)?.kind = kind;
         Ok(())
     }
+
+    /// Validate every edited field before replacing a marker, preserving its id.
+    pub fn edit(&mut self, server: &str, value: &Waypoint) -> Result<(), WaypointError> {
+        validate_server(server)?;
+        let name = validate_name(&value.name)?.to_owned();
+        let dimension = normalize_dimension(&value.dimension)?;
+        validate_position(value.position)?;
+        validate_color(value.color)?;
+        let target = self.find_mut(server, value.id)?;
+        *target = Waypoint {
+            name,
+            dimension,
+            ..value.clone()
+        };
+        Ok(())
+    }
     pub fn rename(&mut self, server: &str, id: u64, name: &str) -> Result<(), WaypointError> {
         let name = validate_name(name)?.to_owned();
         self.find_mut(server, id)?.name = name;
@@ -831,5 +847,50 @@ mod tests {
         ] {
             assert!(parse_coordinates(invalid).is_err());
         }
+    }
+
+    #[test]
+    fn full_edit_keeps_identity_and_is_atomic_on_invalid_fields() {
+        let mut store = WaypointStore::default();
+        let id = store
+            .add("test", "overworld", "Home", [1.0, 64.0, 2.0], 0xffcc55)
+            .unwrap();
+        let original = store.all("test")[0].clone();
+        let value = Waypoint {
+            name: " Portal ".into(),
+            position: [-2.5, 70.0, 8.0],
+            color: 0x123456,
+            kind: MarkerKind::Portal,
+            ..original
+        };
+        store.edit("test", &value).unwrap();
+        let saved = store.all("test")[0].clone();
+        assert_eq!(saved.id, id);
+        assert_eq!(saved.name, "Portal");
+        assert_eq!(saved.position, value.position);
+        assert_eq!(saved.kind, MarkerKind::Portal);
+        for invalid in [
+            Waypoint {
+                name: "".into(),
+                ..saved.clone()
+            },
+            Waypoint {
+                position: [f64::NAN, 1.0, 2.0],
+                ..saved.clone()
+            },
+            Waypoint {
+                color: 0xff123456,
+                ..saved.clone()
+            },
+            Waypoint {
+                dimension: "BAD DIMENSION".into(),
+                ..saved.clone()
+            },
+        ] {
+            assert!(store.edit("test", &invalid).is_err());
+            assert_eq!(store.all("test")[0], &saved);
+        }
+        assert!(store.edit("other", &saved).is_err());
+        assert_eq!(store.all("test")[0], &saved);
     }
 }

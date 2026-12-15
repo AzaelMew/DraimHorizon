@@ -264,7 +264,7 @@ impl Hooks for Mod {
         event: &mut ScreenCharTypedPreEvent<'_>,
     ) -> mod_api::Flow {
         if public_inventory_search::typed(&*host, event.screen, event.c, event.modifiers)
-            || public_menu::typed(&*host, event.screen, event.c) { mod_api::Flow::Cancel }
+            || public_menu::typed(&*host, event.screen, event.c, event.modifiers) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
     }
     fn screen_key_pressed_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> mod_api::Flow {
@@ -273,7 +273,7 @@ impl Hooks for Mod {
         if event.screen.id == "chat" && ((event.key == "key.keyboard.f" && event.modifiers & 2 != 0)
             || matches!(event.key, "key.keyboard.enter" | "key.keyboard.kp.enter")) { suggest::reset(); }
         if public_inventory_search::key(&*host, event.screen, event.key, event.modifiers)
-            || public_menu::key(&*host, event.screen, event.key) { mod_api::Flow::Cancel }
+            || public_menu::key(&*host, event.screen, event.key, event.modifiers) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
     }
     fn render_hand(

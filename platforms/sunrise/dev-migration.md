@@ -86,14 +86,16 @@ the corresponding behavior; missing handlers cannot be hidden by dropping their 
 
 ## Next implementation boundary
 
-The public J Waypoints page supplies a bounded server-scoped list, create-here
-names and confirmed removal through the existing `/wp` controller. Reads use the
-shared live waypoint store, and writes keep its candidate-save-before-replace
-contract. Mutations check account/server/session/world epoch immediately before
-dispatch; removal also compares the complete displayed record. A changed point,
-unavailable store or full 64-point list cannot be bypassed by a stale UI action.
-Detailed waypoint editing and the native popup remain retained migration work;
-this list does not retire their generic menu/input acceptance gates.
+The public J Waypoints page supplies a bounded server-scoped list, a create-here
+form, full name/coordinate/color/kind editing and confirmed removal. The editor
+uses the shared live store and its candidate-save-before-replace contract;
+removal still uses the existing `/wp` controller. Mutations check the exact
+account/server/session/world owner and complete displayed record. A changed
+point, unavailable store or full 64-point list cannot be bypassed by a stale UI
+action. IDs and existing dimensions survive edits; invalid input or failed saves
+retain the draft and previous store. Public screen events provide selection,
+clipboard, Tab navigation, Enter and Escape. The native quick-access popup remains
+migration work, so the generic menu/input acceptance gates are still required.
 
 Glow-berry protection uses public `interaction_key_mapping_triggered` cancellation
 before attack/use. It shares the pure Horizon policy, skips entity/missing picks,
@@ -234,7 +236,9 @@ The pinned API has no hook for commands the player types (they run the local dis
 `client_chat`) and no read of the chat input field, so a typed `/claims` neither cancels the
 window nor requests a parse there. Teleport/trade request cards are drawn from `render_gui_post`
 and answered from the chat screen; for the same reason a typed `/tpaccept` or `/trade accept`
-does not remove its card, which expires after 60 s. The public auto-trust sender and
+does not remove its card, which expires after 60 s. Typed `/msg`, `/tell` and `/w`
+also bypass the public outgoing translation hook; the registered `/r` path is
+distinct. The native outgoing gate remains required. The public auto-trust sender and
 acknowledgement observer remain disconnected until typed manual revocations are
 observable, as explained above. Claim memory and observations remain unported.
 

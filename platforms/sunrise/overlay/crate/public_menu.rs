@@ -68,6 +68,7 @@ enum Action {
     Tab(Tab), Page(isize), Search, Close, Friend(BoundAction), Relay(bool), Auto(bool),
     Setting(&'static str, bool), Language(Language), Languages, Confirm(BoundAction), CancelConfirm,
     CreateWaypoint(Stamp, u64), DeleteWaypoint(BoundWaypoint), ConfirmWaypoint(BoundWaypoint),
+    EditWaypoint(BoundWaypoint),
 }
 
 #[derive(Clone)]
@@ -107,13 +108,14 @@ struct Menu {
     feedback: String,
     confirm: Option<BoundAction>,
     waypoint_confirm: Option<BoundWaypoint>,
+    draft: Option<crate::public_waypoint_editor::Draft>,
     hits: Vec<([f32; 4], Action)>,
 }
 
 impl Menu {
     fn new(scope: Option<String>) -> Self {
         Self { scope, tab: Tab::Friends, query: String::new(), page: 0, search: false,
-            suspended: false, feedback: String::new(), confirm: None, waypoint_confirm: None, hits: Vec::new() }
+            suspended: false, feedback: String::new(), confirm: None, waypoint_confirm: None, draft: None, hits: Vec::new() }
     }
     fn page_by(&mut self, step: isize) {
         self.page = self.page.saturating_add_signed(step);
@@ -161,6 +163,12 @@ pub fn tick(host: &mut dyn ClientHost) {
         reset();
         if host.mod_screen() == Some(ID) { host.mod_screen_close(ID); }
     }
+    let owner = crate::public_waypoint_editor::owner(&*host);
+    menu(|m| if let Some(m) = m {
+        if m.draft.as_ref().is_some_and(|d| owner.as_ref() != Some(&d.owner)) {
+            m.draft = None; m.hits.clear(); m.feedback.clear();
+        }
+    });
 }
 
 pub fn closing(screen: &ScreenView<'_>) {
@@ -262,6 +270,7 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         ui.text(l.text("Уменьшите масштаб GUI. Esc: закрыть", "Reduce GUI scale. Esc: close"), [4.0, 8.0], style::TEXT, 1.0);
         return;
     }
+    if let Some(draft) = &mut m.draft { draft.paint(ui, l, mouse); return; }
     let x = 8.0;
     let w = width - 16.0;
     ui.fill([x, 8.0, w, height - 16.0], 0xf2111520);
@@ -325,6 +334,9 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
             ui.text(&ui.clip(l.text("Укажите имя и нажмите «Здесь».", "Enter a name and choose Here."), inner), [left, top + 5.0], style::MUTED, 1.0);
         }
         for point in points.iter().skip(m.page * per_page).take(per_page) {
+            if let Some((stamp, epoch)) = s.stamp.as_ref().zip(s.waypoint_epoch) {
+                m.hits.push(([left, top, inner - 60.0, 22.0], Action::EditWaypoint(BoundWaypoint { stamp: stamp.clone(), epoch, value: point.clone() })));
+            }
             ui.text(&ui.clip(&point.name, inner - 60.0), [left, top + 2.0], point.color, 1.0);
             let [px, py, pz] = point.position.map(|v| v.floor() as i64);
             ui.text(&ui.clip(&format!("{} · {px} {py} {pz}", point.dimension), inner - 60.0), [left, top + 12.0], style::MUTED, 1.0);
@@ -487,7 +499,7 @@ fn friend(host: &mut dyn ClientHost, action: BoundAction) -> Result<(), String> 
     Ok(())
 }
 
-fn waypoint(host: &mut dyn ClientHost, remove: Option<BoundWaypoint>, create: Option<(Stamp, u64)>) -> Result<(), String> {
+fn delete_waypoint(host: &mut dyn ClientHost, action: BoundWaypoint) -> Result<(), String> {
     let l = public_chat::settings(&*host).language;
     let changed = || l.text("Точка или мир изменились. Выберите действие снова.", "The waypoint or world changed. Select the action again.").to_owned();
     let actual = stamp(&*host);
@@ -496,34 +508,65 @@ fn waypoint(host: &mut dyn ClientHost, remove: Option<BoundWaypoint>, create: Op
         let Some(expected) = &actual else { return false; };
         if c.scope != expected.scope || c.started != expected.started { return false; }
         let Some(store) = &c.waypoints else { return false; };
-        if let Some(action) = &remove {
-            let points = store.all(&c.scope).into_iter().cloned().collect::<Vec<_>>();
-            action.matches(&actual, epoch, &points)
-        } else {
-            create.as_ref().is_some_and(|(stamp, world)| stamp == expected && Some(*world) == epoch)
-                && store.all(&c.scope).len() < crate::waypoints::MAX_WAYPOINTS_PER_SERVER
-        }
+        let points = store.all(&c.scope).into_iter().cloned().collect::<Vec<_>>();
+        action.matches(&actual, epoch, &points)
     });
     if !valid { return Err(changed()); }
-    let args = if let Some(action) = remove {
-        format!("remove {}", action.value.id)
-    } else {
-        let name = menu(|m| m.as_ref().map(|m| m.query.trim().to_owned())).unwrap_or_default();
-        if name.is_empty() || name.chars().count() > 48 || name.chars().any(char::is_control) { return Err(l.text("Укажите имя точки.", "Enter a waypoint name.").into()); }
-        let position = host.local_player().and_then(|p| p.entity().position(&*host)).ok_or_else(changed)?;
-        if !position.iter().all(|v| v.is_finite()) { return Err(changed()); }
-        // `set` keeps a leading # in the name from being parsed as the optional color of `add`.
-        format!("set {} {} {} #FFCC55 {name}", position[0], position[1], position[2])
-    };
+    let args = format!("remove {}", action.value.id);
     if stamp(&*host) != actual || host.local_player().map(|p| p.entity().epoch().get()) != epoch { return Err(changed()); }
     public_relay::command(host, "wp", &args).ok_or_else(|| l.text("Не удалось сохранить точки. Прежние данные сохранены.", "Could not save waypoints. Previous data was retained.").to_owned())?;
     menu(|m| if let Some(m) = m { m.query.clear(); m.search = false; });
     Ok(())
 }
 
+fn open_waypoint_editor(host: &dyn ClientHost, expected: Stamp, epoch: u64, original: Option<crate::waypoints::Waypoint>) -> Result<(), String> {
+    let language = public_chat::settings(host).language;
+    let changed = || language.text("Точка или мир изменились. Выберите действие снова.", "The waypoint or world changed. Select the action again.").to_owned();
+    let owner = crate::public_waypoint_editor::owner(host).ok_or_else(changed)?;
+    if owner.scope != expected.scope || owner.started != expected.started || owner.epoch != epoch { return Err(changed()); }
+    let player = host.local_player().ok_or_else(changed)?;
+    let position = player.entity().position(host).ok_or_else(changed)?;
+    let dimension = player.dimension(host).ok_or_else(changed)?.to_string();
+    let name = menu(|m| m.as_ref().map(|m| m.query.clone())).unwrap_or_default();
+    let draft = crate::public_waypoint_editor::Draft::new(owner.clone(), original, dimension, position, name);
+    let valid = client_state::state(|c| c.scope == owner.scope && c.started == owner.started
+        && c.waypoints.as_ref().is_some_and(|store| draft.current(Some(&owner), store)));
+    if !valid { return Err(changed()); }
+    menu(|m| if let Some(m) = m { m.draft = Some(draft); m.hits.clear(); m.search = false; });
+    Ok(())
+}
+
+fn editor_action(host: &dyn ClientHost, action: Option<crate::public_waypoint_editor::Action>) {
+    use crate::public_waypoint_editor::Action as EditorAction;
+    let draft = menu(|m| m.as_ref().and_then(|m| m.draft.clone()));
+    let Some(draft) = draft else { return; };
+    let actual = crate::public_waypoint_editor::owner(host);
+    if actual.as_ref() != Some(&draft.owner) { menu(|m| if let Some(m) = m { m.draft = None; m.hits.clear(); }); return; }
+    match action {
+        Some(EditorAction::Cancel) => menu(|m| if let Some(m) = m { m.draft = None; m.hits.clear(); }),
+        Some(EditorAction::Save) => {
+            let language = public_chat::settings(host).language;
+            let result = crate::public_waypoint_editor::save(host, &draft, language);
+            menu(|m| if let Some(m) = m { match result {
+                Ok(()) => { m.draft = None; m.query.clear(); m.feedback.clear(); m.hits.clear(); }
+                Err(error) => if let Some(d) = &mut m.draft { d.error = error; },
+            }});
+        }
+        Some(EditorAction::Copy(text)) => { let _ = host.set_clipboard_text(&text); }
+        Some(EditorAction::Paste) => {
+            if let Some(text) = host.clipboard_text() { menu(|m| if let Some(d) = m.as_mut().and_then(|m| m.draft.as_mut()) {
+                if d.owner == draft.owner && d.original == draft.original { d.insert(&text); }
+            }); }
+        }
+        None => {}
+    }
+}
+
 pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) -> bool {
     if !active(&*host, screen) { return false; }
     if button != 0 { return true; }
+    let draft_action = menu(|m| m.as_mut().and_then(|m| m.draft.as_mut().map(|d| d.pressed(screen.mouse))));
+    if let Some(action) = draft_action { editor_action(&*host, action); return true; }
     let action = menu(|m| m.as_ref()?.hits.iter().find(|(r, _)| style::contains(*r, screen.mouse)).map(|(_, action)| action.clone()));
     let Some(action) = action else { return true; };
     let result = match action {
@@ -543,9 +586,10 @@ pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) 
         Action::DeleteWaypoint(action) => { menu(|m| if let Some(m) = m { m.waypoint_confirm = Some(action); }); Ok(()) }
         Action::ConfirmWaypoint(action) => {
             menu(|m| if let Some(m) = m { m.waypoint_confirm = None; });
-            waypoint(host, Some(action), None)
+            delete_waypoint(host, action)
         }
-        Action::CreateWaypoint(stamp, epoch) => waypoint(host, None, Some((stamp, epoch))),
+        Action::CreateWaypoint(stamp, epoch) => open_waypoint_editor(&*host, stamp, epoch, None),
+        Action::EditWaypoint(action) => open_waypoint_editor(&*host, action.stamp.clone(), action.epoch, Some(action.value)),
         Action::Relay(on) => public_relay::command(host, "party", if on { "relay on" } else { "relay off" }).map(|_| ()).ok_or_else(|| public_chat::settings(&*host).language.text("Действие relay не выполнено.", "Relay action failed.").into()),
         Action::Auto(on) => crate::mod_entry::set_relay_autoconnect(host, on),
         Action::Setting(key, on) => save_preference(&*host, key, if on { "true" } else { "false" }),
@@ -564,9 +608,10 @@ pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) 
     true
 }
 
-pub fn typed(host: &dyn ClientHost, screen: &ScreenView<'_>, c: char) -> bool {
+pub fn typed(host: &dyn ClientHost, screen: &ScreenView<'_>, c: char, modifiers: u32) -> bool {
     if !active(host, screen) { return false; }
     menu(|m| if let Some(m) = m {
+        if let Some(d) = &mut m.draft { if modifiers & 2 == 0 && !c.is_control() { d.insert(&c.to_string()); } return; }
         if m.confirm.is_none() && m.waypoint_confirm.is_none() && matches!(m.tab, Tab::Find | Tab::Waypoints) && m.search && !c.is_control() && m.query.chars().count() < 48 {
             m.query.push(c); m.page = 0; m.hits.clear();
         }
@@ -574,8 +619,10 @@ pub fn typed(host: &dyn ClientHost, screen: &ScreenView<'_>, c: char) -> bool {
     true
 }
 
-pub fn key(host: &dyn ClientHost, screen: &ScreenView<'_>, key: &str) -> bool {
+pub fn key(host: &dyn ClientHost, screen: &ScreenView<'_>, key: &str, modifiers: u32) -> bool {
     if !active(host, screen) { return false; }
+    let draft_action = menu(|m| m.as_mut().and_then(|m| m.draft.as_mut().map(|d| d.key(key, modifiers))));
+    if let Some(action) = draft_action { editor_action(host, action); return true; }
     if key == "key.keyboard.escape" {
         return menu(|m| m.as_mut().is_some_and(|m| {
             let cancelled = m.confirm.take().is_some() | m.waypoint_confirm.take().is_some();
@@ -598,7 +645,7 @@ pub fn key(host: &dyn ClientHost, screen: &ScreenView<'_>, key: &str) -> bool {
 pub fn scrolled(host: &dyn ClientHost, screen: &ScreenView<'_>, amount: f64) -> bool {
     if !active(host, screen) { return false; }
     menu(|m| if let Some(m) = m {
-        if m.confirm.is_none() && m.waypoint_confirm.is_none() { m.page_by(if amount > 0.0 { -1 } else if amount < 0.0 { 1 } else { 0 }); }
+        if m.confirm.is_none() && m.waypoint_confirm.is_none() && m.draft.is_none() { m.page_by(if amount > 0.0 { -1 } else if amount < 0.0 { 1 } else { 0 }); }
     });
     true
 }

@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Add Sunrise's public J waypoint editor for names, decimal coordinates, colors and marker kinds, including keyboard/clipboard editing and compact RU/EN layouts. Keep marker identity, reject changed records or sessions, and replace live data only after saving successfully. Retain the separate native popup and generic input migration gates.
+
 - Pick the minimap's cave layer underground outside the Nether on Sunrise from the public chunk snapshot's sky light at the player's head, matching the native live minimap; unlit snapshots keep the surface layer.
 
 - Add Sunrise's public J Waypoints list with coordinates, bounded paging, create-here names and confirmed deletion through the existing waypoint command/store. Bind actions to account/server/world and the displayed record; preserve data on failed saves and keep unavailable storage read-only. Retain the native waypoint editor migration gates.
