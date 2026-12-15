@@ -255,7 +255,11 @@ latest snapshot in a bounded exit queue coalesced by exact path/scope (at most
 4 distinct scopes): the snapshot stays tracked until the worker confirms the
 write, failed exit saves retry with bounded 1-30 s backoff and explicit
 diagnostics, and a re-entered path waits to enqueue its Load until that exit
-snapshot is confirmed, so the loaded cache cannot predate it. If four distinct
+snapshot is confirmed, so the loaded cache cannot predate it. Every save
+attempt carries its own write id: active and exiting records accept only the
+result of the exact snapshot attempt they dispatched, so an earlier active
+save's Ok or Err cannot confirm or release a newer exiting snapshot with the
+same scope tag. If four distinct
 scopes already occupy the exit queue, the oldest is evicted with an explicit
 diagnostic; this policy does not retain every snapshot.
 

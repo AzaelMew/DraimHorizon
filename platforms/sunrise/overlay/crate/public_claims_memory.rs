@@ -66,11 +66,13 @@ struct Tag {
 
 enum Job {
     Load(Tag),
-    Save(Tag, model::Directory),
+    Save(Tag, u64, model::Directory),
 }
 
 struct DiskResult {
     tag: Tag,
+    /// Unique id of the save attempt this result belongs to; 0 for loads.
+    write: u64,
     kind: DiskResultKind,
 }
 
@@ -80,11 +82,17 @@ enum DiskResultKind {
 }
 
 static NEXT_GENERATION: AtomicU64 = AtomicU64::new(1);
+static NEXT_WRITE: AtomicU64 = AtomicU64::new(1);
 static SENDER: OnceLock<Option<SyncSender<Job>>> = OnceLock::new();
 static RESULTS: OnceLock<Mutex<Receiver<DiskResult>>> = OnceLock::new();
 
 fn next_generation() -> u64 {
     NEXT_GENERATION.fetch_add(1, Ordering::Relaxed)
+}
+
+/// A fresh id for one save attempt; results acknowledge only the exact attempt they belong to.
+fn next_write() -> u64 {
+    NEXT_WRITE.fetch_add(1, Ordering::Relaxed)
 }
 
 /// Starts the single bounded disk worker on first use; `None` if it cannot be started.
@@ -98,17 +106,17 @@ fn worker() -> Option<&'static SyncSender<Job>> {
                 .name("draimhorizon-claim-memory".into())
                 .spawn(move || {
                     for job in inbox {
-                        let (tag, kind) = match job {
+                        let (tag, write, kind) = match job {
                             Job::Load(tag) => {
                                 let loaded = model::Directory::load(&tag.path, &tag.scope);
-                                (tag, DiskResultKind::Load(loaded))
+                                (tag, 0, DiskResultKind::Load(loaded))
                             }
-                            Job::Save(tag, directory) => {
+                            Job::Save(tag, write, directory) => {
                                 let saved = directory.save(&tag.path, &tag.scope);
-                                (tag, DiskResultKind::Save(saved))
+                                (tag, write, DiskResultKind::Save(saved))
                             }
                         };
-                        if done.send(DiskResult { tag, kind }).is_err() {
+                        if done.send(DiskResult { tag, write, kind }).is_err() {
                             break;
                         }
                     }
@@ -151,6 +159,8 @@ struct State {
     /// Latest unconfirmed snapshot; kept for retry or scope exit until a save succeeds.
     pending_save: Option<model::Directory>,
     saving: bool,
+    /// Write id of the live save attempt currently in flight; 0 when none.
+    saving_write: u64,
     dirty: bool,
     backoff_ms: u64,
     retry_at_ms: u64,
@@ -180,6 +190,7 @@ impl Default for State {
             writable: true,
             pending_save: None,
             saving: false,
+            saving_write: 0,
             dirty: false,
             backoff_ms: 0,
             retry_at_ms: 0,
@@ -264,7 +275,13 @@ fn apply_save(s: &mut State, result: &DiskResult, language: Language) -> Option<
     let DiskResultKind::Save(outcome) = &result.kind else {
         return None;
     };
+    // Only the exact in-flight attempt may finish this save; an older attempt's Ok or Err is
+    // not this snapshot's confirmation.
+    if result.write == 0 || result.write != s.saving_write {
+        return None;
+    }
     s.saving = false;
+    s.saving_write = 0;
     match outcome {
         Ok(()) => {
             s.backoff_ms = 0;
@@ -312,8 +329,12 @@ fn dispatch_save(s: &mut State, sender: Option<&SyncSender<Job>>, language: Lang
         schedule_retry(s);
         return;
     };
-    match sender.try_send(Job::Save(tag, snapshot)) {
-        Ok(()) => s.saving = true,
+    let write = next_write();
+    match sender.try_send(Job::Save(tag, write, snapshot)) {
+        Ok(()) => {
+            s.saving = true;
+            s.saving_write = write;
+        }
         Err(TrySendError::Full(_)) => {
             s.warning = Some(match language {
                 Language::Russian => "[Клеймы] Сохранение кеша отложено: очередь занята".into(),
@@ -401,6 +422,8 @@ struct ExitRecord {
     tag: Tag,
     directory: model::Directory,
     in_flight: bool,
+    /// Write id of the exit save attempt currently in flight; 0 when none.
+    write: u64,
     backoff_ms: u64,
     retry_at: Option<Instant>,
 }
@@ -443,6 +466,7 @@ impl ExitQueue {
             tag,
             directory,
             in_flight: false,
+            write: 0,
             backoff_ms: 0,
             retry_at: None,
         });
@@ -459,9 +483,15 @@ impl ExitQueue {
             if record.in_flight || record.retry_at.is_some_and(|at| now < at) {
                 continue;
             }
-            match sender.try_send(Job::Save(record.tag.clone(), record.directory.clone())) {
+            let write = next_write();
+            match sender.try_send(Job::Save(
+                record.tag.clone(),
+                write,
+                record.directory.clone(),
+            )) {
                 Ok(()) => {
                     record.in_flight = true;
+                    record.write = write;
                     sent += 1;
                 }
                 Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => break,
@@ -476,7 +506,13 @@ impl ExitQueue {
         let DiskResultKind::Save(outcome) = &result.kind else {
             return ExitOutcome::Unknown;
         };
-        let Some(i) = self.records.iter().position(|r| r.tag == result.tag) else {
+        // A result confirms only the exact exiting snapshot attempt it belongs to: a same-tag
+        // older write (or a coalesced replacement's older attempt) never releases the record.
+        let Some(i) = self
+            .records
+            .iter()
+            .position(|r| r.tag == result.tag && r.write != 0 && r.write == result.write)
+        else {
             return ExitOutcome::Unknown;
         };
         match outcome {
@@ -487,6 +523,7 @@ impl ExitQueue {
             Err(error) => {
                 let record = &mut self.records[i];
                 record.in_flight = false;
+                record.write = 0;
                 record.backoff_ms = if record.backoff_ms == 0 {
                     EXIT_RETRY_MIN_MS
                 } else {
@@ -1023,24 +1060,36 @@ mod tests {
     fn a_failed_save_is_reported_and_a_stale_result_never_finishes_the_live_save() {
         let mut live = ready_state();
         live.saving = true;
+        live.saving_write = 77;
         let current = tag(&live).unwrap();
         let stale = DiskResult {
             tag: Tag {
                 generation: current.generation - 1,
                 ..current.clone()
             },
+            write: 77,
             kind: DiskResultKind::Save(Err("disk full".into())),
         };
         assert_eq!(apply_save(&mut live, &stale, Language::English), None);
         assert!(live.saving, "a stale result must not finish the live save");
         assert!(live.warning.is_none());
+        // A same-tag result from another write attempt is not this snapshot's confirmation.
+        let other_write = DiskResult {
+            tag: current.clone(),
+            write: 76,
+            kind: DiskResultKind::Save(Ok(())),
+        };
+        assert_eq!(apply_save(&mut live, &other_write, Language::English), None);
+        assert!(live.saving && live.saving_write == 77);
         let failed = DiskResult {
             tag: current.clone(),
+            write: 77,
             kind: DiskResultKind::Save(Err("disk full".into())),
         };
         let warning = apply_save(&mut live, &failed, Language::English).unwrap();
         assert!(warning.contains("disk full"));
         assert!(!live.saving, "the live save finished, failed");
+        assert_eq!(live.saving_write, 0);
         assert!(live.warning.is_some());
         assert!(
             live.pending_save.is_some(),
@@ -1055,13 +1104,19 @@ mod tests {
         live.retry_at_ms = 0;
         dispatch_save(&mut live, Some(&sender), Language::English);
         assert!(live.saving && live.pending_save.is_some());
-        assert!(matches!(jobs.try_recv(), Ok(Job::Save(..))));
+        let retry_write = match jobs.try_recv() {
+            Ok(Job::Save(_, write, _)) => write,
+            _ => panic!("expected a retry save"),
+        };
+        assert_eq!(live.saving_write, retry_write);
         let ok = DiskResult {
             tag: current,
+            write: retry_write,
             kind: DiskResultKind::Save(Ok(())),
         };
         assert_eq!(apply_save(&mut live, &ok, Language::English), None);
         assert!(!live.saving);
+        assert_eq!(live.saving_write, 0);
         assert!(
             live.pending_save.is_none(),
             "a confirmed save clears the snapshot"
@@ -1147,9 +1202,22 @@ mod tests {
         );
         assert_eq!(queue.dispatch(Some(&sender), t0), 1);
         assert!(queue.records[0].in_flight);
-        assert!(matches!(jobs.try_recv(), Ok(Job::Save(..))));
+        let first_write = match jobs.try_recv() {
+            Ok(Job::Save(_, write, _)) => write,
+            _ => panic!("expected exit save"),
+        };
+        assert_eq!(queue.records[0].write, first_write);
+        // A result for another attempt with the same tag cannot release this exit snapshot.
+        let wrong = DiskResult {
+            tag: tag.clone(),
+            write: first_write + 1000,
+            kind: DiskResultKind::Save(Ok(())),
+        };
+        assert_eq!(queue.absorb(&wrong, t0), ExitOutcome::Unknown);
+        assert!(!queue.is_empty() && queue.records[0].in_flight);
         let failed = DiskResult {
             tag: tag.clone(),
+            write: first_write,
             kind: DiskResultKind::Save(Err("disk full".into())),
         };
         match queue.absorb(&failed, t0) {
@@ -1170,14 +1238,98 @@ mod tests {
             1,
             "retried after backoff"
         );
-        let _ = jobs.try_recv();
+        let retry_write = match jobs.try_recv() {
+            Ok(Job::Save(_, write, _)) => write,
+            _ => panic!("expected retry exit save"),
+        };
+        assert_ne!(retry_write, first_write, "each attempt has its own id");
         let ok = DiskResult {
             tag,
+            write: retry_write,
             kind: DiskResultKind::Save(Ok(())),
         };
         assert_eq!(queue.absorb(&ok, t0), ExitOutcome::Done);
         assert!(queue.is_empty());
         assert!(!queue.blocks_path(&live.path));
+    }
+
+    #[test]
+    fn active_s1_ok_cannot_confirm_exited_s2_and_s2_err_keeps_retry() {
+        let (sender, jobs) = sync_channel::<Job>(4);
+        let mut live = ready_state();
+        // S1: a live save attempt is in flight.
+        mark_dirty(&mut live);
+        dispatch_save(&mut live, Some(&sender), Language::English);
+        let w1 = match jobs.try_recv() {
+            Ok(Job::Save(tag1, write, _)) => {
+                assert_eq!(tag1, tag(&live).unwrap());
+                write
+            }
+            _ => panic!("expected S1 save"),
+        };
+        assert!(live.saving && live.saving_write == w1);
+        // S2: a newer mutation while S1 is still in flight leaves the live state dirty.
+        assert!(
+            live.directory
+                .local(
+                    live.own,
+                    "Me",
+                    "",
+                    vec![runtime::Claim {
+                        dimension: "minecraft:overworld".into(),
+                        x: 16,
+                        z: 0,
+                    }],
+                )
+                .unwrap()
+        );
+        mark_dirty(&mut live);
+        assert!(live.dirty);
+        let shared_tag = tag(&live).unwrap();
+        // Scope exit queues S2 with the same Tag and dispatches its own write attempt.
+        let mut queue = ExitQueue::default();
+        assert!(
+            queue
+                .push(shared_tag.clone(), live.directory.clone())
+                .is_none()
+        );
+        let t0 = Instant::now();
+        assert_eq!(queue.dispatch(Some(&sender), t0), 1);
+        let w2 = match jobs.try_recv() {
+            Ok(Job::Save(tag2, write, _)) => {
+                assert_eq!(tag2, shared_tag);
+                write
+            }
+            _ => panic!("expected S2 save"),
+        };
+        assert_ne!(w1, w2, "each save attempt has its own write id");
+        // S1's Ok arrives first with the same Tag but its own write id: S2 stays tracked.
+        let s1_ok = DiskResult {
+            tag: shared_tag.clone(),
+            write: w1,
+            kind: DiskResultKind::Save(Ok(())),
+        };
+        assert_eq!(queue.absorb(&s1_ok, t0), ExitOutcome::Unknown);
+        assert!(!queue.is_empty());
+        assert!(
+            queue.blocks_path(&shared_tag.path),
+            "S2 is not confirmed by S1"
+        );
+        // S2 then fails: its record stays and retries with backoff; a Load still waits.
+        let s2_err = DiskResult {
+            tag: shared_tag.clone(),
+            write: w2,
+            kind: DiskResultKind::Save(Err("disk full".into())),
+        };
+        match queue.absorb(&s2_err, t0) {
+            ExitOutcome::Failed { error, retry_ms } => {
+                assert!(error.contains("disk full"));
+                assert_eq!(retry_ms, EXIT_RETRY_MIN_MS);
+            }
+            _ => panic!("S2 failure must keep its record"),
+        }
+        assert!(!queue.is_empty());
+        assert!(queue.blocks_path(&shared_tag.path));
     }
 
     #[test]
@@ -1200,7 +1352,10 @@ mod tests {
         // until the worker confirms the write.
         let (sender, jobs) = sync_channel::<Job>(2);
         assert_eq!(queue.dispatch(Some(&sender), Instant::now()), 1);
-        assert!(matches!(jobs.try_recv(), Ok(Job::Save(..))));
+        let write = match jobs.try_recv() {
+            Ok(Job::Save(_, write, _)) => write,
+            _ => panic!("expected exit save"),
+        };
         assert!(
             jobs.try_recv().is_err(),
             "no Load ahead of the exiting Save"
@@ -1208,6 +1363,7 @@ mod tests {
         assert!(queue.blocks_path(&path));
         let ok = DiskResult {
             tag,
+            write,
             kind: DiskResultKind::Save(Ok(())),
         };
         assert_eq!(queue.absorb(&ok, Instant::now()), ExitOutcome::Done);
@@ -1247,6 +1403,7 @@ mod tests {
         };
         let old_result = DiskResult {
             tag: tag(&live).unwrap(),
+            write: 0,
             kind: DiskResultKind::Load(Ok(old_directory)),
         };
         // First tick of a new account/world/instance path: tick adopts before applying results.
@@ -1289,12 +1446,14 @@ mod tests {
                 generation: 8,
                 ..current.clone()
             },
+            write: 0,
             kind: DiskResultKind::Load(Err("corrupt".into())),
         };
         assert_eq!(apply_load(&mut live, &stale, Language::English), None);
         assert!(!live.ready, "stale load must not initialize this instance");
         let corrupt = DiskResult {
             tag: current,
+            write: 0,
             kind: DiskResultKind::Load(Err("corrupt".into())),
         };
         let (land, refresh) = apply_load(&mut live, &corrupt, Language::English).unwrap();
