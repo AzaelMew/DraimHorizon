@@ -46,7 +46,8 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility removal and implemented public replacements, 39 retained rows remain.
+After the approved Sunrise-only visibility removal and implemented public replacements, 38 retained rows remain.
+The Options entry uses a registered `open_menu` toggle consumed by the public tick. This replaces `menu-options-click`.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
 `crate::game::ClientGame` for readability.
@@ -127,7 +128,17 @@ boolean files. Its settings snapshot is tied to the instance path and a read
 revision: successful saves invalidate older in-flight reads before another helper
 can act. Controls are unavailable until a current read finishes. The six tabs
 wrap to two rows on compact GUIs; chat's five controls adapt their spacing to
-remain inside the viewport. This adds no replacement for Eat/Tools/Click.
+remain inside the viewport. Auto Eat and Auto Tools still require native input callbacks.
+
+Preview Auto Click uses the shared pulse clock and vanilla attack/use queues at
+1–15 clicks per second. It starts disabled, rejects stale settings and resets
+on unload, account/world change and disabled frames. It does not own held keys.
+The native input hooks still handle hold mode and saved preferences in the full profile.
+
+The public explored map projects saved waypoint icons and the player through
+the same view transform. Pins use the current session scope and selected dimension.
+The map worker drains on public shutdown. The native exit hook remains required
+for the other stores.
 
 The owner removed Show Invisible Entities from Sunrise on 2026-12-15. Its
 `visibility-models` row, three renderer/policy modules and menu control are
