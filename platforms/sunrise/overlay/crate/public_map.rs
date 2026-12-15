@@ -1003,6 +1003,13 @@ pub fn closing(host: &dyn ClientHost, screen: &ScreenView<'_>) {
     }
 }
 
+/// Wait only at application shutdown, outside the UI state lock.
+pub fn finish() {
+    if let Some(worker) = state(|s| s.worker.take()) {
+        worker.finish();
+    }
+}
+
 /// Level unload: drop the viewer and texture but keep the background explored-terrain worker
 /// flushing, so stored terrain survives a world/session transition.
 pub fn reset(host: &mut dyn ClientHost) {

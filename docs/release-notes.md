@@ -1,6 +1,10 @@
-## DraimHorizon 1.2.0 preparation
+## DraimHorizon 1.3.0 preparation
 
 The published [1.0.1 Test Preview 1](https://github.com/DraimCiDo/DraimHorizon/releases/tag/v1.0.1) is unchanged. This branch continues the Sunrise migration; these new changes are not a new published release.
+
+### Sunrise settings and navigation
+
+Open Options → Mods → DraimHorizon settings or use the gear in J to change language and reach Chat, Helpers and Network. J opens Friends directly. Wider screens use a sidebar and compact screens keep two rows of tabs. The public client shutdown event gives the explored-map worker up to three seconds to finish pending writes.
 
 ### Explore the Sunrise map
 
@@ -32,4 +36,4 @@ Sunrise's open chat screen draws focused vanilla history separately from the HUD
 
 The Horizon ghost-frame adapter now passes the actual frame's `WorldLook` instead of leaving the required field out. This addresses the owner's native launcher E0063 build error. Source checks also compile `horizon-mod-render`, which contains that adapter and is outside the main client's build graph. Native launcher acceptance is recorded separately from manifest-index validation.
 
-Current-head Actions will check the shared runtime/model, public Sunrise API, native registry route, complete limited-preview SDK package and actual Horizon client. Full Sunrise still retains its 39 unsupported callback gates; seed generation and other disabled native tools need complete public adapters before re-enabling. No merge, release, relay host, upstream issue or Discover change is included in this continuation.
+Current-head Actions will check the shared runtime/model, public Sunrise API, native registry route, complete limited-preview SDK package and actual Horizon client. Full Sunrise still retains its 38 unsupported callback gates; seed generation and other disabled native tools need complete public adapters before re-enabling. No merge, release, relay host, upstream issue or Discover change is included in this continuation.

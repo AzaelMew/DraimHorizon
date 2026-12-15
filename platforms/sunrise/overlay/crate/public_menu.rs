@@ -20,7 +20,7 @@ struct Stamp {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab { Friends, Requests, Find, Network, Chat, Helpers, Waypoints, Seed }
+enum Tab { Friends, Requests, Find, Network, Chat, Helpers, Waypoints, Seed, Settings }
 
 impl Tab {
     const ALL: [Self; 8] = [Self::Friends, Self::Requests, Self::Find, Self::Network, Self::Chat, Self::Helpers, Self::Waypoints, Self::Seed];
@@ -33,6 +33,7 @@ impl Tab {
             Self::Chat => l.text("Чат", "Chat"),
             Self::Helpers => l.text("Помощники", "Helpers"),
             Self::Waypoints => l.text("Точки", "Points"),
+            Self::Settings => l.text("Настройки", "Settings"),
             Self::Seed => l.text("Сид мира", "World seed"),
         }
     }
@@ -143,11 +144,15 @@ fn stamp(host: &dyn ClientHost) -> Option<Stamp> {
 }
 
 pub fn open(host: &mut dyn ClientHost) -> Option<i32> {
+    open_at(host, Tab::Friends)
+}
+
+fn open_at(host: &mut dyn ClientHost, tab: Tab) -> Option<i32> {
     if !host.on(ID) { return None; }
     let scope = public_chat::session_scope(&*host);
     // Screen transitions can call other hooks, so no UI lock crosses the host call.
     if host.mod_screen_open(ID) {
-        menu(|m| *m = Some(Menu::new(scope)));
+        menu(|m| *m = Some(Menu { tab, ..Menu::new(scope) }));
         Some(1)
     } else { None }
 }
@@ -157,7 +162,7 @@ pub fn tick(host: &mut dyn ClientHost) {
         .and_then(|key| key.consume_click(host).ok()).unwrap_or(false);
     let requested = crate::mod_entry::take_menu_request(host);
     if host.on(ID) && (requested || (clicked && host.playing() && host.observed_screen_id().is_none())) {
-        open(host);
+        open_at(host, if requested { Tab::Settings } else { Tab::Friends });
     }
     let scope = public_chat::session_scope(&*host);
     let invalid = menu(|m| m.as_ref().is_some_and(|m| m.scope != scope || !host.on(ID)));
@@ -273,11 +278,11 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         return;
     }
     if let Some(draft) = &mut m.draft { draft.paint(ui, l, mouse); return; }
-    let x = 8.0;
-    let w = width - 16.0;
-    ui.fill([x, 8.0, w, height - 16.0], 0xf2111520);
+    let w = (width - 16.0).min(720.0);
+    let x = ((width - w) * 0.5).floor();
+    ui.rounded([x, 8.0, w, height - 16.0], 7.0, 0xf6000000 | style::BACKGROUND);
     ui.text(if crate::TEST_PREVIEW { "DraimHorizon Preview" } else { "DraimHorizon" }, [x + 8.0, 16.0], style::TEXT, 1.0);
-    button(ui, &mut m.hits, [width - 72.0, 12.0, 56.0, 16.0], l.text("Закрыть", "Close"), false, mouse, Some(Action::Close));
+    button(ui, &mut m.hits, [x + w - 64.0, 12.0, 56.0, 16.0], l.text("Закрыть", "Close"), false, mouse, Some(Action::Close));
     if let Some(action) = &m.confirm {
         let left = x + 8.0;
         let inner = w - 16.0;
@@ -305,21 +310,46 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         button(ui, &mut m.hits, [left + (inner + 4.0) * 0.5, height - 42.0, (inner - 4.0) * 0.5, 20.0], l.text("Отмена", "Cancel"), false, mouse, Some(Action::CancelConfirm));
         return;
     }
-    let columns = if (w - 16.0) / Tab::ALL.len() as f32 >= 80.0 { Tab::ALL.len() } else { 4 };
-    let tab_width = (w - 16.0) / columns as f32;
-    for (i, tab) in Tab::ALL.into_iter().enumerate() {
-        let label = ui.clip(tab.label(l), tab_width - 10.0);
-        button(ui, &mut m.hits, [x + 8.0 + (i % columns) as f32 * tab_width, 32.0 + (i / columns) as f32 * 22.0, tab_width - 2.0, 18.0], &label, m.tab == tab, mouse, Some(Action::Tab(tab)));
-    }
-    let left = x + 8.0;
-    let inner = w - 16.0;
-    let mut top = 58.0 + ((Tab::ALL.len() - 1) / columns) as f32 * 22.0;
+    let accent = ui.prefs.accent.color();
+    let gear = [x + w - 88.0, 12.0, 20.0, 16.0];
+    button(ui, &mut m.hits, gear, "", m.tab == Tab::Settings, mouse, Some(Action::Tab(Tab::Settings)));
+    ui.icon(style::Icon::Settings, [gear[0] + 4.0, 14.0, 12.0, 12.0], accent);
+    let (left, inner, mut top) = if w >= 424.0 && height >= 252.0 {
+        ui.rounded([x + 6.0, 34.0, 128.0, height - 48.0], 5.0, 0xff000000 | style::SURFACE);
+        use style::Icon;
+        let icons = [Icon::People, Icon::Clock, Icon::Search, Icon::Signal, Icon::Chat, Icon::Shield, Icon::Pin, Icon::Map];
+        for (i, (tab, icon)) in Tab::ALL.into_iter().zip(icons).enumerate() {
+            let y = 40.0 + i as f32 * 24.0;
+            let rect = [x + 10.0, y, 120.0, 21.0];
+            if m.tab == tab || style::contains(rect, mouse) {
+                ui.rounded(rect, 4.0, 0xff000000 | style::RAISED);
+            }
+            let color = if m.tab == tab { accent } else { style::MUTED };
+            ui.icon(icon, [rect[0] + 6.0, y + 4.0, 12.0, 12.0], color);
+            ui.text(&ui.clip(tab.label(l), 92.0), [rect[0] + 23.0, y + 6.0], color, 1.0);
+            m.hits.push((rect, Action::Tab(tab)));
+        }
+        ui.text(m.tab.label(l), [x + 146.0, 42.0], accent, 1.0);
+        (x + 146.0, w - 160.0, 64.0)
+    } else {
+        let tab_width = (w - 16.0) / 4.0;
+        for (i, tab) in Tab::ALL.into_iter().enumerate() {
+            let label = ui.clip(tab.label(l), tab_width - 10.0);
+            button(ui, &mut m.hits, [x + 8.0 + (i % 4) as f32 * tab_width, 32.0 + (i / 4) as f32 * 22.0, tab_width - 2.0, 18.0], &label, m.tab == tab, mouse, Some(Action::Tab(tab)));
+        }
+        (x + 8.0, w - 16.0, 80.0)
+    };
     if m.tab == Tab::Find {
         button(ui, &mut m.hits, [left, top, inner, 18.0], &format!("{}: {}{}", l.text("Имя", "Name"), m.query, if m.search { "_" } else { "" }), m.search, mouse, Some(Action::Search));
         top += 22.0;
     }
     let footer = height - 48.0;
-    if m.tab == Tab::Seed {
+    if m.tab == Tab::Settings {
+        button(ui, &mut m.hits, [left, top, inner, 20.0], &format!("Language / Язык: {}", l.code().to_ascii_uppercase()), false, mouse, Some(Action::Language(l.other())));
+        for (i, tab) in [Tab::Chat, Tab::Helpers, Tab::Network].into_iter().enumerate() {
+            button(ui, &mut m.hits, [left, top + 24.0 * (i + 1) as f32, inner, 20.0], tab.label(l), false, mouse, Some(Action::Tab(tab)));
+        }
+    } else if m.tab == Tab::Seed {
         let label = ui.clip(&format!("{}: {}{}", l.text("Сид", "Seed"), m.query, if m.search { "_" } else { "" }), inner - 8.0);
         button(ui, &mut m.hits, [left, top, inner, 20.0], &label, m.search, mouse, Some(Action::Search));
         top += 24.0;
@@ -701,9 +731,9 @@ mod tests {
         settings.language = Language::English;
         for (size, language) in [([240.0, 200.0], Language::English),
             ([240.0, 200.0], Language::Russian), ([640.0, 360.0], Language::English),
-            ([640.0, 360.0], Language::Russian)] {
+            ([640.0, 360.0], Language::Russian), ([440.0, 252.0], Language::Russian), ([1280.0, 720.0], Language::English)] {
             settings.language = language;
-            for tab in Tab::ALL {
+            for tab in Tab::ALL.into_iter().chain([Tab::Settings]) {
                 let mut m = Menu::new(None);
                 m.tab = tab;
                 m.page = usize::MAX;
@@ -726,10 +756,10 @@ mod tests {
                     assert!(!actions.is_empty());
                     assert!(actions.iter().all(|a| a.name.contains("Player1")));
                 }
-                if tab == Tab::Chat {
+                if matches!(tab, Tab::Chat | Tab::Settings) {
                     assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Language(next) if *next == language.other())));
                 }
-                if matches!(tab, Tab::Chat | Tab::Helpers | Tab::Waypoints | Tab::Seed) {
+                if matches!(tab, Tab::Chat | Tab::Helpers | Tab::Waypoints | Tab::Seed | Tab::Settings) {
                     for (i, (a, _)) in m.hits.iter().enumerate() {
                         for (b, _) in m.hits.iter().skip(i + 1) {
                             assert!(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0]

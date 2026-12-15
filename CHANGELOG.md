@@ -1,5 +1,9 @@
 # История версий
 
+## 1.3.0
+
+- Open Sunrise settings through the registered Options toggle and public tick. Add sidebar navigation with shared Lucide icons and a compact layout. Drain pending explored-map writes on normal client shutdown.
+
 ## 1.2.0
 
 - Open the Sunrise explored map with M. Reuse minimap surface scans and the existing atlas store. Refresh the image when reopening the same view and hide stale images during navigation.

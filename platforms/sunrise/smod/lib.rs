@@ -314,6 +314,10 @@ impl Hooks for Mod {
         }
         mod_api::Flow::Continue
     }
+    fn client_stopping(&self, _: &mut dyn ClientHost, _: &mut mod_api::ClientStoppingEvent) {
+        public_map::finish();
+    }
+
     fn client_level_unload(&self, host: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
         seed_world::reset();
         frame_bridge::reset();
