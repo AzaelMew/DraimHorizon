@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+- Restore discrete Auto Click pulses in the Sunrise preview using ordinary input mappings. Keep the button and pace session-local and start disabled on every world change.
+
 - Open Sunrise settings through the registered Options toggle and public tick. Add sidebar navigation with shared Lucide icons and a compact layout. Drain pending explored-map writes on normal client shutdown.
 
 ## 1.2.0

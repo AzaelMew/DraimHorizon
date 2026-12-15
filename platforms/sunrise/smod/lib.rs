@@ -28,6 +28,7 @@ impl Hooks for Mod {
             current.as_ref(),
         );
         if changed {
+            public_click::reset();
             seed_world::reset();
             pat::publish_hand(None);
             public_teleport::reset();
@@ -47,6 +48,7 @@ impl Hooks for Mod {
         public_map::tick(host);
         public_minimap::tick(host);
         public_teleport::tick(host);
+        if TEST_PREVIEW { public_click::tick(host); }
         // Keep the native trust controller authoritative until typed /untrust is observable.
         // Running the public sender too could regrant deliberately revoked access.
     }
@@ -320,6 +322,7 @@ impl Hooks for Mod {
 
     fn client_level_unload(&self, host: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
         seed_world::reset();
+        public_click::reset();
         frame_bridge::reset();
         suggest::reset();
         public_map::reset(host);

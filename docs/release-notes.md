@@ -6,6 +6,10 @@ The published [1.0.1 Test Preview 1](https://github.com/DraimCiDo/DraimHorizon/r
 
 Open Options → Mods → DraimHorizon settings or use the gear in J to change language and reach Chat, Helpers and Network. J opens Friends directly. Wider screens use a sidebar and compact screens keep two rows of tabs. The public client shutdown event gives the explored-map worker up to three seconds to finish pending writes.
 
+### Sunrise preview Auto Click
+
+In J → Helpers choose left or right click and a pace from 1 to 15 clicks per second. Turn it on there or bind Auto Click in Controls. It starts off in each world. A screen, pause, resource reload or lost focus suspends pulses. This preview keeps choices in memory and leaves the saved native settings intact. Held mining and the native hold mode remain unavailable.
+
 ### Explore the Sunrise map
 
 Press **M** while playing on a server to open the explored map. Drag or use WASD or the arrow keys to pan, scroll to zoom, press **C** to recenter, **Tab** to cycle saved dimensions and **Esc** to close. Reopening requests a fresh image even at the same coordinates.
