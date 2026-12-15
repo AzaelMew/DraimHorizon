@@ -325,13 +325,13 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         let label = ui.clip(&format!("{}: {}{}", l.text("Имя", "Name"), m.query, if m.search { "_" } else { "" }), inner - 72.0);
         button(ui, &mut m.hits, [left, top, inner - 64.0, 20.0], &label, m.search, mouse, Some(Action::Search));
         button(ui, &mut m.hits, [left + inner - 60.0, top, 60.0, 20.0], l.text("Здесь", "Here"), false, mouse,
-            s.stamp.as_ref().zip(s.waypoint_epoch).filter(|_| !m.query.trim().is_empty() && points.len() < crate::waypoints::MAX_WAYPOINTS_PER_SERVER).map(|(stamp, epoch)| Action::CreateWaypoint(stamp.clone(), epoch)));
+            s.stamp.as_ref().zip(s.waypoint_epoch).filter(|_| points.len() < crate::waypoints::MAX_WAYPOINTS_PER_SERVER).map(|(stamp, epoch)| Action::CreateWaypoint(stamp.clone(), epoch)));
         top += 24.0;
         let per_page = ((footer - top) / 24.0).floor().max(1.0) as usize;
         let pages = points.len().div_ceil(per_page).max(1);
         m.page = m.page.min(pages - 1);
         if points.is_empty() {
-            ui.text(&ui.clip(l.text("Укажите имя и нажмите «Здесь».", "Enter a name and choose Here."), inner), [left, top + 5.0], style::MUTED, 1.0);
+            ui.text(&ui.clip(l.text("Нажмите «Здесь», чтобы добавить точку.", "Choose Here to add a waypoint."), inner), [left, top + 5.0], style::MUTED, 1.0);
         }
         for point in points.iter().skip(m.page * per_page).take(per_page) {
             if let Some((stamp, epoch)) = s.stamp.as_ref().zip(s.waypoint_epoch) {
@@ -528,6 +528,7 @@ fn open_waypoint_editor(host: &dyn ClientHost, expected: Stamp, epoch: u64, orig
     let position = player.entity().position(host).ok_or_else(changed)?;
     let dimension = player.dimension(host).ok_or_else(changed)?.to_string();
     let name = menu(|m| m.as_ref().map(|m| m.query.clone())).unwrap_or_default();
+    let name = if name.trim().is_empty() { language.text("Новая метка", "New waypoint").to_owned() } else { name };
     let draft = crate::public_waypoint_editor::Draft::new(owner.clone(), original, dimension, position, name);
     let valid = client_state::state(|c| c.scope == owner.scope && c.started == owner.started
         && c.waypoints.as_ref().is_some_and(|store| draft.current(Some(&owner), store)));
@@ -726,8 +727,10 @@ mod tests {
                     assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::DeleteWaypoint(_))));
                     assert!(!m.hits.iter().any(|(_, a)| matches!(a, Action::CreateWaypoint(_, _))));
                     s.waypoints.as_mut().unwrap().truncate(1);
+                    m.query.clear();
                     paint(&mut m, &s, &mut ui, [0.0, 0.0]);
                     assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::CreateWaypoint(_, _))));
+                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::EditWaypoint(_))));
                     let point = s.waypoints.as_ref().unwrap()[0].clone();
                     m.waypoint_confirm = Some(BoundWaypoint { stamp: stamp.clone(), epoch: 1, value: point });
                     paint(&mut m, &s, &mut ui, [0.0, 0.0]);
