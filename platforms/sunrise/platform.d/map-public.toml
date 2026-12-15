@@ -53,3 +53,19 @@ id = "public-map-history"
 file = "crates/sunrise-client-gameplay/src/game.rs"
 name = "claim_borders_map_history"
 source = "public_state/map_history.rs"
+
+# The explored-map worker: the shared background store/compose worker is pure std + history.
+[module_override.map-worker]
+to_crate = true
+reason = "the public full-screen explored map composes and persists with the same worker"
+
+[[module]]
+id = "public-map-worker"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_map_worker"
+source = "public_state/map_worker.rs"
+
+[[rewrite]]
+pattern = '''(?:super::)+claim_borders_map_history::'''
+replace = '''crate::map_history::'''
+files = ["map_worker.rs"]

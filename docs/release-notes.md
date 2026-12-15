@@ -1,6 +1,12 @@
-## DraimHorizon 1.1.0 preparation
+## DraimHorizon 1.2.0 preparation
 
 The published [1.0.1 Test Preview 1](https://github.com/DraimCiDo/DraimHorizon/releases/tag/v1.0.1) is unchanged. This branch continues the Sunrise migration; these new changes are not a new published release.
+
+### Explore the Sunrise map
+
+Press **M** while playing on a server to open the explored map. Drag or use WASD or the arrow keys to pan, scroll to zoom, press **C** to recenter, **Tab** to cycle saved dimensions and **Esc** to close. Reopening requests a fresh image even at the same coordinates.
+
+New surface terrain comes from the enabled minimap with Remember enabled. The viewer uses existing atlas files and can read saved cave bands. Recording new cave bands, single-player viewing, waypoint and claim overlays, and seed prediction on this screen remain unavailable.
 
 ### Enter the world's seed explicitly
 

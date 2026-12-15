@@ -66,7 +66,7 @@ const KEYS: [(&str, &str, &str); 18] = [
         "key.keyboard.x",
         "DraimHorizon: waypoint / coordinates",
     ),
-    ("map", "key.keyboard.m", "Seed Map · three dimensions"),
+    ("map", "key.keyboard.m", "DraimHorizon: explored map"),
     ("menu", "key.keyboard.j", "DraimHorizons: open menu"),
     ("pat", "key.keyboard.k", "DraimHorizons: pat player"),
     (
@@ -141,7 +141,7 @@ pub fn register(registrar: &mut dyn Registrar) {
         .ok();
     *RELAY_AUTO.lock().unwrap_or_else(|e| e.into_inner()) = relay_auto;
     for (id, key, label) in KEYS {
-        if crate::TEST_PREVIEW && !matches!(id, "menu" | "zoom") { continue; }
+        if crate::TEST_PREVIEW && !matches!(id, "menu" | "zoom" | "map") { continue; }
         registrar.register_key_mapping(KeyRegistration::new(id, key).label(label));
     }
     // The public tick consumes this Options > Mods button and opens the menu.

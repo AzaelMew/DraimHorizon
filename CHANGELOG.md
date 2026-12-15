@@ -1,5 +1,9 @@
 # История версий
 
+## 1.2.0
+
+- Open the Sunrise explored map with M. Reuse minimap surface scans and the existing atlas store. Refresh the image when reopening the same view and hide stale images during navigation.
+
 ## 1.1.0
 
 - Recover the Sunrise minimap texture after an unknown/lost allocation, keep refused uploads hidden and release a successful stale-session allocation.

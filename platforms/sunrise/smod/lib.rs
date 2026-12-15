@@ -44,6 +44,7 @@ impl Hooks for Mod {
         public_menu::tick(host);
         public_economy::tick(&*host);
         public_hud::tick(host);
+        public_map::tick(host);
         public_minimap::tick(host);
         public_teleport::tick(host);
         // Keep the native trust controller authoritative until typed /untrust is observable.
@@ -112,9 +113,10 @@ impl Hooks for Mod {
             public_outgoing::layout_input(event.screen, event.widgets);
         }
     }
-    fn screen_closing(&self, _: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
+    fn screen_closing(&self, host: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
         if event.screen.id == "chat" { suggest::reset(); }
         public_chat_view::screen_shown(event.screen, false);
+        public_map::closing(host, event.screen);
         public_translation_editor::closing(event.screen);
         public_menu::closing(event.screen);
         public_inventory_search::closing(event.screen);
@@ -124,6 +126,9 @@ impl Hooks for Mod {
         host: &mut dyn ClientHost,
         event: &mut ScreenMouseScrolledPreEvent<'_>,
     ) -> mod_api::Flow {
+        if public_map::scrolled(&*host, event.screen, event.scroll[1]) {
+            return mod_api::Flow::Cancel;
+        }
         if public_menu::scrolled(&*host, event.screen, event.scroll[1]) {
             return mod_api::Flow::Cancel;
         }
@@ -138,6 +143,7 @@ impl Hooks for Mod {
         host: &mut dyn ClientHost,
         event: &mut ScreenMouseButtonPressedPreEvent<'_>,
     ) -> mod_api::Flow {
+        if public_map::pressed(host, event.screen, event.button) { return mod_api::Flow::Cancel; }
         if public_inventory_search::pressed(&*host, event.screen, event.button) { return mod_api::Flow::Cancel; }
         if public_translation_editor::pressed(host, event.screen, event.button) {
             return mod_api::Flow::Cancel;
@@ -171,7 +177,20 @@ impl Hooks for Mod {
         host: &mut dyn ClientHost,
         event: &mut mod_api::ScreenMouseButtonReleasedPreEvent<'_>,
     ) -> mod_api::Flow {
-        if public_inventory_search::released(&*host, event.screen, event.button) {
+        if public_map::released(&*host, event.screen, event.button)
+            || public_inventory_search::released(&*host, event.screen, event.button) {
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
+    }
+
+    fn screen_mouse_dragged_pre(
+        &self,
+        host: &mut dyn ClientHost,
+        event: &mut mod_api::ScreenMouseDraggedPreEvent<'_>,
+    ) -> mod_api::Flow {
+        if public_map::dragged(&*host, event.screen, event.button, event.delta) {
             mod_api::Flow::Cancel
         } else {
             mod_api::Flow::Continue
@@ -249,6 +268,9 @@ impl Hooks for Mod {
         if public_translation_editor::draw(host, event.screen, event.draw) {
             return;
         }
+        if public_map::draw(host, event.screen, event.draw) {
+            return;
+        }
         if public_menu::draw(host, event.screen, event.draw) {
             return;
         }
@@ -277,7 +299,8 @@ impl Hooks for Mod {
         // Drop old names before the native screen updates its new query.
         if event.screen.id == "chat" && ((event.key == "key.keyboard.f" && event.modifiers & 2 != 0)
             || matches!(event.key, "key.keyboard.enter" | "key.keyboard.kp.enter")) { suggest::reset(); }
-        if public_inventory_search::key(&*host, event.screen, event.key, event.modifiers)
+        if public_map::key(host, event.screen, event.key, event.modifiers)
+            || public_inventory_search::key(&*host, event.screen, event.key, event.modifiers)
             || public_menu::key(&*host, event.screen, event.key, event.modifiers) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
     }
@@ -295,6 +318,7 @@ impl Hooks for Mod {
         seed_world::reset();
         frame_bridge::reset();
         suggest::reset();
+        public_map::reset(host);
         public_minimap::reset(host);
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
