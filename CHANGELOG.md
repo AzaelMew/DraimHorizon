@@ -2,6 +2,8 @@
 
 ## 1.1.0
 
+- Suppress the independently drawn focused vanilla chat history on Sunrise through the public placement event while preserving the chat input, widgets and vanilla mode. The modern cards still replace the HUD chat slot.
+
 - Preserve the frame's real WorldLook in the Horizon ghost-render adapter, fixing the native launcher's missing-look build error. Compile the separate modified render crate during source checks.
 
 - Replace the built-in Seed Map world seed with explicit, blank-by-default session input. Add Sunrise J World seed controls and a native seed-entry form, refuse invalid 64-bit values, bind predictions and found POIs to the chosen seed, cancel old workers and retain existing saved POI files. The full Sunrise generator remains migration work.

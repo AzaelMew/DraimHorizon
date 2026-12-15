@@ -75,6 +75,18 @@ fn hidden(hud: mod_api::HudMode, focused: bool, visibility: i32) -> bool {
     visibility >= 2 || (hud != mod_api::HudMode::AllVisible && !focused)
 }
 
+fn focused_vanilla_origin(replacing: bool, focused: bool, width: i32) -> Option<i32> {
+    // ChatScreen draws its own focused history outside the cancellable HUD chat slot.
+    // This public placement hook moves only that history; the input and widgets stay put.
+    (replacing && focused).then(|| width.max(0).saturating_add(4096))
+}
+
+pub fn customize_overlay(host: &dyn ClientHost, event: &mut mod_api::CustomizeChatOverlayEvent) {
+    if let Some(x) = focused_vanilla_origin(active(host).is_some(), event.focused, event.gui_width) {
+        event.x = x;
+    }
+}
+
 /// `gui_layer_pre` for every layer: true cancels vanilla's chat layer, after drawing the cards.
 pub fn gui_layer(host: &dyn ClientHost, layer: &str, draw: &mut dyn DrawContext) -> bool {
     if layer != CHAT_LAYER {
@@ -739,6 +751,15 @@ pub fn pressed(host: &dyn ClientHost, screen: &ScreenView<'_>, button: i32) -> b
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn focused_vanilla_history_moves_outside_the_viewport_only_when_replaced() {
+        for width in [0, 240, 1920, i32::MAX] {
+            let x = super::focused_vanilla_origin(true, true, width).unwrap();
+            assert!(x > width || width == i32::MAX);
+            assert_eq!(super::focused_vanilla_origin(false, true, width), None);
+            assert_eq!(super::focused_vanilla_origin(true, false, width), None);
+        }
+    }
     use super::*;
     use crate::gui_canvas::Op;
 

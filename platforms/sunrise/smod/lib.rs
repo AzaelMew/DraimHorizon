@@ -100,6 +100,9 @@ impl Hooks for Mod {
             mod_api::Flow::Continue
         }
     }
+    fn customize_chat_overlay(&self, host: &mut dyn ClientHost, event: &mut mod_api::CustomizeChatOverlayEvent) {
+        public_chat_view::customize_overlay(&*host, event);
+    }
     fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
         // A screen can open and close between ticks; manual item moves must not look consumed.
         public_inventory_helpers::reset();
