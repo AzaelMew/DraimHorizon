@@ -430,6 +430,8 @@ def command_generate(args):
             encoding="utf-8",
         )
     derive_mouse_helpers(out, rules)
+    if S == "sunrise" and any(m["id"] == "session-reset" for m in modules):
+        bind_native_session(out, injections, platform.get("independent_sources", []))
     traits = traitify_game_impls(out, modules, args.sunrise)
     import_traits(out, modules, injections, traits, platform.get("independent_sources", []))
     print(json.dumps(dict(out=str(out), injections=len(injections), modules=len(modules), dropped=report,
@@ -510,6 +512,25 @@ def traitify_game_impls(out, modules, sunrise):
         if module["name"] == "claim_borders_platform":
             traits += [f"crate::game::claim_borders_platform::{name}" for name in re.findall(r"pub\(crate\) trait (\w+)", text)]
     return sorted(set(traits))
+
+
+def bind_native_session(out, injections, independent_sources):
+    """Install cleanup before a full game helper first touches its controllers."""
+    bound = set()
+    for row in injections:
+        helper = row["helper"]
+        if helper in independent_sources or helper in bound:
+            continue
+        if not row["target"].startswith(("sunrise_client::game::", "sunrise_client_gameplay::game::")):
+            continue
+        path = out / helper
+        text = path.read_text(encoding="utf-8")
+        body = re.search(r"^fn [^{]*\{\n", text, re.M | re.S)
+        if body is None:
+            raise SystemExit(f"{row['id']}: missing native controller body")
+        enter = "    mod_draimhorizon::native_session::enter(crate::game::draimhorizon_session::claim_borders_reset);\n"
+        path.write_text(text[:body.end()] + enter + text[body.end():], encoding="utf-8")
+        bound.add(helper)
 
 
 def import_traits(out, modules, injections, traits, independent_sources=()):

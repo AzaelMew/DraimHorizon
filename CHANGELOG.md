@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+- Use Sunrise login and logout events for session cleanup, including same-server reconnects and disconnects before a player exists.
+
 - Route third-person pat poses through public Sunrise player and humanoid events with frame-scoped model selection.
 
 - Show saved waypoints on the Sunrise explored map with names on hover.

@@ -16,6 +16,9 @@ pub fn frame(game: &mut crate::game::ClientGame<'_>) {
     use mod_draimhorizon::frame_bridge as bridge;
     // Public listeners may stop while disabled. Discard pending input and refill state.
     if !game.on("draimhorizon") {
+        mod_draimhorizon::native_session::clear();
+        mod_draimhorizon::pat::end_frame();
+        mod_draimhorizon::pat::publish_hand(None);
         mod_draimhorizon::public_inventory_helpers::reset();
         mod_draimhorizon::public_click::reset();
     }

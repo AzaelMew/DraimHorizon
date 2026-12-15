@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility removal and implemented public replacements, 38 retained rows remain.
+After the approved Sunrise-only visibility removal and implemented public replacements, 35 retained rows remain.
 The Options entry uses a registered `open_menu` toggle consumed by the public tick. This replaces `menu-options-click`.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
@@ -64,11 +64,17 @@ Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK re
 Same-name candidates are diagnostic evidence, not equivalent replacements. Do not remove failed
 rows, weaken the SDK gate or retarget to a different function merely to make validation pass.
 
+Public login and logout callbacks invalidate the shared session. Full-profile game helpers
+register the existing reset body before touching native controllers. The disabled frame
+fallback can also drain that cleanup if the host stops dispatching mod events.
+Player Pre selects a local or remote model for the public humanoid pose listener.
+The SDK copy of the indexed simulation setup cannot access three private functions.
+Pat gesture production still belongs to the pending frame controller.
+
 The remaining rows cannot be retired as one generic lifecycle/menu replacement. In particular:
 
 | Legacy callback | Behavior that must survive before retiring it |
 | --- | --- |
-| `connect` / `disconnect` (`reset.rs`) | Clears manual helpers, capture, verification, inventory, claim, map and chat state as well as relay state |
 | `social-tick` (`tick.rs`) | Drives schematic ghosts, capture and verification in addition to the public relay tick |
 | `menu-open` | Dispatches trades, waypoint, map, ore and patting keys as well as J |
 | `menu-frame` | Migrates old key defaults and drives native client/patting frame controllers |

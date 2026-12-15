@@ -16,8 +16,28 @@ struct Mod {
     session: std::sync::Mutex<client_host::SessionBoundary>,
 }
 
+impl Mod {
+    fn connection_boundary(&self) {
+        native_session::clear();
+        self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        client_state::reset();
+        frame_bridge::reset();
+        public_click::reset();
+        pat::end_frame();
+        pat::publish_hand(None);
+    }
+}
+
 #[mod_api::sunrise_mod]
 impl Hooks for Mod {
+    fn client_player_logging_in(&self, _: &mut dyn ClientHost, _: &mut mod_api::ClientPlayerLoggingInEvent) {
+        self.connection_boundary();
+    }
+
+    fn client_player_logging_out(&self, _: &mut dyn ClientHost, _: &mut mod_api::ClientPlayerLoggingOutEvent) {
+        self.connection_boundary();
+    }
+
     fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
         frame_bridge::tick(&*host);
         use client_host::SessionHost as _;

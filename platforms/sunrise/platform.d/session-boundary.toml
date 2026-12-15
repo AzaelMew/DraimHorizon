@@ -1,0 +1,20 @@
+# The original reset body does not borrow Game. Make it callable from the
+# public login/logout boundary through the native controller registration.
+[injection.connect]
+drop = true
+reason = "client_player_logging_in resets native controllers before play and invalidates the shared session"
+
+[injection.disconnect]
+drop = true
+reason = "client_player_logging_out fires before teardown, including no-player disconnects"
+
+[[module]]
+id = "session-reset"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "draimhorizon_session"
+source = "reset.rs"
+
+[[rewrite]]
+pattern = '(?m)^fn claim_borders_reset\(\)'
+replace = 'pub(super) fn claim_borders_reset()'
+files = ["reset.rs"]
