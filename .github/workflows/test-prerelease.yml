@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: test-prerelease-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 defaults:
   run:
     shell: bash
