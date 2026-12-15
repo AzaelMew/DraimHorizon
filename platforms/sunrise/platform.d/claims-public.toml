@@ -66,3 +66,26 @@ id = "public-auto-trust"
 file = "crates/sunrise-client-gameplay/src/game.rs"
 name = "claim_borders_auto_trust"
 source = "public_state/auto_trust.rs"
+
+# Claim memory: the persistent, owner-key-bound land directory is pure; public_claims_memory
+# loads it on the public tick, restores cached own claims, asks for the background /claims reply
+# when nothing is cached, updates it from claim lists and exchanges [DHC1] pages over the relay.
+[module_override.claim-directory]
+to_crate = true
+reason = "the public claim memory persists and pages the same land directory"
+
+[[module]]
+id = "public-claim-directory"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_claim_directory"
+source = "public_state/claim_directory.rs"
+
+[[rewrite]]
+pattern = '''(?:super::)+claim_borders\b'''
+replace = '''crate::runtime'''
+files = ["claim_directory.rs"]
+
+[[rewrite]]
+pattern = '''claim_borders_relay_client::translation::Language'''
+replace = '''crate::language::Language'''
+files = ["claim_directory.rs"]

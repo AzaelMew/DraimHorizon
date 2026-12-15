@@ -37,6 +37,7 @@ impl Hooks for Mod {
         public_relay::tick(host);
         public_inventory_helpers::tick(host);
         public_chat::tick(&*host);
+        public_claims_memory::tick(host);
         public_outgoing::tick(host);
         public_translation_editor::tick(host);
         public_menu::tick(host);
@@ -296,6 +297,7 @@ impl Hooks for Mod {
         public_inventory_helpers::reset();
         public_chat::level_unload();
         public_claims::leave();
+        public_claims_memory::reset();
         public_teleport::reset();
         public_trust::reset();
         public_chat_view::reset();

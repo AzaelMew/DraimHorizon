@@ -236,7 +236,19 @@ window nor requests a parse there. Teleport/trade request cards are drawn from `
 and answered from the chat screen; for the same reason a typed `/tpaccept` or `/trade accept`
 does not remove its card, which expires after 60 s. The public auto-trust sender and
 acknowledgement observer remain disconnected until typed manual revocations are
-observable, as explained above. Claim memory and observations remain unported.
+observable, as explained above.
+
+Claim memory runs on the public tick: it loads `land-<hash>.json` for the remote
+account/server scope, restores cached own claims, asks once for the background
+`/claims` reply when nothing is cached, updates the record from complete server
+claim lists and exchanges `[DHC1]` pages with single-session peers listed on the
+server, through the shared directory and relay helpers (the native view's tick
+hook is still refused, so only this path writes the cache on Sunrise). Typed
+`/claim`, `/unclaim` and `/claims` cannot be observed: they neither mutate the
+directory immediately nor protect their replies, and the record updates on the
+next refresh. Single player has no remote scope in this adapter, the public
+minimap still draws own claims only (stored other owners' claims are not yet
+drawn), and claim observations remain unported.
 
 The pinned public `ClientTabList::visit_entries` contract exposes at most the 80 drawn rows.
 That alone cannot establish a complete current-server roster on larger servers;

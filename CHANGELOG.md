@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Run claim memory on Sunrise's public tick: restore cached own claims on join, request the background `/claims` list when nothing is cached, save settled claim lists in the existing land cache and exchange paged `[DHC1]` announcements with relay peers.
+
 - Pick the minimap's cave layer underground outside the Nether on Sunrise from the public chunk snapshot's sky light at the player's head, matching the native live minimap; unlit snapshots keep the surface layer.
 
 - Add Sunrise's public J Waypoints list with coordinates, bounded paging, create-here names and confirmed deletion through the existing waypoint command/store. Bind actions to account/server/world and the displayed record; preserve data on failed saves and keep unavailable storage read-only. Retain the native waypoint editor migration gates.

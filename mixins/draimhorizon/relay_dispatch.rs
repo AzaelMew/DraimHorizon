@@ -81,6 +81,43 @@ pub fn cached_online(host: &mut impl SessionHost) -> Vec<(u128, String)> {
     tab
 }
 
+/// The local player's relay identity code for the current connection, or empty.
+pub fn own_identity() -> String {
+    state(|c| c.own_code.clone())
+}
+
+/// Peers of the current connection that are the single session of a player listed on this
+/// server under that name, as the claim directory announces to.
+pub fn feature_peers(host: &mut impl SessionHost) -> Vec<Peer> {
+    let tab = cached_online(host);
+    state(|c| {
+        if !c.connected {
+            Vec::new()
+        } else {
+            c.peers
+                .iter()
+                .filter(|p| {
+                    p.uuid != c.own
+                        && c.peers.iter().filter(|q| q.uuid == p.uuid).count() == 1
+                        && tab
+                            .iter()
+                            .any(|(id, name)| *id == p.uuid && name.eq_ignore_ascii_case(&p.name))
+                })
+                .cloned()
+                .collect()
+        }
+    })
+}
+
+/// Sends one feature frame to a peer code through the current transport. False without one.
+pub fn feature_send(code: &str, body: &str) -> bool {
+    state(|c| {
+        c.network
+            .as_ref()
+            .is_some_and(|h| h.send(code, body).is_ok())
+    })
+}
+
 pub fn stop_network(c: &mut Client) {
     c.network = None;
     c.relay = Relay::Off;

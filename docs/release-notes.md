@@ -1,5 +1,7 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise now also loads own claims from the existing land cache on join and announces settled claim lists to relay peers, so the minimap has the player's claims before the server replies.
+
 The Sunrise minimap now chooses its cave layer underground in every dimension, not only the Nether, by reading the sky light at the player's head from the public chunk snapshot. Unlit snapshots and missing chunks keep the surface layer.
 
 Sunrise **J → Points** lists saved waypoints with their dimension and coordinates.
