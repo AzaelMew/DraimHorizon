@@ -109,6 +109,18 @@ pub fn feature_peers(host: &mut impl SessionHost) -> Vec<Peer> {
     })
 }
 
+/// True when `code` is the only connected session of `uuid` and that session is listed
+/// under `name`. A stale code or a duplicate session for the same player never matches.
+pub fn is_single_peer(code: &str, uuid: u128, name: &str) -> bool {
+    state(|c| {
+        c.connected
+            && c.peers.iter().filter(|p| p.uuid == uuid).count() == 1
+            && c.peers
+                .iter()
+                .any(|p| p.code == code && p.uuid == uuid && p.name.eq_ignore_ascii_case(name))
+    })
+}
+
 /// Sends one feature frame to a peer code through the current transport. False without one.
 pub fn feature_send(code: &str, body: &str) -> bool {
     state(|c| {

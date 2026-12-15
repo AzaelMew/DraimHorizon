@@ -241,14 +241,19 @@ observable, as explained above.
 Claim memory runs on the public tick: it loads `land-<hash>.json` for the remote
 account/server scope, restores cached own claims, asks once for the background
 `/claims` reply when nothing is cached, updates the record from complete server
-claim lists and exchanges `[DHC1]` pages with single-session peers listed on the
-server, through the shared directory and relay helpers (the native view's tick
-hook is still refused, so only this path writes the cache on Sunrise). Typed
+claim lists and exchanges `[DHC1]` pages with the exact single-session peer code
+listed on the server for the live host owner, through the shared directory and
+relay helpers (the native view's tick hook is still refused, so only this path
+writes the cache on Sunrise). Loads and coalesced saves run on one bounded
+worker; jobs and results carry the account, world epoch, server, path, scope
+and a fresh generation, so a stale or failed result never touches another
+instance. Typed
 `/claim`, `/unclaim` and `/claims` cannot be observed: they neither mutate the
 directory immediately nor protect their replies, and the record updates on the
 next refresh. Single player has no remote scope in this adapter, the public
 minimap still draws own claims only (stored other owners' claims are not yet
-drawn), and claim observations remain unported.
+drawn), and claim observations remain unported and incomplete (cached-book
+exchange alone is not parity).
 
 The pinned public `ClientTabList::visit_entries` contract exposes at most the 80 drawn rows.
 That alone cannot establish a complete current-server roster on larger servers;

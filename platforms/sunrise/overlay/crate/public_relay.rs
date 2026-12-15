@@ -52,11 +52,11 @@ impl RelayHost for PublicSession<'_> {
         peer: &Peer,
         body: &str,
         tab: &[(u128, String)],
-        _single: bool,
+        single: bool,
         _friend: bool,
     ) -> bool {
         if body.starts_with("[DHC1] ") {
-            crate::public_claims_memory::receive(peer, body, tab);
+            crate::public_claims_memory::receive(&*self.0, peer, body, tab, single);
             return true;
         }
         let Some(name) = family(body) else {
