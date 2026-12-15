@@ -86,6 +86,18 @@ the corresponding behavior; missing handlers cannot be hidden by dropping their 
 
 ## Next implementation boundary
 
+Glow-berry protection uses public `interaction_key_mapping_triggered` cancellation
+before attack/use. It shares the pure Horizon policy, skips entity/missing picks,
+reads the live block from the local player's level instead of the extracted pick
+state, and preserves semantic sneak bypass. Both hands and press/held attempts
+use the same policy; a cancelled action suppresses its swing. The existing
+`protect_glow_berries` file is read by the bounded manual-helper settings worker
+and exposed in J Helpers. Successful menu writes commit their known value to the
+current instance cache and advance its read revision; older worker results are
+refused. Only the duplicate native protection call/body is removed on Sunrise.
+The two clickthrough acceptance rows and their container interaction/provenance
+logic remain required. This slice does not implement container retargeting.
+
 Auto Totem and hotbar refill use public client ticks and `MenuRef::click` Swap
 operations, preserving the existing opt-in settings, totem priority, 350 ms swap
 gap and three-second last-item refill window. A single bounded settings worker

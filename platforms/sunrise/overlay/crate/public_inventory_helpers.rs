@@ -1,4 +1,4 @@
-//! Opt-in totem/refill helpers. Inventory writes use ordinary predicted menu swaps.
+//! Manual helper settings and opt-in inventory swaps through normal menu prediction.
 use mod_api::{ClientHost, MenuClick, MenuRef, SwapWith};
 use std::{io::Read, path::{Path, PathBuf}, sync::{Mutex, OnceLock, mpsc}, time::{Duration, Instant}};
 
@@ -11,7 +11,7 @@ type Stack = (String, u32);
 type Inventory = [Option<Stack>; 36];
 
 #[derive(Clone, Copy, Default)]
-struct Preferences { totem: bool, fill: bool }
+struct Preferences { totem: bool, fill: bool, protect_vines: bool }
 
 fn enabled(reader: impl Read) -> bool {
     let mut raw = String::new();
@@ -19,7 +19,7 @@ fn enabled(reader: impl Read) -> bool {
 }
 fn preferences(path: &Path) -> Preferences {
     let read = |key| std::fs::File::open(path.join(key)).map(enabled).unwrap_or(false);
-    Preferences { totem: read("auto_totem"), fill: read("auto_fill") }
+    Preferences { totem: read("auto_totem"), fill: read("auto_fill"), protect_vines: read("protect_glow_berries") }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +97,21 @@ impl State {
             self.preferences_ready = true;
         }
     }
+    fn saved_preference(&mut self, path: &Path, key: &str, enabled: bool) {
+        if self.path.as_deref() != Some(path) || !self.preferences_ready {
+            self.invalidate_preferences();
+            return;
+        }
+        match key {
+            "auto_totem" => self.preferences.totem = enabled,
+            "auto_fill" => self.preferences.fill = enabled,
+            "protect_glow_berries" => self.preferences.protect_vines = enabled,
+            _ => return,
+        }
+        self.revision = self.revision.wrapping_add(1);
+        self.checked = None;
+        self.observe(None);
+    }
     fn observe(&mut self, owner: Option<Owner>) {
         if self.owner != owner || owner.is_none() {
             self.watch = Watch::default();
@@ -142,14 +157,17 @@ fn settings_path(host: &dyn ClientHost) -> PathBuf {
 }
 
 /// Drawing reads only this instance's completed settings snapshot.
-pub fn settings(host: &dyn ClientHost) -> Option<[bool; 2]> {
+pub fn settings(host: &dyn ClientHost) -> Option<[bool; 3]> {
     let path = settings_path(host);
     state(|s| (s.path.as_ref() == Some(&path) && s.preferences_ready)
-        .then_some([s.preferences.totem, s.preferences.fill]))
+        .then_some([s.preferences.totem, s.preferences.fill, s.preferences.protect_vines]))
 }
 
-/// A successful menu save invalidates older in-flight reads before another helper can act.
-pub fn reload_settings() { state(State::invalidate_preferences); }
+/// Commit a successfully saved menu choice immediately, refusing older in-flight reads.
+pub fn preference_saved(host: &dyn ClientHost, key: &str, enabled: bool) {
+    let path = settings_path(host);
+    state(|s| s.saved_preference(&path, key, enabled));
+}
 
 fn owner(host: &dyn ClientHost) -> Option<Owner> {
     if !host.on(ID) || !host.playing() || !host.window_focused() { return None; }
@@ -235,12 +253,17 @@ mod tests {
     fn saved_switches_cannot_be_overwritten_by_an_older_read_or_another_instance() {
         let path = PathBuf::from("instance-a");
         let mut s = State { path: Some(path.clone()), ..State::default() };
-        s.accept_preferences(&path, 0, Preferences { totem: true, fill: true });
-        assert!(s.preferences_ready && s.preferences.totem && s.preferences.fill);
+        s.accept_preferences(&path, 0, Preferences { totem: true, fill: true, protect_vines: true });
+        assert!(s.preferences_ready && s.preferences.totem && s.preferences.fill && s.preferences.protect_vines);
+        s.saved_preference(&path, "protect_glow_berries", false);
+        s.accept_preferences(&path, 0, Preferences { totem: true, fill: true, protect_vines: true });
+        assert!(s.preferences_ready && s.preferences.totem && s.preferences.fill && !s.preferences.protect_vines);
+        s.saved_preference(&path, "auto_totem", false);
+        assert!(s.preferences_ready && !s.preferences.totem && s.preferences.fill && !s.preferences.protect_vines);
         s.invalidate_preferences();
-        s.accept_preferences(&path, 0, Preferences { totem: true, fill: true });
-        assert!(!s.preferences_ready && !s.preferences.totem && !s.preferences.fill);
-        s.accept_preferences(Path::new("instance-b"), s.revision, Preferences { totem: true, fill: true });
+        s.accept_preferences(&path, 0, Preferences { totem: true, fill: true, protect_vines: true });
+        assert!(!s.preferences_ready && !s.preferences.totem && !s.preferences.fill && !s.preferences.protect_vines);
+        s.accept_preferences(Path::new("instance-b"), s.revision, Preferences { totem: true, fill: true, protect_vines: true });
         assert!(!s.preferences_ready);
         s.accept_preferences(&path, s.revision, Preferences::default());
         assert!(s.preferences_ready && !s.preferences.totem && !s.preferences.fill);
@@ -287,7 +310,7 @@ mod tests {
         items[0] = stack("minecraft:bread", 1);
         items[18] = stack("minecraft:bread", 4);
         items[20] = stack(TOTEM, 1);
-        let prefs = Preferences { totem: true, fill: true };
+        let prefs = Preferences { totem: true, fill: true, ..Preferences::default() };
         assert_eq!(totem_slot(&items, false, prefs.totem), None);
         assert_eq!(watch.plan(&items, prefs, at), None);
         items[0] = None;
@@ -325,7 +348,7 @@ mod tests {
         let mut items = empty();
         items[2] = stack(TOTEM, 1);
         items[18] = stack(TOTEM, 5);
-        let prefs = Preferences { totem: true, fill: true };
+        let prefs = Preferences { totem: true, fill: true, ..Preferences::default() };
         let mut watch = Watch::default();
         assert_eq!(totem_slot(&items, true, prefs.totem), Some(2));
         // The successful ordinary prediction has moved slot 2 before refill observes it.

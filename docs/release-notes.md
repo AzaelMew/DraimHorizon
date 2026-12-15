@@ -1,5 +1,13 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise **J → Helpers → Protect glow berries** cancels accidental cave-vine
+mining and harvesting through the public interaction event. The existing switch
+is off by default. Sneaking deliberately bypasses protection, and an entity
+under the crosshair keeps its normal interaction. Protection reads the current
+block and suppresses the cancelled swing. Container clickthrough remains separate
+migration work. Saved helper switches take effect immediately after a successful
+write; an older background read cannot undo the choice.
+
 Sunrise's public **J → Helpers** page exposes Auto Totem and hotbar refill using
 their existing saved switches. Controls wait for a current settings snapshot;
 after a save, an older background read cannot reactivate a disabled helper. The

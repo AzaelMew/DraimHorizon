@@ -82,7 +82,7 @@ struct Snapshot {
     storage: bool,
     settings: public_chat::Settings,
     complete_roster: bool,
-    helpers: Option<[bool; 2]>,
+    helpers: Option<[bool; 3]>,
 }
 
 struct Menu {
@@ -338,10 +338,11 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         button(ui, &mut m.hits, [left, top + 24.0, inner, 20.0], l.text("Отключить relay", "Disconnect relay"), false, mouse, s.stamp.as_ref().map(|_| Action::Relay(false)));
         button(ui, &mut m.hits, [left, top + 48.0, inner, 20.0], &format!("{}: {}", l.text("Автоподключение", "Auto-connect"), on_off(l, s.auto)), s.auto, mouse, Some(Action::Auto(!s.auto)));
     } else if m.tab == Tab::Helpers {
-        if let Some([totem, fill]) = s.helpers {
+        if let Some([totem, fill, vines]) = s.helpers {
             for (i, (key, name, on)) in [
                 ("auto_totem", l.text("Авто-тотем", "Auto Totem"), totem),
                 ("auto_fill", l.text("Пополнение стека", "Hotbar refill"), fill),
+                ("protect_glow_berries", l.text("Защита светящихся ягод", "Protect glow berries"), vines),
             ].into_iter().enumerate() {
                 button(ui, &mut m.hits, [left, top + i as f32 * 24.0, inner, 20.0],
                     &format!("{name}: {}", on_off(l, on)), on, mouse, Some(Action::Setting(key, !on)));
@@ -409,7 +410,9 @@ fn save_preference(host: &dyn ClientHost, key: &str, value: &str) -> Result<(), 
     if result.is_err() { let _ = std::fs::remove_file(pending); }
     result.map_err(|_: std::io::Error| error())?;
     public_chat::reload_settings();
-    if matches!(key, "auto_totem" | "auto_fill") { crate::public_inventory_helpers::reload_settings(); }
+    if matches!(key, "auto_totem" | "auto_fill" | "protect_glow_berries") {
+        crate::public_inventory_helpers::preference_saved(host, key, value == "true");
+    }
     Ok(())
 }
 
@@ -545,7 +548,7 @@ mod tests {
                     rows: (0..12).map(|i| Row { uuid: i, name: format!("Player{i}"), code: Some("a".repeat(24)),
                         online: true, changed: false, incoming: tab == Tab::Requests, outgoing: false }).collect(),
                     status: "Connected".into(), own_code: "b".repeat(24), connected: true,
-                    auto: true, storage: true, settings: settings.clone(), complete_roster: true, helpers: Some([true, false]),
+                    auto: true, storage: true, settings: settings.clone(), complete_roster: true, helpers: Some([true, false, true]),
                 };
                 let mut canvas = Canvas::new(size);
                 let mut ui = Ui { canvas: &mut canvas, measure: &Font, prefs: style::Preferences::default() };
@@ -570,7 +573,8 @@ mod tests {
                 if tab == Tab::Helpers {
                     assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Setting("auto_totem", false))));
                     assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Setting("auto_fill", true))));
-                    assert_eq!(m.hits.iter().filter(|(_, a)| matches!(a, Action::Setting(_, _))).count(), 2);
+                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Setting("protect_glow_berries", false))));
+                    assert_eq!(m.hits.iter().filter(|(_, a)| matches!(a, Action::Setting(_, _))).count(), 3);
                     s.helpers = None;
                     paint(&mut m, &s, &mut ui, [0.0, 0.0]);
                     assert!(!m.hits.iter().any(|(_, a)| matches!(a, Action::Setting(_, _))));

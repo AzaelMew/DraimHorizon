@@ -67,6 +67,11 @@ impl Hooks for Mod {
         }
     }
 
+    fn interaction_key_mapping_triggered(&self, host: &mut dyn ClientHost,
+        event: &mut mod_api::InteractionKeyMappingTriggeredEvent) -> mod_api::Flow {
+        public_block_protection::interaction(&*host, event)
+    }
+
     fn client_chat_received(
         &self,
         host: &mut dyn ClientHost,

@@ -250,6 +250,31 @@ class FlatPackageTests(unittest.TestCase):
                 screen_init = entry.split("fn screen_init_post(", 1)[1].split("fn screen_closing(", 1)[0]
                 self.assertIn("public_inventory_helpers::reset()", screen_init)
 
+    def test_public_vine_protection_preserves_horizon_and_retains_clickthrough_gates(self):
+        for platform, package in self.each():
+            native = package["manifest"]["native"]
+            modules = {row["id"]: row for row in native["module"]}
+            hooks = {row["id"]: row for row in native["mixin"]}
+            for name in ("clickthrough-remote", "clickthrough-local"):
+                self.assertIn(name, hooks)
+            view = (package["project"] / modules["clickthrough-view"]["source"]).read_text(encoding="utf-8")
+            hook = (package["project"] / hooks["clickthrough-remote"]["helper"]).read_text(encoding="utf-8")
+            if platform == "horizon":
+                self.assertIn("fn protect_vines(", view)
+                self.assertIn("clickthrough-model", modules)
+                self.assertIn("::protect_vines(", hook)
+            else:
+                self.assertNotIn("fn protect_vines(", view)
+                self.assertNotIn("claim_borders_block_protection::cancel", view)
+                self.assertNotIn("clickthrough-model", modules)
+                self.assertNotIn("::protect_vines(", hook)
+                self.assertIn("claim_borders_clickthrough_view::remote(", hook)
+                self.assertTrue((package["project"] / "src/block_protection.rs").is_file())
+                self.assertIn("fn remote(", view)
+                self.assertIn("fn local(", view)
+                entry = (package["project"] / "src/lib.rs").read_text(encoding="utf-8")
+                self.assertEqual(entry.count("public_block_protection::interaction(&*host, event)"), 1)
+
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():
             manifest_name = package_flat.PLATFORMS[platform]["manifest"]
