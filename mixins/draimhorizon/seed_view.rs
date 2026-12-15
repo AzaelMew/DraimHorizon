@@ -221,7 +221,7 @@ fn apply_seed(s: &mut State) {
         );
         return;
     }
-    if let Some(worker) = s.worker.take() {
+    if let Some(worker) = &s.worker {
         worker.cancel();
     }
     s.seed = world::get(&s.scope);
@@ -601,7 +601,7 @@ pub(super) fn render(
         world::bind(&s.scope);
         let current_seed = world::get(&s.scope);
         if s.seed != current_seed {
-            if let Some(worker) = s.worker.take() {
+            if let Some(worker) = &s.worker {
                 worker.cancel();
             }
             s.seed = current_seed;
@@ -679,7 +679,6 @@ pub(super) fn render(
             match worker::Handle::spawn(
                 game.options.resources.join("worldgen"),
                 game.pack.assets.registry,
-                seed,
             ) {
                 Ok(w) => s.worker = Some(w),
                 Err(e) => s.error = Some(e),

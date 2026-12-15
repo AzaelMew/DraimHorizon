@@ -51,17 +51,13 @@ pub struct Handle {
     shared: Arc<(Mutex<Pending>, Condvar)>,
 }
 impl Handle {
-    pub fn spawn(
-        dir: PathBuf,
-        registry: &'static BlockRegistry,
-        seed: i64,
-    ) -> Result<Self, String> {
+    pub fn spawn(dir: PathBuf, registry: &'static BlockRegistry) -> Result<Self, String> {
         let shared = Arc::new((Mutex::new(Pending::default()), Condvar::new()));
         let inbox = shared.clone();
         std::thread::Builder::new()
             .name("draim-seed-map".into())
             .spawn(move || {
-                let mut engine: Option<Result<Engine, String>> = None;
+                let mut engine: Option<(i64, Result<Engine, String>)> = None;
                 loop {
                     let (query, generation) = {
                         let mut p = inbox.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -77,10 +73,10 @@ impl Handle {
                         let p = inbox.0.lock().unwrap_or_else(|e| e.into_inner());
                         p.stop || p.generation != generation
                     };
-                    if query.seed != seed {
-                        continue;
+                    if engine.as_ref().is_none_or(|(seed, _)| *seed != query.seed) {
+                        engine = Some((query.seed, Engine::load(&dir, registry, query.seed)));
                     }
-                    let loaded = engine.get_or_insert_with(|| Engine::load(&dir, registry, seed));
+                    let loaded = &mut engine.as_mut().unwrap().1;
                     let result = match loaded {
                         Ok(engine) => engine.render(&query, &canceled),
                         Err(error) => Err(error.clone()),
