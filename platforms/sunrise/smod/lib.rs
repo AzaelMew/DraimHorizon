@@ -29,7 +29,7 @@ impl Hooks for Mod {
         if changed {
             public_click::reset();
             seed_world::reset();
-            pat::publish_hand(None);
+            pat::end_frame(); pat::publish_hand(None);
             public_teleport::reset();
         }
         if let Some(session) = current.as_ref() {
@@ -283,6 +283,20 @@ impl Hooks for Mod {
             });
         }
     }
+    fn render_player_pre(&self, host: &dyn ClientHost, event: &mut mod_api::RenderPlayerPreEvent<'_>) -> mod_api::Flow {
+        if host.on("draimhorizon") { pat::begin_player(event.player.id, event.who.local); }
+        else { pat::end_player(); }
+        mod_api::Flow::Continue
+    }
+    fn humanoid_setup_anim(&self, _: &dyn ClientHost, event: &mut mod_api::HumanoidSetupAnimEvent<'_>) {
+        pat::humanoid(event);
+    }
+    fn render_player_post(&self, _: &dyn ClientHost, _: &mut mod_api::RenderPlayerPostEvent<'_>) {
+        pat::end_player();
+    }
+    fn render_frame_post(&self, _: &mut dyn ClientHost, _: &mut mod_api::RenderFramePostEvent) {
+        pat::end_frame();
+    }
     // The menu mixin receives typed characters only while a mod listens.
     fn screen_char_typed_pre(
         &self,
@@ -337,7 +351,7 @@ impl Hooks for Mod {
         public_outgoing::reset();
         public_translation_editor::reset();
         public_menu::reset();
-        pat::publish_hand(None);
+        pat::end_frame(); pat::publish_hand(None);
     }
 }
 

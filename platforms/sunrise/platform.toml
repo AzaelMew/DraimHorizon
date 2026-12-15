@@ -96,7 +96,7 @@ drop = true
 reason = "the engine's Minimap is gone: the mod's own scanner (claim_borders_minimap_scan) owns its tiles"
 [module_override.pat-pose]
 drop = true
-reason = "state and arm selection live in the mod crate (pat.rs); the pose maths is inlined in the pat-arm helper"
+reason = "state and arm selection live in the mod crate (pat.rs); the public humanoid listener blends the selected arm"
 [module_override.pat-arms]
 drop = true
 reason = "moved to the mod crate (pat.rs)"

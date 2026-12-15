@@ -21,7 +21,7 @@ name = "draimhorizon_bridge_ops"
 source = "native_bridge/ops.rs"
 
 [smod]
-registry_probe_mixins = ["frame-bridge", "pat-arm", "chat-nickname-suggestions"]
+registry_probe_mixins = ["frame-bridge", "chat-nickname-suggestions"]
 registry_probe_modules = ["frame-bridge-sample", "frame-bridge-ops", "nickname-session"]
 
 [[module]]

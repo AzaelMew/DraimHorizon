@@ -1,5 +1,5 @@
 //! Third-person pat arms. The game thread publishes one pose per animated player entity each
-//! frame; the model pass (a helper in sunrise_client_lib) blends the patting arm towards it.
+//! frame; the public humanoid listener blends the patting arm towards it.
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -52,6 +52,55 @@ pub fn pose_for(entity: u32, join: u64) -> Option<Arm> {
     }
     let arms = ARMS.try_lock().ok()?;
     select(&arms, Model { entity, join })
+}
+
+// The local model is unjoined and uses zero even when its network id differs.
+// Screen previews and other humanoids must never consume a stale player selection.
+thread_local! {
+    static DRAW: std::cell::Cell<Option<Model>> = const { std::cell::Cell::new(None) };
+}
+
+fn player_model(arms: &[Arm], id: u32, local: bool) -> Option<Model> {
+    let mut matching = arms.iter().map(|a| a.model).filter(|m| {
+        if local { m.entity == 0 && m.join == 0 } else { m.entity == id && m.join != 0 }
+    });
+    let model = matching.next()?;
+    matching.next().is_none().then_some(model)
+}
+
+pub fn begin_player(id: u32, local: bool) {
+    let selected = if ANY.load(Ordering::Acquire) {
+        ARMS.try_lock().ok().and_then(|arms| player_model(&arms, id, local))
+    } else { None };
+    DRAW.set(selected);
+}
+
+pub fn end_player() { DRAW.set(None); }
+
+pub fn end_frame() {
+    end_player();
+    if ANY.load(Ordering::Acquire) { publish(&[]); }
+}
+
+fn blend(mut current: [f32; 3], arm: Arm, left: bool) -> [f32; 3] {
+    let mirror = if left { -1.0 } else { 1.0 };
+    for (i, value) in current.iter_mut().enumerate() {
+        let target = arm.rotation[i] * if i == 0 { 1.0 } else { mirror };
+        *value += (target - *value) * arm.weight.clamp(0.0, 1.0);
+    }
+    current
+}
+
+pub fn humanoid(event: &mut mod_api::HumanoidSetupAnimEvent<'_>) {
+    if event.entity_type != "minecraft:player" { return; }
+    let Some(model) = DRAW.take() else { return; };
+    if model.entity != event.entity_id { return; }
+    let Some(arm) = pose_for(model.entity, model.join) else { return; };
+    let left = arm.left.unwrap_or(event.humanoid.main_arm_left);
+    let part = if left { mod_api::HumanoidPart::LeftArm } else { mod_api::HumanoidPart::RightArm };
+    if let Some([_, current]) = event.parts.get(part) {
+        let _ = event.parts.set_rotation(part, blend(current, arm, left));
+    }
 }
 
 // The render callback sees the player's UUID, but no private game state.
@@ -127,6 +176,24 @@ mod tests {
         publish_hand(None);
         render_hand(&mut render);
         assert_eq!(render.rotation, [26.0, -18.0, 0.0]);
+    }
+
+    #[test]
+    fn player_pre_distinguishes_local_zero_and_rejects_ambiguous_remote_ids() {
+        let local = arm(0, -2.0);
+        let remote = arm(73, -1.0);
+        let both = [local, remote];
+        assert_eq!(player_model(&both, 55, true), Some(local.model));
+        assert_eq!(player_model(&both, 0, false), Some(remote.model));
+        assert_eq!(player_model(&both, 55, false), None);
+        assert_eq!(player_model(&[remote, arm(74, 0.0)], 0, false), None);
+    }
+
+    #[test]
+    fn blending_mirrors_only_yaw_and_roll_and_preserves_partial_rotation() {
+        let pose = Arm { rotation: [2.0, 4.0, 6.0], weight: 0.5, ..arm(1, 0.0) };
+        assert_eq!(blend([2.0; 3], pose, true), [2.0, -1.0, -2.0]);
+        assert_eq!(blend([2.0; 3], pose, false), [2.0, 3.0, 4.0]);
     }
 
     #[test]

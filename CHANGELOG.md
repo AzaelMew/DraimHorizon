@@ -2,7 +2,7 @@
 
 ## 1.3.0
 
-- Route third-person pat poses through the Sunrise simulation model setup, matching both entity ID and join sequence.
+- Route third-person pat poses through public Sunrise player and humanoid events with frame-scoped model selection.
 
 - Show saved waypoints on the Sunrise explored map with names on hover.
 

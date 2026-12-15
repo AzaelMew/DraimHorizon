@@ -1,11 +1,5 @@
-# Match Horizon's final pose pass. The Dev simulation crate exposes both the model
-# and its join sequence. The public humanoid event only supplies the entity id.
+# The registry copy of sunrise_sim::mobs::anim::setup calls three private
+# functions. Keep the game animation intact and blend only the player's arm.
 [injection.pat-arm]
-target = "sunrise_sim::mobs::anim::setup"
-kind = "RETURN"
-helper = "pat_pose_hook.rs"
-bindings = [
-  { name = "_value", ty = "()", value = "$value" },
-  { name = "m", ty = "&crate::mobs::Mob", value = "m" },
-  { name = "p", ty = "&mut crate::mobs::anim::Poses", value = "&mut *p" },
-]
+drop = true
+reason = "render_player_pre scopes the public humanoid_setup_anim edit to one local or remote model"
