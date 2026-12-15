@@ -342,6 +342,7 @@ pub fn tick(host: &mut dyn ClientHost) {
             s.palette = palette(&*host);
         }
         let dimension_now = dimension.clone();
+        let mut scanned_tiles: Vec<((i32, i32), history::Tile)> = Vec::new();
         let key = (scope, dimension, layer);
         if s.scope.as_ref() != Some(&key) {
             s.scanner.clear();
@@ -355,15 +356,14 @@ pub fn tick(host: &mut dyn ClientHost) {
             .scanner
             .update(&*host, level, center, radius, layer, SCAN_BUDGET);
         for (at, color, height, depth) in s.scanner.tiles_since(before) {
-            s.tiles.insert(
-                at,
-                history::Tile {
-                    color: *color,
-                    height: *height,
-                    depth: *depth,
-                    rgb: [0; 256],
-                },
-            );
+            let tile = history::Tile {
+                color: *color,
+                height: *height,
+                depth: *depth,
+                rgb: [0; 256],
+            };
+            s.tiles.insert(at, tile.clone());
+            scanned_tiles.push((at, tile));
         }
         let old = s.tiles.len();
         s.tiles.retain(|&(x, z), _| {
@@ -416,11 +416,14 @@ pub fn tick(host: &mut dyn ClientHost) {
         s.friend_color = source.friend_color;
         s.composed_at = Instant::now();
         s.shown = Some(shown);
-        Some((pixels, s.texture))
+        Some((pixels, s.texture, scanned_tiles))
     });
-    let Some((pixels, created)) = image else {
+    let Some((pixels, created, scanned_tiles)) = image else {
         return;
     };
+    if !scanned_tiles.is_empty() {
+        crate::public_map::feed(&*host, &expected_dimension, layer, &p, &scanned_tiles);
+    }
     let Some(id) = texture_id() else {
         return;
     };
