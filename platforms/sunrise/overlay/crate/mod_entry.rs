@@ -141,6 +141,7 @@ pub fn register(registrar: &mut dyn Registrar) {
         .ok();
     *RELAY_AUTO.lock().unwrap_or_else(|e| e.into_inner()) = relay_auto;
     for (id, key, label) in KEYS {
+        if crate::TEST_PREVIEW && !matches!(id, "menu" | "zoom") { continue; }
         registrar.register_key_mapping(KeyRegistration::new(id, key).label(label));
     }
     // The public tick consumes this Options > Mods button and opens the menu.

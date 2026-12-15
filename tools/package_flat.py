@@ -73,13 +73,15 @@ def pack(platform, project):
     out.with_suffix(out.suffix + ".sha256").write_text(f"{hashlib.sha256(out.read_bytes()).hexdigest()}  {out.name}\n")
     return out
 
-def generated_project(platform):
+def generated_project(platform, preview=False):
     """The package is `tools/sunrise.py smod`'s project, the one built and run by the launcher: it inlines
     the relay client for the native adapter, exposes a public registry-backed counterpart where configured,
     and carries the hook/listener adaptations of platforms/<platform>."""
-    environment = {**os.environ, "DRAIM_TARGET": platform}
+    if preview and platform != "sunrise":
+        raise SystemExit("the test preview profile is Sunrise-only")
+    environment = {**os.environ, "DRAIM_TARGET": platform, "DRAIM_PROFILE": "preview" if preview else "full"}
     subprocess.run([sys.executable, str(ROOT / "tools" / "sunrise.py"), "smod"], check=True, stdout=subprocess.DEVNULL, env=environment)
-    project = ROOT / "target" / platform / "smod" / "draimhorizon"
+    project = ROOT / "target" / (platform + ("-preview" if preview else "")) / "smod" / "draimhorizon"
     shutil.copyfile(ROOT / "LICENSE", project / "LICENSE")
     for original, target in LICENSES.items():
         shutil.copyfile(BUNDLE / original, project / target)
@@ -88,8 +90,9 @@ def generated_project(platform):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=sorted(PLATFORMS))
+    parser.add_argument("--preview", action="store_true", help="Sunrise test profile; unported native features disabled")
     args = parser.parse_args()
-    project = generated_project(args.platform)
+    project = generated_project(args.platform, args.preview)
     artifact = pack(args.platform, project)
     print(json.dumps(dict(project=str(project), artifact=str(artifact), size=artifact.stat().st_size), indent=2))
 

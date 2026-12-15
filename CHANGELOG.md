@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Prepare the first owner-requested test prerelease. Add an explicit Sunrise preview profile containing the public Hooks crate and the two implemented native adapters; temporarily disable unported native features and their shortcuts without deleting settings or source. Require that exact test package's SDK and staged-client checks before immutable GitHub prerelease publication; keep the default full migration and its acceptance gates intact.
+
 - Add Sunrise's public J waypoint editor for names, decimal coordinates, colors and marker kinds, including keyboard/clipboard editing and compact RU/EN layouts. Keep marker identity, reject changed records or sessions, and replace live data only after saving successfully. Retain the separate native popup and generic input migration gates.
 
 - Pick the minimap's cave layer underground outside the Nether on Sunrise from the public chunk snapshot's sky light at the player's head, matching the native live minimap; unlit snapshots keep the surface layer.

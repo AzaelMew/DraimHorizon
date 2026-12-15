@@ -38,6 +38,9 @@ TARGET = os.environ.get("DRAIM_TARGET", "sunrise")
 if TARGET not in ("sunrise", "horizon"):
     raise SystemExit(f"DRAIM_TARGET must be sunrise or horizon, not {TARGET}")
 S = TARGET
+PROFILE = os.environ.get("DRAIM_PROFILE", "full")
+if PROFILE not in ("full", "preview") or (PROFILE == "preview" and S != "sunrise"):
+    raise SystemExit("DRAIM_PROFILE must be full, or preview for Sunrise")
 CLIENT = f"{S}-client"
 CLIENT_SRC = f"crates/{CLIENT}/src"
 GAME_ROOTS = (f"crates/{CLIENT}/src/game.rs", f"crates/{CLIENT}/src/game/")
@@ -45,7 +48,7 @@ MANIFEST = f"{S}-mod.toml"
 PLATFORM = ROOT / "platforms" / S
 # DRAIM_OUT (or the older SUNRISE_OUT) lets parallel work trees stage into their own folders.
 _out = os.environ.get("DRAIM_OUT") or os.environ.get("SUNRISE_OUT")
-OUT = Path(_out).resolve() if _out else ROOT / "target" / S
+OUT = Path(_out).resolve() if _out else ROOT / "target" / (S + ("-preview" if PROFILE == "preview" else ""))
 
 
 def target_compat():
@@ -387,10 +390,15 @@ def command_generate(args):
             module["file"] = stage_file
         module["file"] = module_destination(module["file"], platform)
         modules.append(module)
+    if PROFILE == "preview":
+        preview = tomllib.loads((PLATFORM / "preview.toml").read_text(encoding="utf-8"))
+        injections, modules = preview_rows(injections, modules, preview)
+        manifest["mod"] = {**manifest["mod"], "name": "DraimHorizon Test Preview",
+                           "description": preview["description"]}
     manifest_out = dict(
         mod=manifest["mod"],
         compatibility=dict(horizon_revision=compat["revision"]),
-        crate=[{k: rename_crates(v) for k, v in c.items()} for c in manifest.get("crate", [])],
+        crate=[] if PROFILE == "preview" else [{k: rename_crates(v) for k, v in c.items()} for c in manifest.get("crate", [])],
         module=modules,
         injection=injections,
     )
@@ -708,13 +716,14 @@ def command_smod(args):
         sources[f"src/modules/{row['source']}"] = text
         row["source"] = f"src/modules/{row['source']}"
         modules.append(row)
-    relay = inline_relay(generated / "relay_client" / "src")
-    (out / "src" / "modules" / f"{RELAY}.rs").write_text(relay, encoding="utf-8")
-    sources[f"src/modules/{RELAY}.rs"] = relay
-    modules.append(dict(
-        id=RELAY, file=module_destination(f"{CLIENT_SRC}/game.rs", load_platform()), name=RELAY,
-        source=f"src/modules/{RELAY}.rs", visibility="pub(crate)",
-    ))
+    if PROFILE != "preview":
+        relay = inline_relay(generated / "relay_client" / "src")
+        (out / "src" / "modules" / f"{RELAY}.rs").write_text(relay, encoding="utf-8")
+        sources[f"src/modules/{RELAY}.rs"] = relay
+        modules.append(dict(
+            id=RELAY, file=module_destination(f"{CLIENT_SRC}/game.rs", load_platform()), name=RELAY,
+            source=f"src/modules/{RELAY}.rs", visibility="pub(crate)",
+        ))
     (out / MANIFEST).write_text(smod_manifest(bundle, compat, injections, modules), encoding="utf-8")
     cargo = SMOD_CARGO.replace("{version}", bundle["mod"]["version"])
     # Registry crates the platform's moved modules use, pinned as the game's lock pins them.
@@ -724,7 +733,7 @@ def command_smod(args):
     lock = re.sub(r'name = "mod-draim-probe"\nversion = "[^"]*"', f'name = "{SMOD_CRATE}"\nversion = "{bundle["mod"]["version"]}"', lock)
     (out / "Cargo.lock").write_text(lock, encoding="utf-8")
     crate_files = sorted((generated / "crate").glob("*.rs"))
-    lib = (PLATFORM / "smod" / "lib.rs").read_text(encoding="utf-8")
+    lib = mod_entry_source()
     lib += "".join(f"pub mod {path.stem};\n" for path in crate_files)
     (out / "src" / "lib.rs").write_text(lib, encoding="utf-8")
     # State and hooks that only need public items (and that lower-crate helpers call) live in the mod crate.
@@ -940,6 +949,23 @@ def registry_probe_rows(manifest, rules):
             raise SystemExit(f"registry probe {kind} ids missing: {sorted(missing)}")
         selected.append(rows)
     return selected
+
+
+def preview_rows(injections, modules, preview):
+    """An explicit installable test feature set; the full manifest remains the default."""
+    result = []
+    for kind, rows in (("mixins", injections), ("modules", modules)):
+        wanted = set(preview[kind])
+        selected = [row for row in rows if row["id"] in wanted]
+        if not wanted or wanted != {row["id"] for row in selected}:
+            raise SystemExit(f"preview {kind} selection is empty or contains missing ids")
+        result.append(selected)
+    return result
+
+
+def mod_entry_source():
+    return ((PLATFORM / "smod" / "lib.rs").read_text(encoding="utf-8")
+            + f"\npub const TEST_PREVIEW: bool = {'true' if PROFILE == 'preview' else 'false'};\n")
 
 
 def command_registry_check(args):
@@ -1381,7 +1407,7 @@ def add_mod_crate(modded, bundle, compat):
         + mod_dependencies(),
         encoding="utf-8")
     files = sorted((bundle / "crate").glob("*.rs"))
-    lib = (PLATFORM / "smod" / "lib.rs").read_text(encoding="utf-8") + "".join(f"pub mod {f.stem};\n" for f in files)
+    lib = mod_entry_source() + "".join(f"pub mod {f.stem};\n" for f in files)
     (crate / "src" / "lib.rs").write_text(lib, encoding="utf-8")
     for path in files:
         shutil.copyfile(path, crate / "src" / path.name)

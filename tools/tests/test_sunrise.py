@@ -588,6 +588,38 @@ class SmodSkipTests(unittest.TestCase):
         self.assertTrue(all(skip.values()), "every skip carries its reason")
 
 class SmodCheckTests(unittest.TestCase):
+    def test_preview_selects_real_adapters_without_mutating_the_full_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            out = Path(temporary)
+            args = argparse.Namespace(sunrise=None)
+            with patch.object(sunrise, "OUT", out), patch.object(sunrise, "PROFILE", "full"):
+                sunrise.command_smod(args)
+                full = tomllib.loads((out / "smod/draimhorizon/sunrise-mod.toml").read_text())
+                self.assertIn("pub const TEST_PREVIEW: bool = false", (out / "smod/draimhorizon/src/lib.rs").read_text())
+            with patch.object(sunrise, "OUT", out), patch.object(sunrise, "PROFILE", "preview"):
+                sunrise.command_smod(args)
+                preview = tomllib.loads((out / "smod/draimhorizon/sunrise-mod.toml").read_text())
+                self.assertEqual(preview["id"], full["id"])
+                self.assertEqual(preview["version"], full["version"])
+                self.assertEqual({row["id"] for row in preview["native"]["mixin"]}, {"frame-bridge", "chat-nickname-suggestions"})
+                self.assertEqual({row["id"] for row in preview["native"]["module"]}, {"frame-bridge-sample", "frame-bridge-ops", "nickname-session"})
+                self.assertGreater(len(full["native"]["mixin"]), len(preview["native"]["mixin"]))
+                self.assertTrue(any(row["id"] == "qol-input-before" for row in full["native"]["mixin"]))
+                self.assertIn("pub const TEST_PREVIEW: bool = true", (out / "smod/draimhorizon/src/lib.rs").read_text())
+                for row in preview["native"]["module"]:
+                    self.assertTrue((out / "smod/draimhorizon" / row["source"]).is_file())
+                sunrise.command_generate(argparse.Namespace(sunrise=None, stage=True))
+                stage = tomllib.loads((out / "mods/draimhorizon/horizon-mixin.toml").read_text())
+                self.assertEqual(stage.get("crate", []), [])
+                self.assertEqual(len(stage["injection"]), 2)
+                self.assertTrue(any(row["file"].endswith("cut_merged_render_frame_post.rs") for row in stage["module"]))
+
+    def test_preview_refuses_missing_or_empty_adapter_selections(self):
+        with self.assertRaises(SystemExit):
+            sunrise.preview_rows([], [], {"mixins": ["missing"], "modules": ["missing"]})
+        with self.assertRaises(SystemExit):
+            sunrise.preview_rows([], [], {"mixins": [], "modules": []})
+
     def test_registry_probe_keeps_only_explicit_adapter_rows_and_refuses_missing_ids(self):
         accepted = {"id": "frame-bridge", "target": "accepted", "helper": "src/mixins/frame.rs"}
         module = {"id": "frame-sample", "source": "src/modules/frame.rs"}

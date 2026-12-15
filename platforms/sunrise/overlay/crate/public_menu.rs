@@ -274,7 +274,7 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
     let x = 8.0;
     let w = width - 16.0;
     ui.fill([x, 8.0, w, height - 16.0], 0xf2111520);
-    ui.text("DraimHorizon", [x + 8.0, 16.0], style::TEXT, 1.0);
+    ui.text(if crate::TEST_PREVIEW { "DraimHorizon Preview" } else { "DraimHorizon" }, [x + 8.0, 16.0], style::TEXT, 1.0);
     button(ui, &mut m.hits, [width - 72.0, 12.0, 56.0, 16.0], l.text("Закрыть", "Close"), false, mouse, Some(Action::Close));
     if let Some(action) = &m.confirm {
         let left = x + 8.0;

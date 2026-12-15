@@ -1,5 +1,11 @@
 ## DraimHorizon 1.0.1 preparation
 
+The owner requested an initial limited test prerelease. Its Sunrise preview
+temporarily disables unported native features; see [test instructions and the
+feature checklist](test-prerelease.md). The default full migration remains
+separate and is not install-ready. The test release is published only after the
+exact preview package passes SDK compilation and staged-client checks.
+
 The Sunrise minimap now chooses its cave layer underground in every dimension, not only the Nether, by reading the sky light at the player's head from the public chunk snapshot. Unlit snapshots and missing chunks keep the surface layer.
 
 Sunrise **J → Points** lists saved waypoints with their dimension and coordinates.
