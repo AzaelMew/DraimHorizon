@@ -240,7 +240,45 @@ does not remove its card, which expires after 60 s. Typed `/msg`, `/tell` and `/
 also bypass the public outgoing translation hook; the registered `/r` path is
 distinct. The native outgoing gate remains required. The public auto-trust sender and
 acknowledgement observer remain disconnected until typed manual revocations are
-observable, as explained above. Claim memory and observations remain unported.
+observable, as explained above.
+
+Claim memory runs on the public tick: it loads `land-<hash>.json` for the remote
+account/server scope, restores cached own claims, asks once for the background
+`/claims` reply when nothing is cached, updates the record from complete server
+claim lists and exchanges `[DHC1]` pages with the exact single-session peer code
+listed on the server for the live host owner, through the shared directory and
+relay helpers (the native view's tick hook is still refused, so only this path
+writes the cache on Sunrise). Loads and coalesced saves run on one bounded
+worker; jobs and results carry the account, world epoch, server, path, scope
+and a fresh generation, so a stale or failed result never touches another
+instance. Each tick adopts the live instance before applying completed disk
+results, and rechecks the live host owner before restoring claims or sending
+the initial refresh. A failed or unaccepted live save keeps its latest snapshot
+pending with backed-off retry and an explicit warning. A scope exit queues its
+latest snapshot in a bounded exit queue coalesced by exact path/scope (at most
+4 distinct scopes): the snapshot stays tracked until the worker confirms the
+write, failed exit saves retry with bounded 1-30 s backoff and explicit
+diagnostics, and a re-entered path waits to enqueue its Load until that exit
+snapshot is confirmed, so the loaded cache cannot predate it. Every save
+attempt carries its own write id: active and exiting records accept only the
+result of the exact snapshot attempt they dispatched, so an earlier active
+save's Ok or Err cannot confirm or release a newer exiting snapshot with the
+same scope tag. If four distinct
+scopes already occupy the exit queue, the oldest is evicted with an explicit
+diagnostic; this policy does not retain every snapshot.
+
+The old native `claim_memory` controller/storage remains compiled in the full
+package. Its tick hook is refused, so only the public path runs on Sunrise
+today, but that refusal is not a permanent writer-ownership solution: native
+memory readers/writers need a shared ownership shim before full native
+acceptance. Native command/evidence handlers and the remaining
+capture/map/input gates stay retained. Typed
+`/claim`, `/unclaim` and `/claims` cannot be observed: they neither mutate the
+directory immediately nor protect their replies, and the record updates on the
+next refresh. Single player has no remote scope in this adapter, the public
+minimap still draws own claims only (stored other owners' claims are not yet
+drawn), and claim observations remain unported and incomplete (cached-book
+exchange alone is not parity).
 
 The pinned public `ClientTabList::visit_entries` contract exposes at most the 80 drawn rows.
 That alone cannot establish a complete current-server roster on larger servers;

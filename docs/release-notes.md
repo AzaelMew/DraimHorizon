@@ -6,6 +6,11 @@ feature checklist](test-prerelease.md). The default full migration remains
 separate and is not install-ready. The test release is published only after the
 exact preview package passes SDK compilation and staged-client checks.
 
+The full Sunrise migration now includes public claim memory, background cache
+loads/coalesced writes, exact write acknowledgements and bounded exit retries.
+It remains disabled in Test Preview 1 while native memory ownership and claim
+observations are completed; it is not part of that preview's advertised features.
+
 The Sunrise minimap now chooses its cave layer underground in every dimension, not only the Nether, by reading the sky light at the player's head from the public chunk snapshot. Unlit snapshots and missing chunks keep the surface layer.
 
 Sunrise **J → Points** lists saved waypoints with their dimension and coordinates.
