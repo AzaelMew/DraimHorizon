@@ -2,6 +2,8 @@
 
 ## 1.1.0
 
+- Read loaded client chunks through Sunrise's side-shared Host::chunk API for minimap terrain and cave-light detection; the previous server-only lookup returned no snapshots on a client.
+
 - Suppress the independently drawn focused vanilla chat history on Sunrise through the public placement event while preserving the chat input, widgets and vanilla mode. The modern cards still replace the HUD chat slot.
 
 - Preserve the frame's real WorldLook in the Horizon ghost-render adapter, fixing the native launcher's missing-look build error. Compile the separate modified render crate during source checks.

@@ -16,6 +16,8 @@ For a profile that does not use GeckoLib-dependent content, disable **GeckoLib**
 
 ### Verification and remaining work
 
+The public Sunrise minimap now reads loaded chunks through the client-capable `Host::chunk` API. Its previous `LevelRef::chunk_ref` call was server-only: terrain scans returned no snapshots even though compass, coordinates and marker overlays worked. The same correction applies to sky-light reads for automatic cave-layer selection. Owner retesting of terrain and cave changes remains required with the updated package; this is a runtime API-side correction, not an accepted rendering limitation.
+
 Sunrise's open chat screen draws focused vanilla history separately from the HUD layer. The modern-chat adapter now moves only that history outside the viewport with the public chat placement event. The input and widgets keep their normal positions; disabling modern chat or the mod keeps vanilla placement. Owner verification of the overlapping-history fix remains required after installing the updated package.
 
 The Horizon ghost-frame adapter now passes the actual frame's `WorldLook` instead of leaving the required field out. This addresses the owner's native launcher E0063 build error. Source checks also compile `horizon-mod-render`, which contains that adapter and is outside the main client's build graph. Native launcher acceptance is recorded separately from manifest-index validation.
