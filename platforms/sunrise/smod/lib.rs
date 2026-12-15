@@ -28,6 +28,7 @@ impl Hooks for Mod {
             current.as_ref(),
         );
         if changed {
+            seed_world::reset();
             pat::publish_hand(None);
             public_teleport::reset();
         }
@@ -288,6 +289,7 @@ impl Hooks for Mod {
         mod_api::Flow::Continue
     }
     fn client_level_unload(&self, host: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
+        seed_world::reset();
         frame_bridge::reset();
         suggest::reset();
         public_minimap::reset(host);

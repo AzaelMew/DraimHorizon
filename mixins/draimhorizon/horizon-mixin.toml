@@ -1,7 +1,13 @@
 [mod]
 id = "draimhorizon"
-version = "1.0.1"
+version = "1.1.0"
 priority = 100
+
+[[module]]
+id = "seed-world"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_seed_world"
+source = "seed_world.rs"
 
 # Additional visible models only: server metadata and effects remain untouched.
 [[module]]

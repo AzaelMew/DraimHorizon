@@ -3,12 +3,16 @@ use crate::game::{
     Game, claim_borders as claims, claim_borders_map as map, claim_borders_map_view as terrain,
     claim_borders_seed_found_view as found_view, claim_borders_seed_map as model,
     claim_borders_seed_poi as poi, claim_borders_seed_worker as worker,
+    claim_borders_seed_world as world,
     claim_borders_ui_view as ui,
 };
 use claim_borders_relay_client::translation::Language;
 use horizon_client::{hud::HudBatch, items::ItemStack};
 use std::sync::{Mutex, OnceLock};
 struct State {
+    seed: Option<i64>,
+    seed_edit: bool,
+    seed_text: String,
     active: bool,
     loaded: bool,
     preferences: model::Preferences,
@@ -36,6 +40,9 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
+            seed: None,
+            seed_edit: false,
+            seed_text: String::new(),
             active: false,
             loaded: false,
             preferences: model::Preferences::default(),
@@ -80,6 +87,7 @@ pub(super) fn reset() {
         if let Some(w) = &s.worker {
             w.cancel();
         }
+        s.worker = None;
         s.active = false;
         s.image = None;
         s.requested = None;
@@ -89,6 +97,9 @@ pub(super) fn reset() {
         s.poi_click = None;
         s.poi_hits.clear();
         s.search_focus = false;
+        s.seed = None;
+        s.seed_edit = false;
+        s.seed_text.clear();
     });
 }
 /// Opening M prepares the seed atlas in the background for the player's world; the map view then
@@ -188,6 +199,33 @@ fn filter_rect(size: [f32; 2]) -> [f32; 4] {
 fn search_rect(s: &State) -> [f32; 4] {
     let r = filter_rect(s.size);
     [r[0] + 8.0, r[1] + 30.0, r[2] - 16.0, 20.0]
+}
+fn seed_form(size: [f32; 2]) -> [[f32; 4]; 3] {
+    let width = (size[0] - 24.0).clamp(1.0, 320.0);
+    let x = (size[0] - width) * 0.5;
+    let y = (size[1] - 130.0).max(0.0) * 0.5;
+    [
+        [x, y + 32.0, width, 22.0],
+        [x, y + 62.0, (width - 8.0) * 0.5, 22.0],
+        [x + (width + 8.0) * 0.5, y + 62.0, (width - 8.0) * 0.5, 22.0],
+    ]
+}
+fn apply_seed(s: &mut State) {
+    if world::apply(&s.scope, &s.seed_text).is_err() {
+        s.error = Some(language().text("Введите целое число от −2^63 до 2^63−1.", "Enter a signed 64-bit integer.").into());
+        return;
+    }
+    if let Some(worker) = s.worker.take() {
+        worker.cancel();
+    }
+    s.seed = world::get(&s.scope);
+    s.requested = None;
+    s.image = None;
+    s.poi_click = None;
+    s.poi_hits.clear();
+    s.drag = None;
+    s.error = None;
+    s.seed_edit = false;
 }
 #[derive(Clone, Copy)]
 enum Control {
@@ -554,6 +592,32 @@ pub(super) fn render(
             // The found POIs of this world are loaded with it and shared with friends
             // (`seed_found_view`).
         }
+        world::bind(&s.scope);
+        let current_seed = world::get(&s.scope);
+        if s.seed != current_seed {
+            if let Some(worker) = s.worker.take() {
+                worker.cancel();
+            }
+            s.seed = current_seed;
+            s.image = None;
+            s.requested = None;
+            s.poi_click = None;
+            s.poi_hits.clear();
+            s.seed_text = current_seed.map(|seed| seed.to_string()).unwrap_or_default();
+        }
+        if s.seed.is_none() || s.seed_edit {
+            let [field, apply, cancel] = seed_form(s.size);
+            ui::fill(game, batch, screen.rect, 0xff131b24);
+            text(game, batch, language().text("Сид мира (пусто — без прогноза)", "World seed (blank disables prediction)"), [field[0], field[1] - 22.0], field[2], 0xe3ebf3);
+            ui::button(game, batch, field, &format!("{}|", s.seed_text), true, screen.mouse);
+            ui::button(game, batch, apply, language().text("Применить", "Apply"), false, screen.mouse);
+            ui::button(game, batch, cancel, language().text("Отмена", "Cancel"), false, screen.mouse);
+            if let Some(error) = &s.error {
+                text(game, batch, error, [field[0], apply[1] + 30.0], field[2], 0xe39b87);
+            }
+            return;
+        }
+        let seed = s.seed.unwrap();
         if let Some(click) = &mut s.poi_click {
             click.update(screen.mouse);
         }
@@ -569,6 +633,7 @@ pub(super) fn render(
             match worker::Handle::spawn(
                 game.options.resources.join("worldgen"),
                 game.pack.assets.registry,
+                seed,
             ) {
                 Ok(w) => s.worker = Some(w),
                 Err(e) => s.error = Some(e),
@@ -578,6 +643,7 @@ pub(super) fn render(
         let dim = model::DIMENSIONS[s.selected];
         let query = worker::Query {
             scope: source.scope.clone(),
+            seed,
             view,
             aspect,
             dimension: s.selected,
@@ -622,14 +688,15 @@ pub(super) fn render(
             format!(
                 "{} {} · {} Y64 · Java 26.3",
                 language().text("Сид", "Seed"),
-                model::SEED,
+                seed,
                 language().text("Биомы", "Biomes")
             )
         };
         let covered = s.filters && model::contains(filter_rect(s.size), screen.mouse);
         s.poi_hits.clear();
         if let Some(im) = s.image.as_ref().filter(|im| {
-            im.query.dimension == s.selected && im.query.preferences.same_biomes(&s.preferences)
+            im.query.seed == seed && im.query.scope == s.scope
+                && im.query.dimension == s.selected && im.query.preferences.same_biomes(&s.preferences)
         }) {
             if let Some(panel) = &im.panel {
                 if let Some(uv) = game
@@ -1056,6 +1123,23 @@ pub(super) fn mouse(
     if !active() || !game.native_on(claims::ID) {
         return false;
     }
+    if state(|s| s.seed.is_none() || s.seed_edit) {
+        if pressed && button == 0 {
+            let close = state(|s| {
+                let [_, apply, cancel] = seed_form(s.size);
+                if model::contains(apply, screen.mouse) {
+                    apply_seed(s);
+                }
+                model::contains(cancel, screen.mouse)
+            });
+            if close { terrain::seed_close(game); }
+        }
+        return true;
+    }
+    if pressed && button == 0 && model::contains([128.0, 4.0, 80.0, 22.0], screen.mouse) {
+        state(|s| { s.seed_edit = true; s.seed_text = s.seed.map(|seed| seed.to_string()).unwrap_or_default(); s.error = None; });
+        return true;
+    }
     if !pressed {
         if button == 0 {
             let scope = terrain::seed_source().map(|s| s.scope);
@@ -1320,6 +1404,12 @@ pub(super) fn scroll(
 }
 pub(super) fn character(c: char) -> bool {
     state(|s| {
+        if s.active && (s.seed.is_none() || s.seed_edit) {
+            if !c.is_control() && s.seed_text.chars().count() < 20 {
+                s.seed_text.push(c);
+            }
+            return true;
+        }
         if !s.active || !s.search_focus {
             return false;
         }
@@ -1333,6 +1423,15 @@ pub(super) fn character(c: char) -> bool {
 pub(super) fn key(game: &Game<'_>, key: &str) -> bool {
     if !active() {
         return false;
+    }
+    if state(|s| s.seed.is_none() || s.seed_edit) {
+        match key {
+            "key.keyboard.escape" => terrain::seed_close(game),
+            "key.keyboard.enter" | "key.keyboard.kp.enter" => state(apply_seed),
+            "key.keyboard.backspace" => state(|s| { s.seed_text.pop(); }),
+            _ => {}
+        }
+        return true;
     }
     if state(|s| {
         if s.search_focus {

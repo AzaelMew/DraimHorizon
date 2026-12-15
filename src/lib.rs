@@ -173,6 +173,8 @@ pub mod input;
 
 #[path = "../mixins/draimhorizon/seed_map.rs"]
 pub mod seed_map;
+#[path = "../mixins/draimhorizon/seed_world.rs"]
+pub mod seed_world;
 pub use seed_map as claim_borders_seed_map;
 #[path = "../mixins/draimhorizon/seed_poi.rs"]
 pub mod seed_poi;

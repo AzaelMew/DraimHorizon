@@ -69,6 +69,10 @@ jobs:
           sudo apt-get install -y -qq libudev-dev libasound2-dev
       - name: Build the public crate and implemented native bridge against the pinned SDK
         run: python3 tools/sunrise.py registry-check --fetch 2>&1 | tee sunrise-registry.log
+      - name: Validate the complete limited test profile without publishing
+        run: |
+          python3 tools/package_flat.py sunrise --preview
+          DRAIM_PROFILE=preview python3 tools/sunrise.py smod-check --fetch 2>&1 | tee sunrise-preview-sdk.log
       - name: Preserve registry build diagnostics
         if: always()
         uses: actions/upload-artifact@v7
@@ -76,6 +80,9 @@ jobs:
           name: sunrise-registry-check
           path: |
             sunrise-registry.log
+            sunrise-preview-sdk.log
+            target/draimhorizons-*.smod
+            target/draimhorizons-*.smod.sha256
             target/sunrise/registry-probe-Cargo.lock
             ~/.cache/sunrise-mod/work/**/build.log
   smod:

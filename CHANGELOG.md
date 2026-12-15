@@ -1,5 +1,10 @@
 # История версий
 
+## 1.1.0
+
+- Replace the built-in Seed Map world seed with explicit, blank-by-default session input. Add Sunrise J World seed controls and a native seed-entry form, refuse invalid 64-bit values, bind predictions and found POIs to the chosen seed, cancel old workers and retain existing saved POI files. The full Sunrise generator remains migration work.
+- Document the owner-confirmed Horizon SMP join workaround for pinned Sunrise Dev's native route: disable unused built-in GeckoLib using its normal mod switch when its required animation payload is absent on the server. Keep payload admission checks and dependent content requirements intact.
+
 ## 1.0.1
 
 - Prepare the first owner-requested test prerelease. Add an explicit Sunrise preview profile containing the public Hooks crate and the two implemented native adapters; temporarily disable unported native features and their shortcuts without deleting settings or source. Require that exact test package's SDK and staged-client checks before immutable GitHub prerelease publication; keep the default full migration and its acceptance gates intact.

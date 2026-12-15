@@ -5,7 +5,7 @@
 // (`receive`): the newer setting of a POI wins, and the map shows who marked it. Loaded when the
 // world is joined, not when the map opens, so a friend's mark arrives while the map is closed too.
 use crate::game::{
-    Game, claim_borders as claims, claim_borders_client as client, claim_borders_seed_map as model,
+    Game, claim_borders as claims, claim_borders_client as client, claim_borders_seed_world as world,
     claim_borders_seed_poi as poi,
 };
 use std::{
@@ -15,6 +15,7 @@ use std::{
 #[derive(Default)]
 struct State {
     scope: String,
+    seed: Option<i64>,
     found: Option<poi::Found>,
     error: Option<String>,
     /// Friends' changes not saved yet (the player's own clicks are saved at once).
@@ -57,7 +58,7 @@ fn save(s: &mut State) {
 /// The found POIs of the world the seed map shows, with the error of loading or saving them.
 pub(super) fn with<T>(scope: &str, f: impl FnOnce(Option<&poi::Found>, Option<&str>) -> T) -> T {
     state(|s| {
-        if s.scope == scope {
+        if s.scope == scope && s.seed.is_some() && s.seed == world::get(scope) {
             f(s.found.as_ref(), s.error.as_deref())
         } else {
             f(None, None)
@@ -67,7 +68,7 @@ pub(super) fn with<T>(scope: &str, f: impl FnOnce(Option<&poi::Found>, Option<&s
 /// Marks or unmarks a POI as this player, saved at once and sent to friends.
 pub(super) fn toggle(scope: &str, key: poi::Poi) {
     state(|s| {
-        if s.scope != scope {
+        if s.scope != scope || s.seed.is_none() || s.seed != world::get(scope) {
             return;
         }
         let Some(found) = &mut s.found else {
@@ -82,7 +83,8 @@ pub(super) fn toggle(scope: &str, key: poi::Poi) {
 /// A friend's frame (the relay names the friend).
 pub(super) fn receive(peer: &claim_borders_relay_client::Peer, body: &str) {
     state(|s| {
-        if let Some(found) = &mut s.found
+        if s.seed.is_some() && s.seed == world::get(&s.scope)
+            && let Some(found) = &mut s.found
             && let Ok(true) = found.receive(body, &peer.name, now())
         {
             s.dirty = true;
@@ -115,14 +117,20 @@ pub(super) fn frame(game: &mut Game<'_>) {
         return;
     };
     let _ = ROOT.set(game.draim_data_dir());
-    if state(|s| s.scope != scope) {
+    let seed = world::get(&scope);
+    if seed.is_none() {
+        reset();
+        return;
+    }
+    if state(|s| s.scope != scope || s.seed != seed) {
         flush();
         let loaded = root()
             .ok_or_else(|| "no data folder".to_owned())
-            .and_then(|root| poi::Found::load(&root, &scope, model::SEED));
+            .and_then(|root| poi::Found::load(&root, &scope, seed.unwrap()));
         state(|s| {
             *s = State {
                 scope: scope.clone(),
+                seed,
                 ..State::default()
             };
             match loaded {
