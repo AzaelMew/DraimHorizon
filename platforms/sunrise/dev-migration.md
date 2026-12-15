@@ -105,8 +105,11 @@ sort and preference models remain shared with native adapters through re-exports
 Only the old search controller's calls are removed from generated generic helpers;
 inventory sorting, commerce and the remaining screen handlers stay active. Menu
 generation, player UUID and world epoch guard focus, query reuse and captured
-clicks. No container writes are introduced. A missing startup item registry must
-remain an explicit acceptance limitation, not an assumed item list.
+clicks. No container writes are introduced. The frozen startup registry contains
+only builtin items: later content-mod items use visible live menu slot boxes for
+their borders instead. Hidden/covered slots are never painted by this fallback.
+Recipe-book icons for later content-mod items outside the menu have no global
+decoration listener in the pinned API and remain an explicit acceptance gap.
 
 `economy-hide-sidebar` is replaced by public `gui_layer_pre` for the exact
 `minecraft:scoreboard_sidebar` layer. Native and public paths use the same

@@ -1,11 +1,17 @@
 //! Read-only inventory search through public screen events and item decorations.
 use crate::{input, inventory_preferences, ui_style as style};
 use mod_api::{ClientHost, DrawContext, ItemStack, MenuRef, Registrar, RegistrationContext, ScreenView};
-use std::{collections::BTreeSet, sync::{Mutex, OnceLock}};
+use std::{collections::{BTreeSet, HashSet}, sync::{Mutex, OnceLock}};
 
 const ID: &str = "draimhorizon";
 const LIMIT: usize = 96;
 const SLOT_LIMIT: usize = 2048;
+static REGISTERED: OnceLock<HashSet<mod_api::ItemKey>> = OnceLock::new();
+
+fn borders(x: f32, y: f32) -> [[f32; 4]; 4] {
+    [[x-1.0,y-1.0,18.0,1.0], [x-1.0,y+16.0,18.0,1.0],
+        [x-1.0,y,1.0,16.0], [x+16.0,y,1.0,16.0]]
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Owner { account: u128, epoch: u64, menu: MenuRef }
@@ -80,14 +86,28 @@ pub fn draw(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawC
     let Some(owner) = activate(host, screen) else { return; };
     let query = state(|s| s.text.value.clone());
     let (mut found, mut total) = (0, 0);
+    let boxes = owner.menu.slot_boxes(host).unwrap_or_default();
+    let mut extra = Vec::new();
     for slot in 0..owner.menu.slot_count(host).unwrap_or(0).min(SLOT_LIMIT) {
         if let Some(stack) = owner.menu.slot(host, slot).flatten() {
             total += 1;
-            if input::matches(&query, &item_text(host, &stack)) { found += 1; }
+            if input::matches(&query, &item_text(host, &stack)) {
+                found += 1;
+                // Content-mod items do not exist in RegistrationContext's frozen vanilla
+                // registry. Paint their visible live menu slots without double borders.
+                if !query.trim().is_empty()
+                    && !REGISTERED.get().is_some_and(|keys| keys.contains(&stack.item()))
+                    && let Some(Some(rect)) = boxes.get(slot)
+                    && rect.iter().all(|v| v.is_finite()) && rect[2] == 16.0 && rect[3] == 16.0
+                { extra.push([rect[0], rect[1]]); }
+            }
         }
     }
     crate::public_chat_view::draw_on_screen(host, draw, |host, ui| {
         if live_owner(host) != Some(owner) { return; }
+        for [x, y] in &extra {
+            for rect in borders(*x, *y) { ui.fill(rect, 0xe9000000 | ui.prefs.accent.color()); }
+        }
         let Some(rect) = input::search_rect(screen.rect, ui.canvas.size()) else {
             state(|s| s.rect = None);
             return;
@@ -182,15 +202,19 @@ impl mod_api::ItemPart for Highlight {
         let Some(query) = query.filter(|query| !query.trim().is_empty()) else { return; };
         if !input::matches(&query,&item_text(host,event.stack)) { return; }
         let color = 0xe9000000 | crate::public_chat::settings(host).appearance.accent.color();
-        for rect in [[event.x-1.0,event.y-1.0,18.0,1.0],[event.x-1.0,event.y+16.0,18.0,1.0],
-            [event.x-1.0,event.y,1.0,16.0],[event.x+16.0,event.y,1.0,16.0]] { event.draw.fill(rect,color); }
+        for rect in borders(event.x, event.y) { event.draw.fill(rect,color); }
     }
 }
 
 pub fn register(registrar: &mut dyn Registrar, context: &RegistrationContext) {
+    let mut registered = HashSet::new();
     if let Some(items) = context.registry("minecraft:item") {
-        for id in items { let key = registrar.item_key(id); registrar.item_part(key,Highlight); }
+        for id in items {
+            let key = registrar.item_key(id);
+            if registered.insert(key) { registrar.item_part(key,Highlight); }
+        }
     }
+    let _ = REGISTERED.set(registered);
 }
 
 #[cfg(test)]
