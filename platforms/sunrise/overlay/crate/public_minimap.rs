@@ -257,6 +257,37 @@ pub fn reset(host: &mut dyn ClientHost) {
     }
 }
 
+/// Whether there is a ceiling over the player at `head`: the Nether always, elsewhere a column
+/// whose sky light at the player's block is zero, as the native live minimap selects its layer.
+fn covered_above(
+    host: &dyn ClientHost,
+    level: mod_api::LevelRef,
+    dimension: &str,
+    position: [f64; 3],
+    head: i32,
+) -> bool {
+    if dimension == "minecraft:the_nether" {
+        return true;
+    }
+    let x = position[0].floor() as i32;
+    let z = position[2].floor() as i32;
+    let Some(chunk) = level
+        .chunk_ref(host, [x >> 4, z >> 4])
+        .and_then(|chunk| chunk.snapshot(host))
+    else {
+        return false;
+    };
+    if !chunk.has_light() {
+        return false;
+    }
+    covered_by_sky(chunk.light(x.rem_euclid(16) as u8, head, z.rem_euclid(16) as u8))
+}
+
+/// Zero sky light hides the column from the sky; block light does not.
+fn covered_by_sky(light: Option<(u8, u8)>) -> bool {
+    light.is_some_and(|(sky, _)| sky == 0)
+}
+
 /// Once a client tick: scan nearby terrain within a budget and refresh the image.
 pub fn tick(host: &mut dyn ClientHost) {
     if !host.on(ID) {
@@ -291,7 +322,7 @@ pub fn tick(host: &mut dyn ClientHost) {
     let expected_owner = scope.clone();
     let expected_dimension = dimension.clone();
     let head = (position[1] + 1.62).floor() as i32;
-    let covered = dimension == "minecraft:the_nether";
+    let covered = covered_above(&*host, level, &dimension, position, head);
     let layer = p
         .layer
         .live_minimap_ceiling(head, covered)
@@ -952,5 +983,12 @@ mod tests {
                 .iter()
                 .any(|op| matches!(op, Op::Face { uuid: 9, .. }))
         );
+    }
+
+    #[test]
+    fn only_zero_sky_light_marks_a_non_nether_ceiling() {
+        assert!(covered_by_sky(Some((0, 15))));
+        assert!(!covered_by_sky(Some((1, 0))));
+        assert!(!covered_by_sky(None));
     }
 }

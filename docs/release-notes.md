@@ -1,5 +1,7 @@
 ## DraimHorizon 1.0.1 preparation
 
+The Sunrise minimap now chooses its cave layer underground in every dimension, not only the Nether, by reading the sky light at the player's head from the public chunk snapshot. Unlit snapshots and missing chunks keep the surface layer.
+
 Sunrise **J → Points** lists saved waypoints with their dimension and coordinates.
 Enter a name and choose **Here** to create a point at the current position. Delete
 requires confirmation and rechecks the exact displayed record and account/world.
