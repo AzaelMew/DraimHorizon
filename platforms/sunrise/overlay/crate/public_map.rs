@@ -26,6 +26,8 @@ const PREFERENCES_EVERY: Duration = Duration::from_secs(2);
 const BPP_MIN: f64 = 0.25;
 const BPP_MAX: f64 = 64.0;
 const CENTER_LIMIT: f64 = 29_999_984.0;
+const UPLOAD_RETRY_MIN_MS: u64 = 500;
+const UPLOAD_RETRY_MAX_MS: u64 = 10_000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Owner {
@@ -117,8 +119,9 @@ struct Viewer {
     map_aspect: f32,
     dimensions: Vec<String>,
     warning: Option<String>,
-    /// Context of the image currently in the dynamic texture; hidden if it no longer matches.
-    shown: Option<(String, i32)>,
+    /// Exact query/render context accepted for the pixels currently in the dynamic texture.
+    /// Draw shows it only while the live desired query is identical (including aspect).
+    shown: Option<map_worker::Query>,
 }
 
 struct MapState {
@@ -130,7 +133,13 @@ struct MapState {
     worker_failed: bool,
     preferences: model::Preferences,
     preferences_at: Option<Instant>,
+    /// True only for an allocation confirmed to exist by a successful create/update.
     texture: bool,
+    force_refresh: bool,
+    refresh_pending: Option<map_worker::Query>,
+    upload_failed: bool,
+    upload_backoff_ms: u64,
+    upload_retry_at: Option<Instant>,
     viewer: Option<Viewer>,
 }
 
@@ -146,6 +155,11 @@ impl Default for MapState {
             preferences: model::Preferences::default(),
             preferences_at: None,
             texture: false,
+            force_refresh: false,
+            refresh_pending: None,
+            upload_failed: false,
+            upload_backoff_ms: 0,
+            upload_retry_at: None,
             viewer: None,
         }
     }
@@ -198,6 +212,11 @@ fn reset_all(host: &mut dyn ClientHost) {
         s.root.clear();
         s.worker_root.clear();
         s.worker_failed = false;
+        s.force_refresh = false;
+        s.refresh_pending = None;
+        s.upload_failed = false;
+        s.upload_backoff_ms = 0;
+        s.upload_retry_at = None;
         s.viewer = None;
         worker
     });
@@ -211,6 +230,11 @@ fn reset_session(host: &mut dyn ClientHost) {
     state(|s| {
         s.owner = None;
         s.scope.clear();
+        s.force_refresh = false;
+        s.refresh_pending = None;
+        s.upload_failed = false;
+        s.upload_backoff_ms = 0;
+        s.upload_retry_at = None;
         s.viewer = None;
     });
 }
@@ -218,6 +242,11 @@ fn reset_session(host: &mut dyn ClientHost) {
 fn close_viewer(host: &mut dyn ClientHost) {
     drop_texture(host);
     state(|s| {
+        s.force_refresh = false;
+        s.refresh_pending = None;
+        s.upload_failed = false;
+        s.upload_backoff_ms = 0;
+        s.upload_retry_at = None;
         s.viewer = None;
     });
     if host.mod_screen() == Some(ID) {
@@ -332,6 +361,56 @@ fn viewer_matches(viewer: &Viewer, current: &Owner, scope: &str) -> bool {
     viewer.owner == *current && viewer.scope == scope
 }
 
+fn desired_query(v: &Viewer, aspect: f32) -> map_worker::Query {
+    map_worker::Query {
+        context: history::Context {
+            scope: format!("{}#atlas{}", v.scope, v.prefs.profile),
+            dimension: v.dimension.clone(),
+            layer: v.layer_id,
+            persistent: v.prefs.remember,
+        },
+        render: history::Render {
+            center: v.center,
+            bpp: v.bpp,
+            aspect: f64::from(aspect.clamp(0.1, 32.0)),
+            size: VIEW_SIZE,
+            shading: v.prefs.shading,
+        },
+        full: false,
+        browse_saved_layer: false,
+        refresh: false,
+    }
+}
+
+/// The texture may be drawn only when its accepted query is exactly the current desired query
+/// (including center, zoom, aspect, shading, dimension and height layer).
+fn accepted_matches(viewer: &Viewer, texture_allocated: bool, desired: &map_worker::Query) -> bool {
+    texture_allocated
+        && viewer
+            .shown
+            .as_ref()
+            .is_some_and(|accepted| accepted == desired)
+}
+
+/// Maps one dynamic-texture result to `(allocation exists, upload succeeded)`. A failed create
+/// never claims an allocation; Unknown/Unavailable/NotOwned return to create; NameTaken means an
+/// allocation exists to update; other failures keep a previously existing allocation.
+fn upload_outcome(
+    existed: bool,
+    result: &Result<(), mod_api::DynamicTextureError>,
+) -> (bool, bool) {
+    let uploaded_ok = result.is_ok();
+    let allocation_kept = match result {
+        Ok(()) => true,
+        Err(mod_api::DynamicTextureError::Unknown)
+        | Err(mod_api::DynamicTextureError::Unavailable)
+        | Err(mod_api::DynamicTextureError::NotOwned) => false,
+        Err(mod_api::DynamicTextureError::NameTaken) => true,
+        Err(_) => existed,
+    };
+    (allocation_kept, uploaded_ok)
+}
+
 /// The stored context for one scanned tile batch: same native atlas scope/path/dimension/layer
 /// formula; this bounded slice persists canonical surface scans only and honors Remember.
 fn feed_context(
@@ -423,6 +502,11 @@ pub fn tick(host: &mut dyn ClientHost) {
                 let layer_id = layer_context_id(&prefs, live.head);
                 if host.mod_screen_open(ID) {
                     state(|s| {
+                        s.force_refresh = false;
+                        s.refresh_pending = None;
+                        s.upload_failed = false;
+                        s.upload_backoff_ms = 0;
+                        s.upload_retry_at = None;
                         s.viewer = Some(Viewer {
                             owner: current_owner.clone(),
                             scope: scope.clone(),
@@ -486,25 +570,7 @@ pub fn tick(host: &mut dyn ClientHost) {
         if layer_id != v.layer_id {
             v.layer_id = layer_id;
         }
-        let aspect = f64::from(v.map_aspect.clamp(0.1, 32.0));
-        query = Some(map_worker::Query {
-            context: history::Context {
-                scope: format!("{}#atlas{}", v.scope, v.prefs.profile),
-                dimension: v.dimension.clone(),
-                layer: v.layer_id,
-                persistent: v.prefs.remember,
-            },
-            render: history::Render {
-                center: v.center,
-                bpp: v.bpp,
-                aspect,
-                size: VIEW_SIZE,
-                shading: v.prefs.shading,
-            },
-            full: false,
-            browse_saved_layer: false,
-            refresh: false,
-        });
+        query = Some(desired_query(v, v.map_aspect));
     });
     if close {
         close_viewer(host);
@@ -514,14 +580,7 @@ pub fn tick(host: &mut dyn ClientHost) {
         return;
     };
     ensure_worker(&*host);
-    let has_worker = state(|s| {
-        if let Some(worker) = &s.worker {
-            worker.query(query.clone());
-            true
-        } else {
-            false
-        }
-    });
+    let has_worker = state(|s| s.worker.is_some());
     if !has_worker {
         state(|s| {
             if let Some(v) = s.viewer.as_mut() {
@@ -537,21 +596,39 @@ pub fn tick(host: &mut dyn ClientHost) {
         });
         return;
     }
+    let _waiting = state(|s| {
+        if let Some(pending) = s.refresh_pending.clone() {
+            if pending != query {
+                s.refresh_pending = None;
+            } else {
+                return true;
+            }
+        }
+        let now = Instant::now();
+        let due = s.force_refresh && s.upload_retry_at.is_none_or(|at| now >= at);
+        if let Some(worker) = &s.worker {
+            let mut request = query.clone();
+            if due {
+                request.refresh = true;
+                s.refresh_pending = Some(query.clone());
+            }
+            worker.query(request);
+        }
+        false
+    });
     let image = state(|s| s.worker.as_ref().and_then(|w| w.take()));
     let Some(image) = image else {
         return;
     };
-    // Only the exact live request may replace the texture; an older worker image is ignored.
+    // Only the exact live expected request (including aspect/render) may replace the texture.
     if image.query != query {
         return;
     }
     let still_same = state(|s| {
         s.viewer.as_ref().is_some_and(|v| {
-            v.owner == current_owner
-                && v.scope == scope
-                && v.dimension == image.query.context.dimension
-                && v.layer_id == image.query.context.layer
-                && v.bbox_matches(&image.query)
+            viewer_matches(v, &current_owner, &scope)
+                && v.dimension == query.context.dimension
+                && v.layer_id == query.context.layer
         })
     });
     if !still_same {
@@ -566,6 +643,12 @@ pub fn tick(host: &mut dyn ClientHost) {
     } else {
         host.create_dynamic_texture(&id, VIEW_SIZE as u32, VIEW_SIZE as u32, 1, &image.pixels)
     };
+    let (allocation_kept, uploaded_ok) = upload_outcome(existed, &uploaded);
+    // Record a successful allocation before the owner/screen recheck so a later reset releases
+    // it rather than leaking it.
+    if uploaded_ok {
+        state(|s| s.texture = true);
+    }
     let still_live = owner(&*host).as_ref() == Some(&current_owner)
         && session_scope() == scope
         && host.mod_screen() == Some(ID);
@@ -573,31 +656,37 @@ pub fn tick(host: &mut dyn ClientHost) {
         reset_session(host);
         return;
     }
+    let now = Instant::now();
     state(|s| {
-        if !(uploaded.is_ok() || !existed) {
-            s.texture = false;
+        s.texture = allocation_kept;
+        if s.refresh_pending.as_ref() == Some(&query) {
+            s.refresh_pending = None;
+        }
+        if uploaded_ok {
+            s.force_refresh = false;
+            s.upload_failed = false;
+            s.upload_backoff_ms = 0;
+            s.upload_retry_at = None;
         } else {
-            s.texture = true;
+            s.force_refresh = true;
+            s.upload_failed = true;
+            s.upload_backoff_ms = if s.upload_backoff_ms == 0 {
+                UPLOAD_RETRY_MIN_MS
+            } else {
+                (s.upload_backoff_ms * 2).min(UPLOAD_RETRY_MAX_MS)
+            };
+            s.upload_retry_at = Some(now + Duration::from_millis(s.upload_backoff_ms));
         }
         if let Some(v) = s.viewer.as_mut() {
-            let context = (image.query.context.dimension.clone(), v.layer_id);
-            if uploaded.is_ok() || !existed {
-                v.shown = Some(context);
+            if uploaded_ok {
+                v.shown = Some(query.clone());
+                v.dimensions = image.dimensions;
+                v.warning = image.warning;
+            } else {
+                v.shown = None;
             }
-            v.dimensions = image.dimensions;
-            v.warning = image.warning;
         }
     });
-}
-
-impl Viewer {
-    fn bbox_matches(&self, query: &map_worker::Query) -> bool {
-        let render = &query.render;
-        render.center == self.center
-            && render.bpp == self.bpp
-            && render.size == VIEW_SIZE
-            && render.shading == self.prefs.shading
-    }
 }
 
 /// `screen_render_post`: the manual explored-map panel, image, player marker and controls.
@@ -616,9 +705,11 @@ pub fn draw(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawC
     let snapshot = state(|s| {
         let tex = s.texture;
         let failed = s.worker_failed;
+        let upload_failed = s.upload_failed;
         s.viewer.as_mut().map(|v| {
             v.map_aspect = aspect;
-            let shown = tex && v.shown.as_ref() == Some(&(v.dimension.clone(), v.layer_id));
+            let desired = desired_query(v, aspect);
+            let shown = accepted_matches(v, tex, &desired);
             Snapshot {
                 dimension: v.dimension.clone(),
                 live_dimension: v.live_dimension.clone(),
@@ -631,6 +722,7 @@ pub fn draw(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawC
                 warning: v.warning.clone(),
                 shown,
                 worker_failed: failed,
+                upload_failed,
             }
         })
     });
@@ -655,6 +747,7 @@ struct Snapshot {
     warning: Option<String>,
     shown: bool,
     worker_failed: bool,
+    upload_failed: bool,
 }
 
 fn dimension_label(dimension: &str) -> &str {
@@ -745,8 +838,14 @@ fn paint(
         }
     } else {
         ui.fill(rect, 0xff101622);
+        let failed = snapshot.worker_failed || snapshot.upload_failed;
         let message = if snapshot.worker_failed {
             language.text("Обработчик карты недоступен.", "Map worker unavailable.")
+        } else if snapshot.upload_failed {
+            language.text(
+                "Изображение карты недоступно — повторяем попытку…",
+                "Map image unavailable — retrying…",
+            )
         } else {
             language.text("Загрузка исследованной карты…", "Loading explored map…")
         };
@@ -758,7 +857,7 @@ fn paint(
                 rect[0] + ((rect[2] - width) * 0.5).max(6.0),
                 rect[1] + (rect[3] * 0.5),
             ],
-            style::MUTED,
+            if failed { style::BAD } else { style::MUTED },
             1.0,
         );
     }
@@ -957,6 +1056,11 @@ pub fn reset(host: &mut dyn ClientHost) {
     state(|s| {
         s.owner = None;
         s.scope.clear();
+        s.force_refresh = false;
+        s.refresh_pending = None;
+        s.upload_failed = false;
+        s.upload_backoff_ms = 0;
+        s.upload_retry_at = None;
         s.viewer = None;
         if let Some(worker) = &s.worker {
             worker.flush();
@@ -1143,5 +1247,85 @@ mod tests {
         assert_eq!(layer_context_id(&cave, -10), -1);
         assert_eq!(layer_context_id(&cave, 5), 0);
         assert_eq!(layer_context_id(&cave, 31), 1);
+    }
+
+    fn sample_viewer() -> Viewer {
+        Viewer {
+            owner: Owner {
+                account: 7,
+                epoch: 2,
+                server: Some("play.example".into()),
+            },
+            scope: "play.example#00000000000000000000000000000007".into(),
+            live_dimension: "minecraft:overworld".into(),
+            dimension: "minecraft:overworld".into(),
+            prefs: model::Preferences::default(),
+            layer_id: i32::MAX,
+            live_layer_id: i32::MAX,
+            center: [0.0, 0.0],
+            bpp: 2.0,
+            player: [0.0, 0.0],
+            yaw: 0.0,
+            dragging: false,
+            map_aspect: 1.0,
+            dimensions: Vec::new(),
+            warning: None,
+            shown: None,
+        }
+    }
+
+    #[test]
+    fn accepted_imagery_is_hidden_after_pan_zoom_aspect_dimension_or_height_change() {
+        let mut viewer = sample_viewer();
+        let accepted = desired_query(&viewer, 1.0);
+        viewer.shown = Some(accepted.clone());
+        assert!(accepted_matches(&viewer, true, &accepted));
+        assert!(!accepted_matches(&viewer, false, &accepted));
+        // Aspect is part of the accepted render context.
+        assert!(!accepted_matches(
+            &viewer,
+            true,
+            &desired_query(&viewer, 2.0)
+        ));
+        // Pan, zoom, dimension and height-layer changes all hide the old texture.
+        viewer.center[0] = 8.0;
+        assert!(!accepted_matches(
+            &viewer,
+            true,
+            &desired_query(&viewer, 1.0)
+        ));
+        viewer.center[0] = 0.0;
+        viewer.bpp = 4.0;
+        assert!(!accepted_matches(
+            &viewer,
+            true,
+            &desired_query(&viewer, 1.0)
+        ));
+        viewer.bpp = 2.0;
+        viewer.dimension = "minecraft:the_nether".into();
+        assert!(!accepted_matches(
+            &viewer,
+            true,
+            &desired_query(&viewer, 1.0)
+        ));
+        viewer.dimension = "minecraft:overworld".into();
+        viewer.layer_id = 3;
+        assert!(!accepted_matches(
+            &viewer,
+            true,
+            &desired_query(&viewer, 1.0)
+        ));
+    }
+
+    #[test]
+    fn texture_ownership_follows_create_and_update_results() {
+        use mod_api::DynamicTextureError as E;
+        assert_eq!(upload_outcome(false, &Err(E::BadSize)), (false, false));
+        assert_eq!(upload_outcome(false, &Err(E::Unknown)), (false, false));
+        assert_eq!(upload_outcome(false, &Err(E::NameTaken)), (true, false));
+        assert_eq!(upload_outcome(true, &Err(E::Unknown)), (false, false));
+        assert_eq!(upload_outcome(true, &Err(E::BadSize)), (true, false));
+        assert_eq!(upload_outcome(true, &Ok(())), (true, true));
+        assert_eq!(upload_outcome(false, &Ok(())), (true, true));
     }
 }
