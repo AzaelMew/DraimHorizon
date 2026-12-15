@@ -1,13 +1,13 @@
 //! Cancel decorative cave-vine interactions before ordinary attack/use, preserving entity picks.
 use mod_api::{ClientHost, CrosshairTarget, Flow, InteractionKey, InteractionKeyMappingTriggeredEvent};
 
-fn apply(event: &mut InteractionKeyMappingTriggeredEvent, enabled: bool,
+fn apply(key: InteractionKey, cancelled: bool, swing_hand: &mut bool, enabled: bool,
     sneaking: Option<bool>, block: Option<&str>) -> Flow {
-    if event.cancelled || sneaking != Some(false) { return Flow::Continue; }
-    let button = match event.key { InteractionKey::Attack => 0, InteractionKey::Use => 1, _ => 2 };
+    if cancelled || sneaking != Some(false) { return Flow::Continue; }
+    let button = match key { InteractionKey::Attack => 0, InteractionKey::Use => 1, _ => 2 };
     let name = block.unwrap_or_default().split('[').next().unwrap_or_default();
     if !crate::block_protection::cancel(enabled, false, button, name) { return Flow::Continue; }
-    event.swing_hand = false;
+    *swing_hand = false;
     Flow::Cancel
 }
 
@@ -21,28 +21,19 @@ pub fn interaction(host: &dyn ClientHost, event: &mut InteractionKeyMappingTrigg
     // just as native protection does, instead of protecting its stale extracted state.
     let block = player.level(host).and_then(|level| level.block_state(host, [pos.x, pos.y, pos.z]))
         .and_then(|state| host.block_state_string(state));
-    apply(event, true, sneaking, block.as_deref())
+    apply(event.key, event.cancelled, &mut event.swing_hand, true, sneaking, block.as_deref())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mod_api::{Hand, InteractionAttempt};
-    fn event(key: InteractionKey, hand: Hand, attempt: InteractionAttempt) -> InteractionKeyMappingTriggeredEvent {
-        InteractionKeyMappingTriggeredEvent { key, hand, attempt, swing_hand: true, cancelled: false }
-    }
-
     #[test]
-    fn attacks_and_both_hands_of_use_cancel_without_a_swing() {
+    fn attack_and_use_cancel_without_a_swing() {
         for key in [InteractionKey::Attack, InteractionKey::Use] {
-            for hand in [Hand::Main, Hand::Off] {
-                for attempt in [InteractionAttempt::Press, InteractionAttempt::Held] {
-                    for block in ["minecraft:cave_vines[berries=false,age=7]", "minecraft:cave_vines_plant[berries=true]"] {
-                        let mut e = event(key, hand, attempt);
-                        assert!(matches!(apply(&mut e, true, Some(false), Some(block)), Flow::Cancel));
-                        assert!(!e.swing_hand);
-                    }
-                }
+            for block in ["minecraft:cave_vines[berries=false,age=7]", "minecraft:cave_vines_plant[berries=true]"] {
+                let mut swing = true;
+                assert!(matches!(apply(key, false, &mut swing, true, Some(false), Some(block)), Flow::Cancel));
+                assert!(!swing);
             }
         }
     }
@@ -57,20 +48,19 @@ mod tests {
             (true, Some(false), Some("minecraft:air")),
             (true, Some(false), Some("minecraft:stone")),
         ] {
-            let mut e = event(InteractionKey::Use, Hand::Main, InteractionAttempt::Press);
-            assert!(matches!(apply(&mut e, enabled, sneak, block), Flow::Continue));
-            assert!(e.swing_hand && !e.cancelled);
+            let mut swing = true;
+            assert!(matches!(apply(InteractionKey::Use, false, &mut swing, enabled, sneak, block), Flow::Continue));
+            assert!(swing);
         }
-        let mut pick = event(InteractionKey::PickBlock, Hand::Main, InteractionAttempt::Press);
-        assert!(matches!(apply(&mut pick, true, Some(false), Some("minecraft:cave_vines")), Flow::Continue));
-        assert!(pick.swing_hand);
+        let mut swing = true;
+        assert!(matches!(apply(InteractionKey::PickBlock, false, &mut swing, true, Some(false), Some("minecraft:cave_vines")), Flow::Continue));
+        assert!(swing);
     }
 
     #[test]
     fn an_earlier_cancellation_is_never_rewritten() {
-        let mut e = event(InteractionKey::Attack, Hand::Main, InteractionAttempt::Held);
-        e.cancelled = true;
-        assert!(matches!(apply(&mut e, true, Some(false), Some("minecraft:cave_vines")), Flow::Continue));
-        assert!(e.cancelled && e.swing_hand);
+        let mut swing = true;
+        assert!(matches!(apply(InteractionKey::Attack, true, &mut swing, true, Some(false), Some("minecraft:cave_vines")), Flow::Continue));
+        assert!(swing);
     }
 }
