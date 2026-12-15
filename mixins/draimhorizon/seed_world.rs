@@ -48,7 +48,10 @@ pub fn get(scope: &str) -> Option<i64> {
     WORLD.lock().unwrap_or_else(|e| e.into_inner()).get(scope)
 }
 pub fn apply(scope: &str, input: &str) -> Result<(), &'static str> {
-    WORLD.lock().unwrap_or_else(|e| e.into_inner()).apply(scope, input)
+    WORLD
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .apply(scope, input)
 }
 pub fn reset() {
     *WORLD.lock().unwrap_or_else(|e| e.into_inner()) = Selection::default();
@@ -64,7 +67,14 @@ mod tests {
             assert_eq!(parse(&value.to_string()), Ok(Some(value)));
         }
         assert_eq!(parse(" +42 "), Ok(Some(42)));
-        for invalid in ["1.5", "world", "9223372036854775808", "-9223372036854775809", "1\n2", "1e4"] {
+        for invalid in [
+            "1.5",
+            "world",
+            "9223372036854775808",
+            "-9223372036854775809",
+            "1\n2",
+            "1e4",
+        ] {
             assert!(parse(invalid).is_err());
         }
     }

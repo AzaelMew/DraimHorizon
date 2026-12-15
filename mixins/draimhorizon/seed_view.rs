@@ -3,8 +3,7 @@ use crate::game::{
     Game, claim_borders as claims, claim_borders_map as map, claim_borders_map_view as terrain,
     claim_borders_seed_found_view as found_view, claim_borders_seed_map as model,
     claim_borders_seed_poi as poi, claim_borders_seed_worker as worker,
-    claim_borders_seed_world as world,
-    claim_borders_ui_view as ui,
+    claim_borders_seed_world as world, claim_borders_ui_view as ui,
 };
 use claim_borders_relay_client::translation::Language;
 use horizon_client::{hud::HudBatch, items::ItemStack};
@@ -212,7 +211,14 @@ fn seed_form(size: [f32; 2]) -> [[f32; 4]; 3] {
 }
 fn apply_seed(s: &mut State) {
     if world::apply(&s.scope, &s.seed_text).is_err() {
-        s.error = Some(language().text("Введите целое число от −2^63 до 2^63−1.", "Enter a signed 64-bit integer.").into());
+        s.error = Some(
+            language()
+                .text(
+                    "Введите целое число от −2^63 до 2^63−1.",
+                    "Enter a signed 64-bit integer.",
+                )
+                .into(),
+        );
         return;
     }
     if let Some(worker) = s.worker.take() {
@@ -603,17 +609,57 @@ pub(super) fn render(
             s.requested = None;
             s.poi_click = None;
             s.poi_hits.clear();
-            s.seed_text = current_seed.map(|seed| seed.to_string()).unwrap_or_default();
+            s.seed_text = current_seed
+                .map(|seed| seed.to_string())
+                .unwrap_or_default();
         }
         if s.seed.is_none() || s.seed_edit {
             let [field, apply, cancel] = seed_form(s.size);
             ui::fill(game, batch, screen.rect, 0xff131b24);
-            text(game, batch, language().text("Сид мира (пусто — без прогноза)", "World seed (blank disables prediction)"), [field[0], field[1] - 22.0], field[2], 0xe3ebf3);
-            ui::button(game, batch, field, &format!("{}|", s.seed_text), true, screen.mouse);
-            ui::button(game, batch, apply, language().text("Применить", "Apply"), false, screen.mouse);
-            ui::button(game, batch, cancel, language().text("Отмена", "Cancel"), false, screen.mouse);
+            text(
+                game,
+                batch,
+                language().text(
+                    "Сид мира (пусто — без прогноза)",
+                    "World seed (blank disables prediction)",
+                ),
+                [field[0], field[1] - 22.0],
+                field[2],
+                0xe3ebf3,
+            );
+            ui::button(
+                game,
+                batch,
+                field,
+                &format!("{}|", s.seed_text),
+                true,
+                screen.mouse,
+            );
+            ui::button(
+                game,
+                batch,
+                apply,
+                language().text("Применить", "Apply"),
+                false,
+                screen.mouse,
+            );
+            ui::button(
+                game,
+                batch,
+                cancel,
+                language().text("Отмена", "Cancel"),
+                false,
+                screen.mouse,
+            );
             if let Some(error) = &s.error {
-                text(game, batch, error, [field[0], apply[1] + 30.0], field[2], 0xe39b87);
+                text(
+                    game,
+                    batch,
+                    error,
+                    [field[0], apply[1] + 30.0],
+                    field[2],
+                    0xe39b87,
+                );
             }
             return;
         }
@@ -695,8 +741,10 @@ pub(super) fn render(
         let covered = s.filters && model::contains(filter_rect(s.size), screen.mouse);
         s.poi_hits.clear();
         if let Some(im) = s.image.as_ref().filter(|im| {
-            im.query.seed == seed && im.query.scope == s.scope
-                && im.query.dimension == s.selected && im.query.preferences.same_biomes(&s.preferences)
+            im.query.seed == seed
+                && im.query.scope == s.scope
+                && im.query.dimension == s.selected
+                && im.query.preferences.same_biomes(&s.preferences)
         }) {
             if let Some(panel) = &im.panel {
                 if let Some(uv) = game
@@ -1132,12 +1180,18 @@ pub(super) fn mouse(
                 }
                 model::contains(cancel, screen.mouse)
             });
-            if close { terrain::seed_close(game); }
+            if close {
+                terrain::seed_close(game);
+            }
         }
         return true;
     }
     if pressed && button == 0 && model::contains([128.0, 4.0, 80.0, 22.0], screen.mouse) {
-        state(|s| { s.seed_edit = true; s.seed_text = s.seed.map(|seed| seed.to_string()).unwrap_or_default(); s.error = None; });
+        state(|s| {
+            s.seed_edit = true;
+            s.seed_text = s.seed.map(|seed| seed.to_string()).unwrap_or_default();
+            s.error = None;
+        });
         return true;
     }
     if !pressed {
@@ -1428,7 +1482,9 @@ pub(super) fn key(game: &Game<'_>, key: &str) -> bool {
         match key {
             "key.keyboard.escape" => terrain::seed_close(game),
             "key.keyboard.enter" | "key.keyboard.kp.enter" => state(apply_seed),
-            "key.keyboard.backspace" => state(|s| { s.seed_text.pop(); }),
+            "key.keyboard.backspace" => state(|s| {
+                s.seed_text.pop();
+            }),
             _ => {}
         }
         return true;

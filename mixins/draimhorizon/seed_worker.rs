@@ -51,7 +51,11 @@ pub struct Handle {
     shared: Arc<(Mutex<Pending>, Condvar)>,
 }
 impl Handle {
-    pub fn spawn(dir: PathBuf, registry: &'static BlockRegistry, seed: i64) -> Result<Self, String> {
+    pub fn spawn(
+        dir: PathBuf,
+        registry: &'static BlockRegistry,
+        seed: i64,
+    ) -> Result<Self, String> {
         let shared = Arc::new((Mutex::new(Pending::default()), Condvar::new()));
         let inbox = shared.clone();
         std::thread::Builder::new()
@@ -149,18 +153,18 @@ struct Engine {
     structure_tiles: model::StructureTiles,
 }
 impl Engine {
-    fn load(dir: &std::path::Path, registry: &'static BlockRegistry, seed: i64) -> Result<Self, String> {
+    fn load(
+        dir: &std::path::Path,
+        registry: &'static BlockRegistry,
+        seed: i64,
+    ) -> Result<Self, String> {
         let data =
             horizon_client::vanillagen::shared_data(dir, registry).map_err(|e| e.to_string())?;
         let mut workers = Vec::new();
         for dim in model::DIMENSIONS {
-            let generator = OverworldGenerator::for_dimension(
-                data.clone(),
-                seed,
-                "minecraft:normal",
-                dim,
-            )
-            .map_err(|e| e.to_string())?;
+            let generator =
+                OverworldGenerator::for_dimension(data.clone(), seed, "minecraft:normal", dim)
+                    .map_err(|e| e.to_string())?;
             workers.push(generator.worker());
         }
         let raw =

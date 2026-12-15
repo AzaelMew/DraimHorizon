@@ -5,8 +5,8 @@
 // (`receive`): the newer setting of a POI wins, and the map shows who marked it. Loaded when the
 // world is joined, not when the map opens, so a friend's mark arrives while the map is closed too.
 use crate::game::{
-    Game, claim_borders as claims, claim_borders_client as client, claim_borders_seed_world as world,
-    claim_borders_seed_poi as poi,
+    Game, claim_borders as claims, claim_borders_client as client, claim_borders_seed_poi as poi,
+    claim_borders_seed_world as world,
 };
 use std::{
     collections::BTreeMap,
@@ -83,7 +83,8 @@ pub(super) fn toggle(scope: &str, key: poi::Poi) {
 /// A friend's frame (the relay names the friend).
 pub(super) fn receive(peer: &claim_borders_relay_client::Peer, body: &str) {
     state(|s| {
-        if s.seed.is_some() && s.seed == world::get(&s.scope)
+        if s.seed.is_some()
+            && s.seed == world::get(&s.scope)
             && let Some(found) = &mut s.found
             && let Ok(true) = found.receive(body, &peer.name, now())
         {
