@@ -198,6 +198,13 @@ class FlatPackageTests(unittest.TestCase):
                     source = (package["project"] / row["helper"]).read_text(encoding="utf-8")
                     self.assertNotIn("claim_borders_inventory_search_view::", source, row["id"])
 
+    def test_public_chat_drawing_keeps_capture_and_input_native_until_they_are_ported(self):
+        for platform, package in self.each():
+            hooks = {row["id"] for row in package["manifest"]["native"]["mixin"]}
+            self.assertEqual("chat-cards" in hooks, platform == "horizon")
+            for pending in ("chat-capture", "chat-input-layout", "chat-nickname-completion"):
+                self.assertIn(pending, hooks)
+
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():
             manifest_name = package_flat.PLATFORMS[platform]["manifest"]

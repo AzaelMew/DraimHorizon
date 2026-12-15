@@ -9,6 +9,12 @@ crate_move = [
   "relay_client/src/translation_languages.rs",
 ]
 
+# The old draw helper contains exactly the modern feed draw and teleport/trade cards.
+# Both now have public canvas owners; capture, command and layout hooks stay separate.
+[injection.chat-cards]
+drop = true
+reason = "public gui_layer_pre draws the modern feed and render_gui_post draws session-bound request cards"
+
 # This helper only drew the outgoing direction button. Its public screen_render_post path
 # already draws the same target label, toggle state, provider-error colour and tooltip;
 # public mouse input opens the language editor or toggles the same saved preference.

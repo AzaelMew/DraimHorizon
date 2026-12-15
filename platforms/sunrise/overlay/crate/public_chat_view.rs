@@ -71,6 +71,10 @@ fn active(host: &dyn ClientHost) -> Option<Settings> {
     settings.modern.then_some(settings)
 }
 
+fn hidden(hud: mod_api::HudMode, focused: bool, visibility: i32) -> bool {
+    visibility >= 2 || (hud != mod_api::HudMode::AllVisible && !focused)
+}
+
 /// `gui_layer_pre` for every layer: true cancels vanilla's chat layer, after drawing the cards.
 pub fn gui_layer(host: &dyn ClientHost, layer: &str, draw: &mut dyn DrawContext) -> bool {
     if layer != CHAT_LAYER {
@@ -81,7 +85,7 @@ pub fn gui_layer(host: &dyn ClientHost, layer: &str, draw: &mut dyn DrawContext)
     };
     // The player's Chat option: hidden shows nothing, "commands only" no player chat.
     let visibility = host.chat_options().visibility;
-    if visibility >= 2 {
+    if hidden(host.hud_mode(), view(|v| v.focused), visibility.into()) {
         view(|v| {
             v.hits.clear();
             v.bounds = None;
@@ -745,6 +749,19 @@ mod tests {
     use crate::gui_canvas::Op;
 
     struct Fixed;
+
+    #[test]
+    fn hidden_hud_keeps_chat_only_while_typing_and_chat_hidden_always_wins() {
+        use mod_api::HudMode::*;
+        for hud in [AllVisible, NoHud, AllHidden] {
+            for focused in [false, true] {
+                assert!(hidden(hud, focused, 2));
+                for visibility in [0, 1] {
+                    assert_eq!(hidden(hud, focused, visibility), hud != AllVisible && !focused);
+                }
+            }
+        }
+    }
     impl Measure for Fixed {
         fn width(&self, text: &str) -> f32 {
             text.chars().count() as f32 * 6.0

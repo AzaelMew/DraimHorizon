@@ -85,6 +85,13 @@ the corresponding behavior; missing handlers cannot be hidden by dropping their 
 
 ## Next implementation boundary
 
+The legacy `chat-cards` helper only drew the modern feed and teleport/trade
+request cards. Those now run through `gui_layer_pre` and `render_gui_post` with
+public canvas rendering. The feed respects modern-off, Chat visibility and F1
+(except an actively open chat screen), with player messages excluded in
+commands-only mode. Capture, nickname completion and native input layout are
+separate retained rows; this retirement does not claim their replacements.
+
 The public auto-trust sender and its acknowledgement observer are not connected
 to Hooks. The pinned API bypasses `client_chat` for slash commands, while a
 registered client command consumes rather than forwards `/untrust`. Running
