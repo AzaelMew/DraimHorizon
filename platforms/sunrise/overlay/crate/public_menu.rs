@@ -20,10 +20,10 @@ struct Stamp {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab { Friends, Requests, Find, Network, Chat, Helpers }
+enum Tab { Friends, Requests, Find, Network, Chat, Helpers, Waypoints }
 
 impl Tab {
-    const ALL: [Self; 6] = [Self::Friends, Self::Requests, Self::Find, Self::Network, Self::Chat, Self::Helpers];
+    const ALL: [Self; 7] = [Self::Friends, Self::Requests, Self::Find, Self::Network, Self::Chat, Self::Helpers, Self::Waypoints];
     fn label(self, l: Language) -> &'static str {
         match self {
             Self::Friends => l.text("Друзья", "Friends"),
@@ -32,6 +32,7 @@ impl Tab {
             Self::Network => l.text("Сеть", "Network"),
             Self::Chat => l.text("Чат", "Chat"),
             Self::Helpers => l.text("Помощники", "Helpers"),
+            Self::Waypoints => l.text("Точки", "Points"),
         }
     }
 }
@@ -55,9 +56,18 @@ impl BoundAction {
 }
 
 #[derive(Clone)]
+struct BoundWaypoint { stamp: Stamp, epoch: u64, value: crate::waypoints::Waypoint }
+impl BoundWaypoint {
+    fn matches(&self, stamp: &Option<Stamp>, epoch: Option<u64>, points: &[crate::waypoints::Waypoint]) -> bool {
+        stamp.as_ref() == Some(&self.stamp) && epoch == Some(self.epoch) && points.iter().any(|point| point == &self.value)
+    }
+}
+
+#[derive(Clone)]
 enum Action {
     Tab(Tab), Page(isize), Search, Close, Friend(BoundAction), Relay(bool), Auto(bool),
     Setting(&'static str, bool), Language(Language), Languages, Confirm(BoundAction), CancelConfirm,
+    CreateWaypoint(Stamp, u64), DeleteWaypoint(BoundWaypoint), ConfirmWaypoint(BoundWaypoint),
 }
 
 #[derive(Clone)]
@@ -83,6 +93,8 @@ struct Snapshot {
     settings: public_chat::Settings,
     complete_roster: bool,
     helpers: Option<[bool; 3]>,
+    waypoints: Option<Vec<crate::waypoints::Waypoint>>,
+    waypoint_epoch: Option<u64>,
 }
 
 struct Menu {
@@ -94,13 +106,14 @@ struct Menu {
     suspended: bool,
     feedback: String,
     confirm: Option<BoundAction>,
+    waypoint_confirm: Option<BoundWaypoint>,
     hits: Vec<([f32; 4], Action)>,
 }
 
 impl Menu {
     fn new(scope: Option<String>) -> Self {
         Self { scope, tab: Tab::Friends, query: String::new(), page: 0, search: false,
-            suspended: false, feedback: String::new(), confirm: None, hits: Vec::new() }
+            suspended: false, feedback: String::new(), confirm: None, waypoint_confirm: None, hits: Vec::new() }
     }
     fn page_by(&mut self, step: isize) {
         self.page = self.page.saturating_add_signed(step);
@@ -169,6 +182,7 @@ fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
     let expected = stamp(host);
     let (roster, complete_roster) = crate::public_session::players(host);
     let helpers = crate::public_inventory_helpers::settings(host);
+    let waypoint_epoch = host.local_player().map(|p| p.entity().epoch().get());
     client_state::state(|c| {
         let current = expected.as_ref().is_some_and(|s| s.scope == c.scope && s.started == c.started);
         let mut rows = Vec::new();
@@ -227,7 +241,9 @@ fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
                 language.text("Хранилище друзей недоступно. Проверьте ошибку загрузки.", "Friends storage is unavailable. Check the startup error.").into()
             } else if current { c.network_status.text(language) } else { language.text("Войдите на сервер; ожидается профиль игрока.", "Join a server; waiting for your player profile.").into() },
             own_code: if current { c.own_code.clone() } else { String::new() },
-            connected: current && c.connected, auto: c.auto_relay, storage: current && c.party.is_some() && c.pins.is_some(), settings, complete_roster, helpers }
+            connected: current && c.connected, auto: c.auto_relay, storage: current && c.party.is_some() && c.pins.is_some(),
+            waypoints: current.then(|| c.waypoints.as_ref().map(|store| store.all(&c.scope).into_iter().cloned().collect())).flatten(),
+            settings, complete_roster, helpers, waypoint_epoch }
     })
 }
 
@@ -268,10 +284,21 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         button(ui, &mut m.hits, [left + (inner + 4.0) * 0.5, height - 42.0, (inner - 4.0) * 0.5, 20.0], l.text("Отмена", "Cancel"), false, mouse, Some(Action::CancelConfirm));
         return;
     }
-    let columns = if (w - 16.0) / Tab::ALL.len() as f32 >= 80.0 { Tab::ALL.len() } else { 3 };
+    if let Some(action) = &m.waypoint_confirm {
+        let left = x + 8.0;
+        let inner = w - 16.0;
+        for (i, text) in [l.text("Удалить точку?", "Delete waypoint?"), action.value.name.as_str(), action.value.dimension.as_str()].into_iter().enumerate() {
+            ui.text(&ui.clip(text, inner), [left, 58.0 + i as f32 * 16.0], style::TEXT, 1.0);
+        }
+        button(ui, &mut m.hits, [left, height - 42.0, (inner - 4.0) * 0.5, 20.0], l.text("Удалить", "Delete"), false, mouse, Some(Action::ConfirmWaypoint(action.clone())));
+        button(ui, &mut m.hits, [left + (inner + 4.0) * 0.5, height - 42.0, (inner - 4.0) * 0.5, 20.0], l.text("Отмена", "Cancel"), false, mouse, Some(Action::CancelConfirm));
+        return;
+    }
+    let columns = if (w - 16.0) / Tab::ALL.len() as f32 >= 80.0 { Tab::ALL.len() } else { 4 };
     let tab_width = (w - 16.0) / columns as f32;
     for (i, tab) in Tab::ALL.into_iter().enumerate() {
-        button(ui, &mut m.hits, [x + 8.0 + (i % columns) as f32 * tab_width, 32.0 + (i / columns) as f32 * 22.0, tab_width - 2.0, 18.0], tab.label(l), m.tab == tab, mouse, Some(Action::Tab(tab)));
+        let label = ui.clip(tab.label(l), tab_width - 10.0);
+        button(ui, &mut m.hits, [x + 8.0 + (i % columns) as f32 * tab_width, 32.0 + (i / columns) as f32 * 22.0, tab_width - 2.0, 18.0], &label, m.tab == tab, mouse, Some(Action::Tab(tab)));
     }
     let left = x + 8.0;
     let inner = w - 16.0;
@@ -281,7 +308,34 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         top += 22.0;
     }
     let footer = height - 48.0;
-    if matches!(m.tab, Tab::Friends | Tab::Requests | Tab::Find) {
+    if m.tab == Tab::Waypoints {
+        let Some(points) = &s.waypoints else {
+            ui.text(&ui.clip(l.text("Хранилище точек недоступно.", "Waypoint storage unavailable."), inner), [left, top], style::MUTED, 1.0);
+            return;
+        };
+        let label = ui.clip(&format!("{}: {}{}", l.text("Имя", "Name"), m.query, if m.search { "_" } else { "" }), inner - 72.0);
+        button(ui, &mut m.hits, [left, top, inner - 64.0, 20.0], &label, m.search, mouse, Some(Action::Search));
+        button(ui, &mut m.hits, [left + inner - 60.0, top, 60.0, 20.0], l.text("Здесь", "Here"), false, mouse,
+            s.stamp.as_ref().zip(s.waypoint_epoch).filter(|_| !m.query.trim().is_empty() && points.len() < crate::waypoints::MAX_WAYPOINTS_PER_SERVER).map(|(stamp, epoch)| Action::CreateWaypoint(stamp.clone(), epoch)));
+        top += 24.0;
+        let per_page = ((footer - top) / 24.0).floor().max(1.0) as usize;
+        let pages = points.len().div_ceil(per_page).max(1);
+        m.page = m.page.min(pages - 1);
+        if points.is_empty() {
+            ui.text(&ui.clip(l.text("Укажите имя и нажмите «Здесь».", "Enter a name and choose Here."), inner), [left, top + 5.0], style::MUTED, 1.0);
+        }
+        for point in points.iter().skip(m.page * per_page).take(per_page) {
+            ui.text(&ui.clip(&point.name, inner - 60.0), [left, top + 2.0], point.color, 1.0);
+            let [px, py, pz] = point.position.map(|v| v.floor() as i64);
+            ui.text(&ui.clip(&format!("{} · {px} {py} {pz}", point.dimension), inner - 60.0), [left, top + 12.0], style::MUTED, 1.0);
+            button(ui, &mut m.hits, [left + inner - 56.0, top + 1.0, 56.0, 20.0], l.text("Удалить", "Delete"), false, mouse,
+                s.stamp.as_ref().zip(s.waypoint_epoch).map(|(stamp, epoch)| Action::DeleteWaypoint(BoundWaypoint { stamp: stamp.clone(), epoch, value: point.clone() })));
+            top += 24.0;
+        }
+        button(ui, &mut m.hits, [left, footer + 2.0, 48.0, 18.0], "<", false, mouse, (m.page > 0).then_some(Action::Page(-1)));
+        ui.text(&format!("{}/{}", m.page + 1, pages), [left + 56.0, footer + 7.0], style::MUTED, 1.0);
+        button(ui, &mut m.hits, [left + inner - 48.0, footer + 2.0, 48.0, 18.0], ">", false, mouse, (m.page + 1 < pages).then_some(Action::Page(1)));
+    } else if matches!(m.tab, Tab::Friends | Tab::Requests | Tab::Find) {
         let query = m.query.to_ascii_lowercase();
         let rows = s.rows.iter().filter(|row| m.tab != Tab::Find || row.name.to_ascii_lowercase().contains(&query)).collect::<Vec<_>>();
         let capacity = ((footer - top - 4.0) / 44.0).floor().max(1.0) as usize;
@@ -433,13 +487,47 @@ fn friend(host: &mut dyn ClientHost, action: BoundAction) -> Result<(), String> 
     Ok(())
 }
 
+fn waypoint(host: &mut dyn ClientHost, remove: Option<BoundWaypoint>, create: Option<(Stamp, u64)>) -> Result<(), String> {
+    let l = public_chat::settings(&*host).language;
+    let changed = || l.text("Точка или мир изменились. Выберите действие снова.", "The waypoint or world changed. Select the action again.").to_owned();
+    let actual = stamp(&*host);
+    let epoch = host.local_player().map(|p| p.entity().epoch().get());
+    let valid = client_state::state(|c| {
+        let Some(expected) = &actual else { return false; };
+        if c.scope != expected.scope || c.started != expected.started { return false; }
+        let Some(store) = &c.waypoints else { return false; };
+        if let Some(action) = &remove {
+            let points = store.all(&c.scope).into_iter().cloned().collect::<Vec<_>>();
+            action.matches(&actual, epoch, &points)
+        } else {
+            create.as_ref().is_some_and(|(stamp, world)| stamp == expected && Some(*world) == epoch)
+                && store.all(&c.scope).len() < crate::waypoints::MAX_WAYPOINTS_PER_SERVER
+        }
+    });
+    if !valid { return Err(changed()); }
+    let args = if let Some(action) = remove {
+        format!("remove {}", action.value.id)
+    } else {
+        let name = menu(|m| m.as_ref().map(|m| m.query.trim().to_owned())).unwrap_or_default();
+        if name.is_empty() || name.chars().count() > 48 || name.chars().any(char::is_control) { return Err(l.text("Укажите имя точки.", "Enter a waypoint name.").into()); }
+        let position = host.local_player().and_then(|p| p.entity().position(&*host)).ok_or_else(changed)?;
+        if !position.iter().all(|v| v.is_finite()) { return Err(changed()); }
+        // `set` keeps a leading # in the name from being parsed as the optional color of `add`.
+        format!("set {} {} {} #FFCC55 {name}", position[0], position[1], position[2])
+    };
+    if stamp(&*host) != actual || host.local_player().map(|p| p.entity().epoch().get()) != epoch { return Err(changed()); }
+    public_relay::command(host, "wp", &args).ok_or_else(|| l.text("Не удалось сохранить точки. Прежние данные сохранены.", "Could not save waypoints. Previous data was retained.").to_owned())?;
+    menu(|m| if let Some(m) = m { m.query.clear(); m.search = false; });
+    Ok(())
+}
+
 pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) -> bool {
     if !active(&*host, screen) { return false; }
     if button != 0 { return true; }
     let action = menu(|m| m.as_ref()?.hits.iter().find(|(r, _)| style::contains(*r, screen.mouse)).map(|(_, action)| action.clone()));
     let Some(action) = action else { return true; };
     let result = match action {
-        Action::Tab(tab) => { menu(|m| if let Some(m) = m { m.tab = tab; m.page = 0; m.search = false; m.feedback.clear(); m.hits.clear(); }); Ok(()) }
+        Action::Tab(tab) => { menu(|m| if let Some(m) = m { m.tab = tab; m.page = 0; m.search = false; m.query.clear(); m.feedback.clear(); m.hits.clear(); }); Ok(()) }
         Action::Page(step) => { menu(|m| if let Some(m) = m { m.page_by(step); }); Ok(()) }
         Action::Search => { menu(|m| if let Some(m) = m { m.search = true; }); Ok(()) }
         Action::Close => { reset(); host.mod_screen_close(ID); Ok(()) }
@@ -451,7 +539,13 @@ pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) 
             menu(|m| if let Some(m) = m { m.confirm = None; });
             friend(host, action)
         }
-        Action::CancelConfirm => { menu(|m| if let Some(m) = m { m.confirm = None; }); Ok(()) }
+        Action::CancelConfirm => { menu(|m| if let Some(m) = m { m.confirm = None; m.waypoint_confirm = None; }); Ok(()) }
+        Action::DeleteWaypoint(action) => { menu(|m| if let Some(m) = m { m.waypoint_confirm = Some(action); }); Ok(()) }
+        Action::ConfirmWaypoint(action) => {
+            menu(|m| if let Some(m) = m { m.waypoint_confirm = None; });
+            waypoint(host, Some(action), None)
+        }
+        Action::CreateWaypoint(stamp, epoch) => waypoint(host, None, Some((stamp, epoch))),
         Action::Relay(on) => public_relay::command(host, "party", if on { "relay on" } else { "relay off" }).map(|_| ()).ok_or_else(|| public_chat::settings(&*host).language.text("Действие relay не выполнено.", "Relay action failed.").into()),
         Action::Auto(on) => crate::mod_entry::set_relay_autoconnect(host, on),
         Action::Setting(key, on) => save_preference(&*host, key, if on { "true" } else { "false" }),
@@ -473,7 +567,7 @@ pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) 
 pub fn typed(host: &dyn ClientHost, screen: &ScreenView<'_>, c: char) -> bool {
     if !active(host, screen) { return false; }
     menu(|m| if let Some(m) = m {
-        if m.confirm.is_none() && m.tab == Tab::Find && m.search && !c.is_control() && m.query.chars().count() < 48 {
+        if m.confirm.is_none() && m.waypoint_confirm.is_none() && matches!(m.tab, Tab::Find | Tab::Waypoints) && m.search && !c.is_control() && m.query.chars().count() < 48 {
             m.query.push(c); m.page = 0; m.hits.clear();
         }
     });
@@ -484,13 +578,13 @@ pub fn key(host: &dyn ClientHost, screen: &ScreenView<'_>, key: &str) -> bool {
     if !active(host, screen) { return false; }
     if key == "key.keyboard.escape" {
         return menu(|m| m.as_mut().is_some_and(|m| {
-            let cancelled = m.confirm.take().is_some();
+            let cancelled = m.confirm.take().is_some() | m.waypoint_confirm.take().is_some();
             if cancelled { m.hits.clear(); }
             cancelled
         }));
     }
     menu(|m| if let Some(m) = m {
-        if m.confirm.is_some() { return; }
+        if m.confirm.is_some() || m.waypoint_confirm.is_some() { return; }
         match key {
             "key.keyboard.backspace" if m.search => { m.query.pop(); m.page = 0; m.hits.clear(); }
             "key.keyboard.page.down" | "key.keyboard.down" => m.page_by(1),
@@ -504,7 +598,7 @@ pub fn key(host: &dyn ClientHost, screen: &ScreenView<'_>, key: &str) -> bool {
 pub fn scrolled(host: &dyn ClientHost, screen: &ScreenView<'_>, amount: f64) -> bool {
     if !active(host, screen) { return false; }
     menu(|m| if let Some(m) = m {
-        if m.confirm.is_none() { m.page_by(if amount > 0.0 { -1 } else if amount < 0.0 { 1 } else { 0 }); }
+        if m.confirm.is_none() && m.waypoint_confirm.is_none() { m.page_by(if amount > 0.0 { -1 } else if amount < 0.0 { 1 } else { 0 }); }
     });
     true
 }
@@ -549,6 +643,8 @@ mod tests {
                         online: true, changed: false, incoming: tab == Tab::Requests, outgoing: false }).collect(),
                     status: "Connected".into(), own_code: "b".repeat(24), connected: true,
                     auto: true, storage: true, settings: settings.clone(), complete_roster: true, helpers: Some([true, false, true]),
+                    waypoints: Some((0..64).map(|id| crate::waypoints::Waypoint { id, name: format!("Point{id}"), dimension: "minecraft:overworld".into(), position: [1.0, 64.0, -2.0], color: 0xffcc55, kind: crate::waypoints::MarkerKind::Pin }).collect()),
+                    waypoint_epoch: Some(1),
                 };
                 let mut canvas = Canvas::new(size);
                 let mut ui = Ui { canvas: &mut canvas, measure: &Font, prefs: style::Preferences::default() };
@@ -562,7 +658,7 @@ mod tests {
                 if tab == Tab::Chat {
                     assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Language(next) if *next == language.other())));
                 }
-                if matches!(tab, Tab::Chat | Tab::Helpers) {
+                if matches!(tab, Tab::Chat | Tab::Helpers | Tab::Waypoints) {
                     for (i, (a, _)) in m.hits.iter().enumerate() {
                         for (b, _) in m.hits.iter().skip(i + 1) {
                             assert!(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0]
@@ -579,6 +675,22 @@ mod tests {
                     paint(&mut m, &s, &mut ui, [0.0, 0.0]);
                     assert!(!m.hits.iter().any(|(_, a)| matches!(a, Action::Setting(_, _))));
                 }
+                if tab == Tab::Waypoints {
+                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::DeleteWaypoint(_))));
+                    assert!(!m.hits.iter().any(|(_, a)| matches!(a, Action::CreateWaypoint(_, _))));
+                    s.waypoints.as_mut().unwrap().truncate(1);
+                    paint(&mut m, &s, &mut ui, [0.0, 0.0]);
+                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::CreateWaypoint(_, _))));
+                    let point = s.waypoints.as_ref().unwrap()[0].clone();
+                    m.waypoint_confirm = Some(BoundWaypoint { stamp: stamp.clone(), epoch: 1, value: point });
+                    paint(&mut m, &s, &mut ui, [0.0, 0.0]);
+                    assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::ConfirmWaypoint(_))));
+                    assert!(!m.hits.iter().any(|(_, a)| matches!(a, Action::CreateWaypoint(_, _) | Action::DeleteWaypoint(_))));
+                    m.waypoint_confirm = None;
+                    s.waypoints = None;
+                    paint(&mut m, &s, &mut ui, [0.0, 0.0]);
+                    assert!(!m.hits.iter().any(|(_, a)| matches!(a, Action::CreateWaypoint(_, _) | Action::DeleteWaypoint(_))));
+                }
                 m.confirm = Some(BoundAction { stamp: stamp.clone(), uuid: 2, name: "Alex".into(), code: Some("a".repeat(24)), action: FriendAction::Accept });
                 paint(&mut m, &s, &mut ui, [0.0, 0.0]);
                 assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Confirm(_))));
@@ -586,5 +698,23 @@ mod tests {
                 assert!(m.hits.iter().all(|(r, _)| r[0] >= 0.0 && r[1] >= 0.0 && r[0] + r[2] <= size[0] && r[1] + r[3] <= size[1]));
             }
         }
+    }
+
+    #[test]
+    fn waypoint_confirmation_rejects_replaced_points_and_other_sessions() {
+        let stamp = Stamp { scope: "server#account".into(), started: Instant::now() };
+        let point = crate::waypoints::Waypoint { id: 1, name: "Home".into(), dimension: "minecraft:overworld".into(), position: [1.0, 64.0, 2.0], color: 0xffcc55, kind: crate::waypoints::MarkerKind::Home };
+        let action = BoundWaypoint { stamp: stamp.clone(), epoch: 1, value: point.clone() };
+        assert!(action.matches(&Some(stamp.clone()), Some(1), &[point.clone()]));
+        assert!(!action.matches(&Some(stamp.clone()), Some(2), &[point.clone()]));
+        assert!(!action.matches(&Some(stamp.clone()), None, &[point.clone()]));
+        assert!(!action.matches(&None, Some(1), &[point.clone()]));
+        assert!(!action.matches(&Some(Stamp { scope: "another#account".into(), ..stamp.clone() }), Some(1), &[point.clone()]));
+        assert!(!action.matches(&Some(Stamp { started: stamp.started + std::time::Duration::from_secs(1), ..stamp.clone() }), Some(1), &[point.clone()]));
+        assert!(!action.matches(&Some(stamp.clone()), Some(1), &[]));
+        let mut changed = point.clone(); changed.position[0] += 1.0;
+        assert!(!action.matches(&Some(stamp.clone()), Some(1), &[changed]));
+        let mut changed = point; changed.name = "Other".into();
+        assert!(!action.matches(&Some(stamp), Some(1), &[changed]));
     }
 }

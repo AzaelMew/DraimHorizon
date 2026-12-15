@@ -1,5 +1,12 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise **J → Points** lists saved waypoints with their dimension and coordinates.
+Enter a name and choose **Here** to create a point at the current position. Delete
+requires confirmation and rechecks the exact displayed record and account/world.
+The existing store and 64-point server limit are retained; unavailable storage
+cannot be overwritten from this page. Detailed coordinate/color/kind editing and
+the native waypoint popup remain separate migration work.
+
 Sunrise **J → Helpers → Protect glow berries** cancels accidental cave-vine
 mining and harvesting through the public interaction event. The existing switch
 is off by default. Sneaking deliberately bypasses protection, and an entity

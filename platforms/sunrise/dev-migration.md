@@ -86,6 +86,15 @@ the corresponding behavior; missing handlers cannot be hidden by dropping their 
 
 ## Next implementation boundary
 
+The public J Waypoints page supplies a bounded server-scoped list, create-here
+names and confirmed removal through the existing `/wp` controller. Reads use the
+shared live waypoint store, and writes keep its candidate-save-before-replace
+contract. Mutations check account/server/session/world epoch immediately before
+dispatch; removal also compares the complete displayed record. A changed point,
+unavailable store or full 64-point list cannot be bypassed by a stale UI action.
+Detailed waypoint editing and the native popup remain retained migration work;
+this list does not retire their generic menu/input acceptance gates.
+
 Glow-berry protection uses public `interaction_key_mapping_triggered` cancellation
 before attack/use. It shares the pure Horizon policy, skips entity/missing picks,
 reads the live block from the local player's level instead of the extracted pick

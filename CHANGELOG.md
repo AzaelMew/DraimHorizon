@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Add Sunrise's public J Waypoints list with coordinates, bounded paging, create-here names and confirmed deletion through the existing waypoint command/store. Bind actions to account/server/world and the displayed record; preserve data on failed saves and keep unavailable storage read-only. Retain the native waypoint editor migration gates.
+
 - Move Sunrise glow-berry protection to the public pre-action event, sharing Horizon's cave-vine policy. Preserve entity precedence, live block reads, both hands, held mining, sneak bypass and swing cancellation. Expose the saved switch in J Helpers, apply successful saves immediately and reject older reads; retain the independent clickthrough gates.
 
 - Expose the migrated Auto Totem and hotbar refill in Sunrise's public J Helpers page. Keep existing preferences, disable controls until settings load, reject pre-save worker results, and lay out six tabs without losing compact chat controls in English or Russian.
