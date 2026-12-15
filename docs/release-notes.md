@@ -1,5 +1,10 @@
 ## DraimHorizon 1.0.1 preparation
 
+Sunrise teleport/trade cards and pending answers now expire on account, server
+or world changes. The public auto-trust sender remains disconnected until typed
+`/untrust` can preserve manual revocations; the existing native controller is
+retained for its remaining migration. No stored grants or preferences change.
+
 Sunrise inventory search uses public screen input and ItemPart decorations. It keeps the search box, Ctrl-F, Unicode editing, clipboard, result counts and item borders, and excludes commerce and mod screens. Search focus and captured clicks belong to the exact menu/account/world; queries persist between menus only within that account and world. This adapter does not move items or replace manual sorting.
 
 Sunrise hides the vanilla scoreboard sidebar through its public HUD-layer event. The shared policy preserves Custom Sidebar and Hide Server Sidebar preferences; only the exact vanilla layer is cancelled. Settings reads run on one bounded background worker and refresh within two seconds. Custom server cards keep their separate renderer pending the HUD migration.

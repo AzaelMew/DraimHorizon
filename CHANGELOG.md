@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Bind Sunrise request cards and bounded queued answers to the exact account, server and world. Keep the public auto-trust sender disconnected until typed manual revocations are preserved; retain the native controller and grants.
+
 - Port read-only Sunrise inventory search to public screen events and item decorations, preserving bounded UTF-8 editing, Ctrl-F, clipboard, result counts, commerce exclusions and item highlighting. Keep Horizon's native adapter and manual sorting controls.
 
 - Replace Sunrise's vanilla-sidebar suppression hook with public `gui_layer_pre`, using the same economy preferences as native commerce. Refresh bounded settings on a background worker; retain the independent custom sidebar renderer.

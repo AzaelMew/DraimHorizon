@@ -85,6 +85,20 @@ the corresponding behavior; missing handlers cannot be hidden by dropping their 
 
 ## Next implementation boundary
 
+The public auto-trust sender and its acknowledgement observer are not connected
+to Hooks. The pinned API bypasses `client_chat` for slash commands, while a
+registered client command consumes rather than forwards `/untrust`. Running
+the new sender would lose the native controller's manual revocation protection
+and create a second writer of its cache. Native auto-trust and command handling
+remain authoritative and mandatory migration work; no setting or grants are
+changed by this gate.
+
+Teleport/trade cards are scoped to exact UUID, server address and world epoch.
+Session changes discard cards, hit targets and answers. The answer queue holds
+at most four commands for 500 ms, and each send rechecks the live owner without
+holding the state mutex. Rendering snapshots the model before host-backed font
+reads.
+
 Inventory search uses public screen render/input/closing callbacks and item-scoped
 decorations registered from the startup item registry. Its existing pure input,
 sort and preference models remain shared with native adapters through re-exports.

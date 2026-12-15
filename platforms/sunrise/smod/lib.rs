@@ -43,7 +43,8 @@ impl Hooks for Mod {
         public_hud::tick(host);
         public_minimap::tick(host);
         public_teleport::tick(host);
-        public_trust::tick(host);
+        // Keep the native trust controller authoritative until typed /untrust is observable.
+        // Running the public sender too could regrant deliberately revoked access.
     }
 
     // The HUD's world markers, over the finished HUD.
