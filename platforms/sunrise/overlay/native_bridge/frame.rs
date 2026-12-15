@@ -27,6 +27,14 @@ pub fn frame(game: &mut crate::game::ClientGame<'_>) {
         })
     });
     bridge::publish(sample);
+    if let Some(owner) = actual.as_ref().filter(|owner| bridge::roster_due(owner)) {
+        let rows = game.client.remote.as_ref().and_then(|remote| {
+            if remote.listed.len() > bridge::ROSTER_LIMIT { return None; }
+            remote.listed.iter().map(|uuid| remote.tab_players.get(uuid)
+                .map(|player| (*uuid, player.name.clone()))).collect()
+        });
+        if scope(game).as_ref() == Some(owner) { bridge::publish_roster(owner, rows); }
+    }
     if let Some(operation) = bridge::take_operation(actual.as_ref()) {
         // A second actual-game check is adjacent to the call; no lock is held across game hooks.
         if scope(game).as_ref() == Some(&operation.scope) {

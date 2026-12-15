@@ -80,6 +80,7 @@ struct Snapshot {
     auto: bool,
     storage: bool,
     settings: public_chat::Settings,
+    complete_roster: bool,
 }
 
 struct Menu {
@@ -164,13 +165,7 @@ fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
     let settings = public_chat::settings(host);
     let language = settings.language;
     let expected = stamp(host);
-    let mut roster = Vec::new();
-    if let Some(list) = host.client_session().client_tab_list().ok().flatten() {
-        let _ = list.visit_entries(&mut |entry| {
-            if roster.len() < 80 { roster.push((entry.uuid(), entry.name().to_owned())); }
-            core::ops::ControlFlow::Continue(())
-        });
-    }
+    let (roster, complete_roster) = crate::public_session::players(host);
     client_state::state(|c| {
         let current = expected.as_ref().is_some_and(|s| s.scope == c.scope && s.started == c.started);
         let mut rows = Vec::new();
@@ -229,7 +224,7 @@ fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
                 language.text("Хранилище друзей недоступно. Проверьте ошибку загрузки.", "Friends storage is unavailable. Check the startup error.").into()
             } else if current { c.network_status.text(language) } else { language.text("Войдите на сервер; ожидается профиль игрока.", "Join a server; waiting for your player profile.").into() },
             own_code: if current { c.own_code.clone() } else { String::new() },
-            connected: current && c.connected, auto: c.auto_relay, storage: current && c.party.is_some() && c.pins.is_some(), settings }
+            connected: current && c.connected, auto: c.auto_relay, storage: current && c.party.is_some() && c.pins.is_some(), settings, complete_roster }
     })
 }
 
@@ -324,7 +319,10 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         ui.text(&format!("{}/{}", m.page + 1, pages), [left + 36.0, footer + 4.0], style::MUTED, 1.0);
         button(ui, &mut m.hits, [left + inner - 30.0, footer, 30.0, 16.0], "", false, mouse, Some(Action::Page(1)));
         ui.icon(style::Icon::Next, [left + inner - 20.0, footer + 3.0, 10.0, 10.0], style::TEXT);
-        let hint = if m.tab == Tab::Find { l.text("Поиск: до 80 игроков из списка сервера.", "Search: up to 80 players from the server list.") }
+        let hint = if m.tab == Tab::Find {
+            if s.complete_roster { l.text("Поиск по полному списку сервера.", "Searching the complete server list.") }
+            else { l.text("Неполный список: до 80 игроков; ожидается снимок сервера.", "Partial list: up to 80 players; waiting for server snapshot.") }
+        }
             else { l.text("Дружба разрешает обмен данными. Удаление отзывает доступ.", "Friendship permits sharing. Remove revokes access.") };
         ui.text(&ui.clip(hint, inner), [left, footer + 19.0], style::MUTED, 1.0);
     } else if m.tab == Tab::Network {
@@ -526,7 +524,7 @@ mod tests {
                     rows: (0..12).map(|i| Row { uuid: i, name: format!("Player{i}"), code: Some("a".repeat(24)),
                         online: true, changed: false, incoming: tab == Tab::Requests, outgoing: false }).collect(),
                     status: "Connected".into(), own_code: "b".repeat(24), connected: true,
-                    auto: true, storage: true, settings: settings.clone(),
+                    auto: true, storage: true, settings: settings.clone(), complete_roster: true,
                 };
                 let mut canvas = Canvas::new(size);
                 let mut ui = Ui { canvas: &mut canvas, measure: &Font, prefs: style::Preferences::default() };

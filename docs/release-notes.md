@@ -1,5 +1,11 @@
 ## DraimHorizon 1.0.1 preparation
 
+Friends search and relay discovery use the complete server-listed player roster
+from the guarded native bridge, including players beyond the first 80 Tab rows.
+It refreshes every 200 ms and expires after 500 ms. At most 2048 valid profiles
+are accepted; an unavailable or oversized roster uses an explicitly labelled
+partial public list. This metadata never replaces pinned peer-key verification.
+
 Sunrise chat and request cards now own their public rendering paths. Chat stays
 hidden with F1 unless its input screen is open, and Chat Hidden still hides it
 while typing. Capture, nickname completion and native input layout remain

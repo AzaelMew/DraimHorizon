@@ -3,6 +3,21 @@ use mod_api::ClientHost;
 
 pub struct PublicSession<'a>(pub &'a mut dyn ClientHost);
 
+/// Prefer the complete, session-bound native list. The public fallback is explicitly partial.
+pub fn players(host: &dyn ClientHost) -> (Vec<(u128, String)>, bool) {
+    if let Some(rows) = crate::frame_bridge::roster(host) {
+        return ((*rows).clone(), true);
+    }
+    let mut players = Vec::new();
+    if let Some(tab) = host.client_session().client_tab_list().ok().flatten() {
+        let _ = tab.visit_entries(&mut |entry| {
+            if players.len() < 80 { players.push((entry.uuid(), entry.name().to_owned())); }
+            core::ops::ControlFlow::Continue(())
+        });
+    }
+    (players, false)
+}
+
 impl SessionHost for PublicSession<'_> {
     fn remote_session(&self) -> Option<RemoteSession> {
         if !self.0.on("draimhorizon") {
@@ -14,16 +29,7 @@ impl SessionHost for PublicSession<'_> {
             return None;
         }
         let uuid = self.0.local_player()?.uuid();
-        let tab = self.0.client_session().client_tab_list().ok()??;
-        let mut name = None;
-        let _ = tab.visit_entries(&mut |entry| {
-            if entry.uuid() == uuid {
-                name = Some(entry.name().to_owned());
-                core::ops::ControlFlow::Break(())
-            } else {
-                core::ops::ControlFlow::Continue(())
-            }
-        });
+        let name = players(&*self.0).0.into_iter().find(|(id, _)| *id == uuid).map(|(_, name)| name);
         Some(RemoteSession {
             address: address.to_owned(),
             uuid,
@@ -32,15 +38,7 @@ impl SessionHost for PublicSession<'_> {
     }
 
     fn session_players(&mut self) -> Vec<(u128, String)> {
-        let Some(tab) = self.0.client_session().client_tab_list().ok().flatten() else {
-            return Vec::new();
-        };
-        let mut players = Vec::new();
-        let _ = tab.visit_entries(&mut |entry| {
-            players.push((entry.uuid(), entry.name().to_owned()));
-            core::ops::ControlFlow::Continue(())
-        });
-        players
+        players(&*self.0).0
     }
 
     fn session_notice(&mut self, text: &str) {

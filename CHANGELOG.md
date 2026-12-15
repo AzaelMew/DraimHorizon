@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Discover Sunrise friends and relay peers from the full server-listed roster through the session-bound native bridge. Refresh at most five times per second, expire after 500 ms, bound the snapshot to 2048 profiles and label the public 80-row fallback as partial.
+
 - Replace Sunrise's legacy chat drawing callback with the public feed and request-card renderers. Preserve modern-off, hidden chat, commands-only visibility and F1 behavior while retaining separate capture/input migration gates.
 
 - Bind Sunrise request cards and bounded queued answers to the exact account, server and world. Keep the public auto-trust sender disconnected until typed manual revocations are preserved; retain the native controller and grants.

@@ -86,6 +86,16 @@ the corresponding behavior; missing handlers cannot be hidden by dropping their 
 
 ## Next implementation boundary
 
+The approved native frame bridge also reads `Remote.listed` and resolves every
+listed UUID through `Remote.tab_players`. This is the same membership source as
+the native `remote_tab_players`, without its skin work or the GUI's 80-row cap.
+Reads are limited to once per 200 ms, at most 2048 valid profiles, and an owned
+snapshot expires after 500 ms or any account/server/world change. Missing entries
+or invalid/oversized lists are refused rather than silently truncated. Public
+session initialization, relay discovery, Friends search and chat heads prefer
+this list. The public Tab fallback remains explicitly partial in the Find page.
+Key pins and consent remain independent of server-supplied names and UUIDs.
+
 The legacy `chat-cards` helper only drew the modern feed and teleport/trade
 request cards. Those now run through `gui_layer_pre` and `render_gui_post` with
 public canvas rendering. The feed respects modern-off, Chat visibility and F1

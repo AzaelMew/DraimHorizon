@@ -140,14 +140,8 @@ fn refresh_heads(host: &dyn ClientHost) {
     if view(|v| !v.heads.is_empty()) && public_chat::state(|s| s.feed.entries.is_empty()) {
         return;
     }
-    let Some(tab) = host.client_session().client_tab_list().ok().flatten() else {
-        return;
-    };
-    let mut heads = HashMap::new();
-    let _ = tab.visit_entries(&mut |entry| {
-        heads.insert(entry.name().to_owned(), entry.uuid());
-        core::ops::ControlFlow::Continue(())
-    });
+    let heads = crate::public_session::players(host).0.into_iter()
+        .map(|(uuid, name)| (name, uuid)).collect();
     view(|v| v.heads = heads);
 }
 

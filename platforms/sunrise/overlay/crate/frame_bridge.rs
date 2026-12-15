@@ -1,11 +1,14 @@
 //! Owned frame samples and session-bound deferred operations. No game pointer crosses this boundary.
 use mod_api::ClientHost;
-use std::{collections::VecDeque, sync::Mutex, time::{Duration, Instant}};
+use std::{collections::VecDeque, sync::{Arc, Mutex}, time::{Duration, Instant}};
 
 const ID: &str = "draimhorizon";
 pub const COMMAND_LIMIT: usize = 4;
 pub const COMMAND_UNITS: usize = 255;
 const MAX_AGE: Duration = Duration::from_millis(500);
+pub const ROSTER_LIMIT: usize = 2048;
+const ROSTER_EVERY: Duration = Duration::from_millis(200);
+pub type Roster = Arc<Vec<(u128, String)>>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Scope {
@@ -37,6 +40,8 @@ struct Bridge {
     active: Option<Scope>,
     sample: Option<(Instant, Snapshot)>,
     commands: VecDeque<(Instant, Operation)>,
+    roster: Option<(Instant, Scope, Roster)>,
+    roster_checked: Option<Instant>,
 }
 
 impl Bridge {
@@ -45,6 +50,8 @@ impl Bridge {
             self.active = current;
             self.commands.clear();
             self.sample = None;
+            self.roster = None;
+            self.roster_checked = None;
         }
     }
 
@@ -74,10 +81,33 @@ impl Bridge {
         (current == Some(&sample.scope) && current == self.active.as_ref()
             && now.saturating_duration_since(*at) <= MAX_AGE).then(|| sample.clone())
     }
+
+    fn roster_due(&mut self, actual: &Scope, now: Instant) -> bool {
+        if self.active.as_ref() != Some(actual)
+            || self.roster_checked.is_some_and(|at| now.saturating_duration_since(at) < ROSTER_EVERY)
+        { return false; }
+        self.roster_checked = Some(now);
+        true
+    }
+
+    fn publish_roster(&mut self, actual: &Scope, rows: Option<Vec<(u128, String)>>, now: Instant) {
+        if self.active.as_ref() != Some(actual) { return; }
+        self.roster = rows.filter(|rows| rows.len() <= ROSTER_LIMIT
+            && rows.iter().all(|(_, name)| !name.is_empty() && name.len() <= 16
+                && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')))
+            .map(|rows| (now, actual.clone(), Arc::new(rows)));
+    }
+
+    fn read_roster(&self, actual: Option<&Scope>, now: Instant) -> Option<Roster> {
+        let (at, owner, rows) = self.roster.as_ref()?;
+        (actual == Some(owner) && actual == self.active.as_ref()
+            && now.saturating_duration_since(*at) <= MAX_AGE).then(|| rows.clone())
+    }
 }
 
 static BRIDGE: Mutex<Bridge> = Mutex::new(Bridge {
     active: None, sample: None, commands: VecDeque::new(),
+    roster: None, roster_checked: None,
 });
 
 fn bridge<T>(f: impl FnOnce(&mut Bridge) -> T) -> T {
@@ -139,12 +169,51 @@ pub fn snapshot(host: &dyn ClientHost) -> Option<Snapshot> {
     bridge(|b| b.read(current.as_ref(), Instant::now()))
 }
 
+/// Native callers copy the complete server roster at most five times a second.
+pub fn roster_due(actual: &Scope) -> bool {
+    bridge(|b| b.roster_due(actual, Instant::now()))
+}
+
+pub fn publish_roster(actual: &Scope, rows: Option<Vec<(u128, String)>>) {
+    bridge(|b| b.publish_roster(actual, rows, Instant::now()));
+}
+
+/// A recent owned roster is discovery metadata, never a peer-key trust decision.
+pub fn roster(host: &dyn ClientHost) -> Option<Roster> {
+    let actual = scope(host);
+    bridge(|b| b.read_roster(actual.as_ref(), Instant::now()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn scope(address: &str, uuid: u128, epoch: u64) -> Scope {
         Scope { address: address.into(), uuid, epoch }
+    }
+
+    #[test]
+    fn complete_rosters_exceed_tab_rows_but_expire_and_never_cross_sessions() {
+        let a = scope("first.example", 1, 1);
+        let now = Instant::now();
+        let mut b = Bridge::default();
+        b.observe(Some(a.clone()));
+        assert!(b.roster_due(&a, now));
+        assert!(!b.roster_due(&a, now + Duration::from_millis(199)));
+        let rows: Vec<_> = (0..500).map(|id| (id, format!("Player{id}"))).collect();
+        b.publish_roster(&a, Some(rows.clone()), now);
+        assert_eq!(&*b.read_roster(Some(&a), now).unwrap(), &rows);
+        assert!(b.read_roster(Some(&a), now + MAX_AGE + Duration::from_millis(1)).is_none());
+        for other in [scope("other.example", 1, 1), scope("first.example", 2, 1), scope("first.example", 1, 2)] {
+            assert!(b.read_roster(Some(&other), now).is_none());
+        }
+        b.publish_roster(&a, Some(vec![(1, "x".repeat(17))]), now);
+        assert!(b.read_roster(Some(&a), now).is_none());
+        b.publish_roster(&a, Some(vec![(1, "Player".into()); ROSTER_LIMIT + 1]), now);
+        assert!(b.read_roster(Some(&a), now).is_none(), "never present a truncated roster as complete");
+        b.publish_roster(&a, Some(rows), now);
+        b.observe(None);
+        assert!(b.read_roster(Some(&a), now).is_none());
     }
 
     #[test]
