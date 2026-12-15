@@ -15,8 +15,9 @@ pub fn scope(game: &crate::game::ClientGame<'_>) -> Option<mod_draimhorizon::fra
 pub fn frame(game: &mut crate::game::ClientGame<'_>) {
     use mod_draimhorizon::frame_bridge as bridge;
     // Public listeners may stop while disabled. Discard pending input and refill state.
-    if !game.on("draimhorizon") {
-        mod_draimhorizon::native_session::clear();
+    let enabled = game.on("draimhorizon");
+    mod_draimhorizon::native_session::frame(enabled);
+    if !enabled {
         mod_draimhorizon::pat::end_frame();
         mod_draimhorizon::pat::publish_hand(None);
         mod_draimhorizon::public_inventory_helpers::reset();
