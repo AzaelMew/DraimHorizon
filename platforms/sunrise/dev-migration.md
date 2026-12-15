@@ -132,8 +132,8 @@ The legacy `chat-cards` helper only drew the modern feed and teleport/trade
 request cards. Those now run through `gui_layer_pre` and `render_gui_post` with
 public canvas rendering. The feed respects modern-off, Chat visibility and F1
 (except an actively open chat screen), with player messages excluded in
-commands-only mode. Capture, nickname completion and native input layout are
-separate retained rows; this retirement does not claim their replacements.
+commands-only mode. Capture remains separate retained work; nickname preparation
+and input layout now have the independent replacements described above.
 
 The public auto-trust sender and its acknowledgement observer are not connected
 to Hooks. The pinned API bypasses `client_chat` for slash commands, while a
@@ -193,16 +193,15 @@ The pinned API has no hook for commands the player types (they run the local dis
 `client_chat`) and no read of the chat input field, so a typed `/claims` neither cancels the
 window nor requests a parse there. Teleport/trade request cards are drawn from `render_gui_post`
 and answered from the chat screen; for the same reason a typed `/tpaccept` or `/trade accept`
-does not remove its card, which expires after 60 s. Auto `/trust` runs from the public tick with
-the same `trust-<hash>.json` cache; a typed `/trust` or `/untrust` cannot protect its reply or
-block a friend there, and online friends come from the at most 80 drawn tab rows. Claim memory
-and observations remain unported.
+does not remove its card, which expires after 60 s. The public auto-trust sender and
+acknowledgement observer remain disconnected until typed manual revocations are
+observable, as explained above. Claim memory and observations remain unported.
 
 The pinned public `ClientTabList::visit_entries` contract exposes at most the 80 drawn rows.
-That cannot establish a complete current-server roster on larger servers. The public adapter
-waits if the local UUID's name is unavailable; it does not invent an identity or substitute a
-display nickname. A full roster API or another verified public source is needed for complete
-Find Player and peer discovery on those servers.
+That alone cannot establish a complete current-server roster on larger servers;
+the verified native bridge now provides the preferred roster, with the bounds and
+expiry described above. The adapter waits if the local UUID's name is unavailable;
+it does not invent an identity or substitute a display nickname.
 
 Move lifecycle, menu/input and social/relay dispatch onto public `Hooks` and `ClientHost` operations.
 That requires separating these shared controllers from their concrete `Game` field access, while

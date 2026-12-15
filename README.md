@@ -12,8 +12,8 @@ The public release is being prepared in [PR #94](https://github.com/DraimCiDo/Dr
 
 | Client | Target | Package | Verification so far |
 | --- | --- | --- | --- |
-| Horizon | Official Nightly `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` | `.hmod` | Refreshed pin; SDK validation and staged compilation are pending. The previous Nightly `f1bb66f` accepted 77 hooks and compiled with the mod applied. |
-| Sunrise | Dev `814d486a73389a36d02a4e5b1e04e43edd13a439` | `.smod` | The public API crate compiles and passes 32 tests in CI, including session boundaries. The complete package still needs migration to the Dev gameplay crates and hooks. |
+| Horizon | Official Nightly `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` | `.hmod` | SDK validation and staged client compilation passed at `4de6dfb` in [Actions](https://github.com/DraimCiDo/DraimHorizon/actions/runs/49518872155). |
+| Sunrise | Dev `814d486a73389a36d02a4e5b1e04e43edd13a439` | `.smod` | At `bb856be`, 379 public API tests and the isolated native SDK probe passed. The full package retains 39 unsupported native callbacks and is not install-ready. |
 
 Both packages are derived from the same mod sources. Before publication, CI compares the pins in `compatibility.json` with the latest official Horizon Nightly and latest published Sunrise Dev. A client update requires a package validated for that build.
 
@@ -34,7 +34,7 @@ The release notes specify the game revision and installation requirements for th
 - Connect with friends, exchange positions and share map information through the relay.
 - Read chat with filtering, translation, history and important-player colors.
 - Browse trading tools, search inventory items and preview shulker contents.
-- Use navigation, farming, construction and schematic tools from the mod menu.
+- Load, edit and preview schematics manually; use Auto Eat, Auto Tools and Auto Click.
 
 The detailed guide includes illustrated controls and feature-specific limits. Gameplay actions remain subject to server permissions and rules. Experimental features require an explicit choice in the menu.
 

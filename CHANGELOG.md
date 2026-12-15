@@ -2,6 +2,8 @@
 
 ## 1.0.1
 
+- Update the compatibility and migration notes with verified Horizon compilation, the current Sunrise API/probe results and retained callback gates; remove obsolete automation and roster-limit claims.
+
 - Remove Show Invisible Entities only from Sunrise at the owner's request: omit its menu control and native renderer/modules, stop reading or writing its legacy preference there, and retain the complete Horizon feature and saved data.
 
 - Replace Sunrise's chat-input layout callback with public screen initialization and widget bounds, preserving space for the translation button on compact GUIs and resize. Keep native input content, caret and selection.
@@ -24,7 +26,7 @@
 - Add the Sunrise public minimap: terrain scanned from public chunk snapshots within a per-tick budget, composed with the shared map shading, uploaded as a dynamic texture and drawn with the native frame, compass, scale bar, player arrow, claims, waypoints, friends and the coordinates chip. Mobs, the last-death marker, claim memory/observations and non-Nether cave detection are not yet included.
 - Load own claims on Sunrise: the automatic `/claims` reply on Horizon SMP is parsed into the claim state (minimap claims) and hidden with the same reply window as on Horizon when routine replies are quiet. A typed `/claims` cannot be observed through the public API yet.
 - Show teleport and trade request cards on Sunrise: exact server requests appear at the top of the HUD with Accept/Decline and the 60 s bar, answered from the chat screen on Horizon SMP.
-- Auto /trust online friends on Sunrise with the same per-account cache file, hiding only the acknowledgement of the automatic request.
+- Keep Sunrise's public auto-trust sender and acknowledgement observer disconnected until typed manual revocations are observable; preserve the native controller and per-account cache.
 - Restore formatting, Clippy and tests after retiring the automation tabs.
 - Keep the nickname-only chat hook on Sunrise's render crate after retiring the shared bot hook. Include it in the explicit SDK registry compilation probe.
 

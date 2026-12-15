@@ -22,8 +22,8 @@ partial public list. This metadata never replaces pinned peer-key verification.
 
 Sunrise chat and request cards now own their public rendering paths. Chat stays
 hidden with F1 unless its input screen is open, and Chat Hidden still hides it
-while typing. Capture, nickname completion and native input layout remain
-separate migration work.
+while typing. Capture and command-intent observers remain separate migration
+work; nickname preparation and input layout use the replacements described above.
 
 Sunrise teleport/trade cards and pending answers now expire on account, server
 or world changes. The public auto-trust sender remains disconnected until typed
@@ -52,7 +52,7 @@ Both packages use `wss://relay-horizon.draimcido.net:9443/v1/relay` automaticall
 
 The shared session-host boundary separates relay identity, player-list reads and local notices from the concrete game receiver. Sunrise public ticks now drive relay auto-connect, transport events, friend consent and paced status delivery through the same controller as Horizon. Party, friend and waypoint commands have public executors. Account/server ownership is checked before command dispatch and before accepting a newly created transport. Public lifecycle events invalidate transient state on session changes.
 
-Sunrise's public J menu has Friends, Requests, Find Player, Network and Chat pages. It supports sending, accepting and declining invitations, revoking friendship, relay retry/disconnect/auto-connect and chat translation preferences. A confirmation shows the selected player's code and sharing terms. Actions retain the displayed UUID/key and fail if the list, identity or account/server state changed. Search uses the public server list's maximum 80 rows; complete large-server discovery is still blocked. Other menu sections and feature-frame adapters remain in progress. Actual launcher and live friendship checks are still required.
+Sunrise's public J menu has Friends, Requests, Find Player, Network and Chat pages. It supports sending, accepting and declining invitations, revoking friendship, relay retry/disconnect/auto-connect and chat translation preferences. A confirmation shows the selected player's code and sharing terms. Actions retain the displayed UUID/key and fail if the list, identity or account/server state changed. Search prefers the complete bridge roster described above and labels the public 80-row fallback as partial. Other menu sections and feature-frame adapters remain in progress. Actual launcher and live friendship checks are still required.
 
 Native package generation now places support modules in the pinned SDK's split gameplay sources. Shared rows, platform overlay rows and the synthetic relay module use the same explicit ownership mapping. The independent SDK-catalog regression checks every emitted module destination. All 200 obsolete destination diagnostics are resolved; this establishes placement only, not compilation of the remaining native adapters.
 
