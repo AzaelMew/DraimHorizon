@@ -152,7 +152,7 @@ class FlatPackageTests(unittest.TestCase):
             self.assertLessEqual(len(package_flat.package_files(package["project"])), package_flat.MAX_FILES)
 
     def test_packages_keep_qol_and_manual_schematics_without_bot_entry_points(self):
-        for _, package in self.each():
+        for platform, package in self.each():
             native = package["manifest"]["native"]
             hooks = {row["id"] for row in native.get("mixin", [])}
             modules = {row["id"] for row in native.get("module", [])}
