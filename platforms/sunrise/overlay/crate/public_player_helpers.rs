@@ -215,10 +215,12 @@ fn configure(host: &mut dyn ClientHost, args: &str) -> Result<(), String> {
     Ok(())
 }
 fn swap(host: &mut dyn ClientHost, own: Owner, before: &[Option<ItemStack>], slot: usize, selected: usize, gap: u64) {
+    if !(9..36).contains(&slot) || selected >= 9 { return; }
     if !state(|s| s.swapped.is_none_or(|t| t.elapsed().as_millis() >= u128::from(gap))) { return; }
     let spare = (0..9).filter(|i| *i != selected).find(|i| before[*i].is_none())
         .or_else(|| (0..9).rev().find(|i| *i != selected));
     if let Some(spare) = spare && owner(host) == Some(own)
+        && host.local_player().and_then(|p| p.selected_slot(host)) == Some(selected)
         && items(host, own).as_deref() == Some(before)
         && own.menu.click(host, &[MenuClick::Swap { slot, with: SwapWith::Hotbar(spare as u8) }]) {
         state(|s| s.swapped = Some(Instant::now()));
