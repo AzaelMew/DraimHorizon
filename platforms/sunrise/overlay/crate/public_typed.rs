@@ -1,4 +1,4 @@
-use crate::{outgoing, public_claims, public_outgoing, public_teleport, public_trust, runtime, typed_commands};
+use crate::{outgoing, public_claims, public_claims_memory, public_outgoing, public_teleport, public_trust, runtime, typed_commands};
 use mod_api::{ClientHost, ScreenView};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -20,6 +20,7 @@ pub fn key(host: &mut dyn ClientHost, screen: &ScreenView<'_>, key: &str, repeat
     public_teleport::typed(command);
     public_trust::manual(command);
     public_claims::typed(command);
+    public_claims_memory::typed(&*host, command);
     let Some((prefix, body)) = outgoing::whisper(&line) else {
         return false;
     };

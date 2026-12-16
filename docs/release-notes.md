@@ -27,5 +27,10 @@ action-bar claim observations. Horizon keeps them.
 ### Sunrise chat capture
 
 The client's own chat notices now reach the chat feed through a public chat hook, so the
-three native chat capture callbacks are retired. The full package still has 22 native
-callbacks to replace; see `platforms/sunrise/dev-migration.md`.
+three native chat capture callbacks are retired.
+
+### Sunrise claim commands
+
+A typed `/claim` or `/unclaim` updates the saved claim record once the server confirms
+the chunk. Observed land from `/claim info` is not collected on Sunrise yet. The full
+package still has 20 native callbacks to replace; see `platforms/sunrise/dev-migration.md`.

@@ -10,7 +10,9 @@
 
 - Remove from Sunrise only the features its public API cannot replace: chat validation-error capture, remote clickthrough, the villager trade click and action-bar claim observations. Horizon keeps them.
 
-- Capture Sunrise client chat notices through the replaceable `Chat::add` and retire the `chat`, `chat-capture` and `chat-capture-player` callbacks, whose server and player lines already reach the public chat. 22 native callbacks remain.
+- Capture Sunrise client chat notices through the replaceable `Chat::add` and retire the `chat`, `chat-capture` and `chat-capture-player` callbacks, whose server and player lines already reach the public chat.
+
+- Record typed Sunrise `/claim` and `/unclaim` for their server confirmation in the public claim memory, and retire the `command` and `claim-break-evidence` callbacks. Observed land from `/claim info` is not collected on Sunrise yet. 20 native callbacks remain.
 
 ## 1.3.1
 
