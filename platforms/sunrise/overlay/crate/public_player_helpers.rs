@@ -37,7 +37,7 @@ fn read(path: &std::path::Path) -> Preferences {
         eat: eat::active(raw("auto_eat").as_deref().map(str::trim), raw("experiments_accepted").as_deref().map(str::trim)),
         heal: yes("auto_eat_to_heal"),
         foods: eat::allowed_foods(raw("auto_eat_foods").as_deref()),
-        tools: yes("auto_tools"), holding: yes("auto_tools_only_holding_tool"),
+        tools: yes("auto_tools") && yes("experiments_accepted"), holding: yes("auto_tools_only_holding_tool"),
         inventory: yes("auto_tools_from_inventory"),
     }
 }
@@ -98,13 +98,26 @@ fn physical(host: &dyn ClientHost, name: &str) -> bool {
 fn logical(host: &dyn ClientHost, name: &str) -> bool {
     host.vanilla_key_mapping(name).ok().and_then(|k| k.is_down(host).ok()).unwrap_or(true)
 }
-fn use_down(host: &mut dyn ClientHost, down: bool) -> bool {
-    let Ok(key) = host.vanilla_key_mapping("key.use") else { return false; };
-    if key.is_down(host).ok() == Some(down) { return true; }
-    if key.set_down(host, down).is_err() { return false; }
+trait Mapping {
+    fn down(&self) -> Option<bool>;
+    fn write(&mut self, down: bool) -> bool;
+}
+fn set_mapping(mapping: &mut impl Mapping, down: bool) -> bool {
+    let Some(current) = mapping.down() else { return false; };
+    if current == down { return true; }
+    if !mapping.write(down) { return false; }
     // Toggle mappings ignore false. Flip once only when the read proves it stayed on.
-    if !down && key.is_down(host).ok() == Some(true) { let _ = key.set_down(host, true); }
-    key.is_down(host).ok() == Some(down)
+    if !down && mapping.down() == Some(true) && !mapping.write(true) { return false; }
+    mapping.down() == Some(down)
+}
+fn use_down(host: &mut dyn ClientHost, down: bool) -> bool {
+    struct Use<'a> { key: mod_api::VanillaKeyMappingRef, host: &'a mut dyn ClientHost }
+    impl Mapping for Use<'_> {
+        fn down(&self) -> Option<bool> { self.key.is_down(self.host).ok() }
+        fn write(&mut self, down: bool) -> bool { self.key.set_down(self.host, down).is_ok() }
+    }
+    let Ok(key) = host.vanilla_key_mapping("key.use") else { return false; };
+    set_mapping(&mut Use { key, host }, down)
 }
 pub fn cancel(host: &mut dyn ClientHost) {
     let (own, meal, held) = state(|s| (s.owner, s.meal.take(), std::mem::take(&mut s.use_owned)));
@@ -233,6 +246,7 @@ pub fn tick(host: &mut dyn ClientHost) {
     };
     let mut meal = state(|s| s.meal.take());
     if let Some(m) = &mut meal {
+        if selected != m.model.slot { state(|s| s.meal = meal); cancel(host); return; }
         let usable = food(m.model.slot).is_some_and(|f| f.item == m.model.item);
         let action = m.model.input(selected, level.level, prefs.eat, usable, m.since.elapsed().as_millis() as u64);
         // Put it back before cancellation so restoring the original slot has its owner.
@@ -253,6 +267,41 @@ pub fn tick(host: &mut dyn ClientHost) {
         if host.select_hotbar_slot(food.slot as u8).is_ok() {
             state(|s| s.meal = Some(Meal { model: eat::Meal::new(selected, food, level.level, 0), since: Instant::now() }));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    struct Button { down: bool, toggle: bool, writes: Vec<bool>, fail: bool }
+    impl Mapping for Button {
+        fn down(&self) -> Option<bool> { Some(self.down) }
+        fn write(&mut self, value: bool) -> bool {
+            self.writes.push(value);
+            if self.fail { return false; }
+            if self.toggle { if value { self.down = !self.down; } }
+            else { self.down = value; }
+            true
+        }
+    }
+    #[test]
+    fn holding_and_toggle_use_both_start_once_and_release() {
+        for toggle in [false, true] {
+            let mut button = Button { down: false, toggle, writes: Vec::new(), fail: false };
+            for _ in 0..8 { assert!(set_mapping(&mut button, true)); }
+            assert_eq!(button.writes, [true]);
+            assert!(set_mapping(&mut button, false));
+            assert!(!button.down);
+            let writes = button.writes.len();
+            assert!(set_mapping(&mut button, false));
+            assert_eq!(writes, button.writes.len());
+        }
+    }
+    #[test]
+    fn refused_mapping_never_reports_owned_input() {
+        let mut button = Button { down: false, toggle: false, writes: Vec::new(), fail: true };
+        assert!(!set_mapping(&mut button, true));
+        assert!(!button.down);
     }
 }
 
