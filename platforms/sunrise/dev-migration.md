@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 20 retained rows remain.
+After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 18 retained rows remain.
 The owner removed the /ah and /market tools from Sunrise on 2026-12-16, retiring `live-commerce-inventory`;
 economy preferences remain for the custom Tab list, sidebar hiding and quiet replies. `clickthrough-local`
 is retired because the Sunrise client never calls `use_item_as_player`: single player uses the remote path.
@@ -62,6 +62,10 @@ Client chat notices are captured by `chat-local`, a HEAD on the replaceable `Cha
 Typed `/claim` and `/unclaim` are remembered by `public_claims_memory::typed` until the server confirms
 the chunk, so `command` is retired with every typed command owned publicly. `claim-break-evidence` is
 retired with the action-bar denials it pairs with. Observed land from `/claim info` has no public owner yet.
+`public_server_ui` draws the sidebar cards (render_gui_post), the custom Tab list (the `tab_list` layer,
+pages through `input_key`) and samples the tick rate from `client_packet` `set_time` plus the public clock,
+retiring `server-tps-packets` and `custom-tab`. Friend distances use relay snapshots, since client code has
+no entity lookup by UUID.
 The Options entry uses a registered `open_menu` toggle consumed by the public tick. This replaces `menu-options-click`.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling
@@ -322,8 +326,7 @@ The old native `claim_memory` controller/storage remains compiled in the full
 package. Its tick hook is refused, so only the public path runs on Sunrise
 today, but that refusal is not a permanent writer-ownership solution: native
 memory readers/writers need a shared ownership shim before full native
-acceptance. Native command/evidence handlers and the remaining
-capture/map/input gates stay retained. Typed
+acceptance. The remaining map and input gates stay retained. Typed
 `/claim` and `/unclaim` update the directory on the server's confirmation, and
 a typed `/claims` reply is never hidden. Single player has no remote scope in this adapter, the public
 minimap still draws own claims only (stored other owners' claims are not yet

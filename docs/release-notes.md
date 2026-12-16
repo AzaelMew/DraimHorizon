@@ -32,5 +32,11 @@ three native chat capture callbacks are retired.
 ### Sunrise claim commands
 
 A typed `/claim` or `/unclaim` updates the saved claim record once the server confirms
-the chunk. Observed land from `/claim info` is not collected on Sunrise yet. The full
-package still has 20 native callbacks to replace; see `platforms/sunrise/dev-migration.md`.
+the chunk. Observed land from `/claim info` is not collected on Sunrise yet.
+
+### Sunrise server cards and Tab list
+
+The custom sidebar cards (FPS, TPS, online, playtime, balance and the richest players)
+and the custom Tab list (pages, ping, friends first and friend distances) now draw on
+Sunrise, together with the server tick rate. The cards stack beside the minimap. The full
+package still has 18 native callbacks to replace; see `platforms/sunrise/dev-migration.md`.

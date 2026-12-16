@@ -74,6 +74,7 @@ impl Hooks for Mod {
         public_teleport::tick(host);
         public_trust::tick(host);
         public_typed::tick(host);
+        public_server_ui::tick(&*host);
         public_click::tick(host);
     }
 
@@ -82,6 +83,7 @@ impl Hooks for Mod {
         public_minimap::draw(host, event.draw);
         public_hud::draw(host, event.draw);
         public_teleport::draw(host, event.draw);
+        public_server_ui::draw(host, event.draw);
     }
 
     fn client_chat(
@@ -110,6 +112,14 @@ impl Hooks for Mod {
         mod_api::Flow::Continue
     }
 
+    fn client_packet(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientPacketEvent<'_>) {
+        public_server_ui::packet(&*host, event.packet.id.as_str());
+    }
+
+    fn input_key(&self, host: &mut dyn ClientHost, event: &mut mod_api::InputKeyEvent<'_>) {
+        public_server_ui::key(&*host, event.key, event.action == mod_api::KeyAction::Press);
+    }
+
     fn client_chat_received(
         &self,
         host: &mut dyn ClientHost,
@@ -130,6 +140,7 @@ impl Hooks for Mod {
         event: &mut GuiLayerPreEvent<'_>,
     ) -> mod_api::Flow {
         if public_economy::gui_layer(host, event.layer)
+            || public_server_ui::gui_layer(host, event.layer, event.draw)
             || public_chat_view::gui_layer(host, event.layer, event.draw) {
             mod_api::Flow::Cancel
         } else {
@@ -251,6 +262,7 @@ impl Hooks for Mod {
     }
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
         public_click::frame(host);
+        public_server_ui::frame();
         public_player_helpers::frame(host);
         frame_bridge::tick(&*host);
         camera_zoom::frame(&*host, event.elapsed);
@@ -385,6 +397,7 @@ impl Hooks for Mod {
         public_inventory_search::reset();
         public_inventory_helpers::reset();
         public_chat::level_unload();
+        public_server_ui::reset();
         public_claims::leave();
         public_claims_memory::reset();
         public_teleport::reset();
