@@ -78,7 +78,7 @@ class FlatPackageTests(unittest.TestCase):
                 yield platform, package
 
     def test_the_old_layout_is_not_produced(self):
-        for _, package in self.each():
+        for platform, package in self.each():
             names = {p.name for p in package["project"].rglob("*")}
             self.assertNotIn("horizon-mixin.toml", names)
             self.assertNotIn("horizon-native.json", names)
@@ -159,8 +159,8 @@ class FlatPackageTests(unittest.TestCase):
             self.assertIn("qol-input", modules)
             self.assertIn("schematic-library", modules)
             self.assertIn("schematic-view", modules)
-            self.assertIn("qol-input-before", hooks)
-            self.assertIn("qol-input-after", hooks)
+            self.assertEqual("qol-input-before" in hooks, platform == "horizon")
+            self.assertEqual("qol-input-after" in hooks, platform == "horizon")
             self.assertIn("chat-nickname-suggestions", hooks)
             self.assertFalse(any(id.startswith(("bar-", "baritone-")) for id in hooks | modules))
             self.assertNotIn("mining-ack", hooks)
@@ -232,7 +232,7 @@ class FlatPackageTests(unittest.TestCase):
             hooks = {row["id"] for row in native["mixin"]}
             helper = (package["project"] / modules["helpers"]["source"]).read_text(encoding="utf-8")
             for hook in ("qol-input-before", "qol-input-after"):
-                self.assertIn(hook, hooks)
+                self.assertEqual(hook in hooks, platform == "horizon")
             if platform == "horizon":
                 self.assertIn("static WATCH", helper)
                 self.assertIn("Helper::Totem", helper)
@@ -254,6 +254,8 @@ class FlatPackageTests(unittest.TestCase):
                 self.assertNotIn("!auto_eat(game)", begin)
                 self.assertIn("public_player_helpers::busy()", begin)
                 self.assertIn("schematic_view::keys(game)", begin)
+                self.assertIn("public_schematic_keys::tick(host)", entry)
+                self.assertIn("public_click::tick(host)", entry)
                 self.assertIn("public_inventory_helpers::reset()", entry)
                 screen_init = entry.split("fn screen_init_post(", 1)[1].split("fn screen_closing(", 1)[0]
                 self.assertIn("public_inventory_helpers::reset()", screen_init)

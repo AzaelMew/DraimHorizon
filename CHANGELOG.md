@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+- Replace Sunrise QOL input hooks with public schematic key edges and click mapping holds, including hold mode and input release on lifecycle changes.
+
 - Restore Sunrise preview Auto Eat and Auto Tools using public item components, predicted inventory swaps, hotbar selection and input mappings.
 
 - Share the Auto Eat input controller across native adapters and test selection, manual interruption, stack replacement and timeout handling.

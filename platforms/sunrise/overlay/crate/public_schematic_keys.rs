@@ -63,6 +63,32 @@ const KEYS: [&str; 10] = [
     "schematic_up_down", "schematic_down",
 ];
 pub fn reset() { state(|s| { s.keys = [false; 10]; s.owner = None; }); }
+pub fn command(host: &mut dyn ClientHost, invocation: &mod_api::CommandInvocation) -> Option<i32> {
+    let args = invocation.arguments.iter().find_map(|arg| match &arg.value {
+        mod_api::CommandArgumentValue::String(value) if arg.name == "args" => Some(value.as_str()), _ => None,
+    }).unwrap_or("");
+    let server = host.client_session().client_server().and_then(|s| s.address)?;
+    let dimension = host.local_player()?.dimension(host)?.to_string();
+    let scope = format!("{server}#{dimension}");
+    let selected = args.trim().parse::<usize>().ok().and_then(|n| n.checked_sub(1));
+    let lines = state(|s| {
+        if !s.places.loaded { return vec!["Placements are loading. Try again after joining the world.".to_owned()]; }
+        let visible: Vec<_> = s.places.list.iter().enumerate()
+            .filter(|(_, p)| p.scope == scope).map(|(i, p)| (i, p.file.clone())).collect();
+        if let Some((index, _)) = selected.and_then(|i| visible.get(i)) {
+            s.places.active = Some(*index); s.revision = s.revision.wrapping_add(1);
+        }
+        visible.into_iter().enumerate().map(|(i, (index, file))| {
+            format!("{} {}. {}", if s.places.active == Some(index) { "*" } else { " " }, i + 1, file)
+        }).collect::<Vec<_>>()
+    });
+    let l = crate::public_chat::settings(host).language;
+    let help = l.text("Выбор предпросмотра: /horizonschematic <номер>. Клавиши настраиваются в управлении.",
+        "Select a preview with /horizonschematic <number>. Bind its keys in Controls.");
+    let _ = host.chat_line(mod_api::Text::literal(help));
+    for line in lines { let _ = host.chat_line(mod_api::Text::literal(line)); }
+    Some(1)
+}
 fn edges(previous: &mut [bool; 10], current: [bool; 10], playing: bool) -> [bool; 10] {
     let fresh = std::array::from_fn(|i| playing && current[i] && !previous[i]);
     *previous = current;
@@ -95,7 +121,7 @@ pub fn tick(host: &mut dyn ClientHost) {
         if s.path.as_ref() != Some(&path) {
             s.path = Some(path.clone()); s.places = Places::default(); s.revision = s.revision.wrapping_add(1);
         }
-        if s.owner != current { s.owner = current; s.keys = keys; }
+        if s.owner != current { s.owner = current; s.keys = keys; s.revision = s.revision.wrapping_add(1); }
         let fresh = edges(&mut s.keys, keys, playing);
         if let Some(rx) = &s.pending {
             match rx.try_recv() {
@@ -119,8 +145,12 @@ pub fn tick(host: &mut dyn ClientHost) {
     let Some(dimension) = player.dimension(host) else { return; };
     let scope = format!("{server}#{dimension}");
     let Some(position) = player.entity().position(host) else { return; };
-    let feet = position.map(|x| x.floor().clamp(i32::MIN as f64, i32::MAX as f64) as i32);
-    let yaw = crate::frame_bridge::snapshot(host).map_or(0.0, |s| s.yaw);
+    let mut feet = position.map(|x| x.floor().clamp(i32::MIN as f64, i32::MAX as f64) as i32);
+    let block = player.level(host).and_then(|l| l.block_state(host, feet))
+        .and_then(|b| host.block_state_string(b));
+    if block.as_deref().is_some_and(|b| b.starts_with("minecraft:farmland") || b.starts_with("minecraft:dirt_path"))
+        && position[1] - f64::from(feet[1]) > 0.8 { feet[1] = feet[1].saturating_add(1); }
+    let Some(yaw) = crate::frame_bridge::snapshot(host).map(|s| s.yaw) else { return; };
     let shift = player.is_secondary_use_active(host) == Some(true);
     let job = state(|s| {
         if s.pending.is_some() { return None; }
@@ -137,11 +167,17 @@ pub fn tick(host: &mut dyn ClientHost) {
             if model::encode(&decode(&raw)?.list) != model::encode(&before.list) {
                 return Err("Schematic placements changed outside this editor; reopen the preview before retrying.".into());
             }
-            let pending = path.with_extension(format!("{}.pending", std::process::id()));
-            std::fs::write(&pending, model::encode(&next.list)).map_err(|e| e.to_string())?;
-            if let Err(e) = std::fs::rename(&pending, &path) {
-                let _ = std::fs::remove_file(pending); return Err(e.to_string());
-            }
+            // Native menu edits take this same mutex. Check and replace together
+            // so an old key job cannot overwrite a newer menu selection or edit.
+            state(|s| -> Result<(), String> {
+                if s.revision != revision { return Err("Placement edit superseded.".into()); }
+                let pending = path.with_extension(format!("{}.pending", std::process::id()));
+                std::fs::write(&pending, model::encode(&next.list)).map_err(|e| e.to_string())?;
+                if let Err(e) = std::fs::rename(&pending, &path) {
+                    let _ = std::fs::remove_file(pending); return Err(e.to_string());
+                }
+                Ok(())
+            })?;
             Ok(next)
         })();
         let _ = tx.send(work.map(|p| (revision, p)));

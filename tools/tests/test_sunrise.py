@@ -533,7 +533,7 @@ class ClientCommandUsageTests(unittest.TestCase):
     def test_every_shared_command_has_exactly_one_usage(self):
         shared = re.findall(r'"([a-z]+)"', self.SHARED.split("]")[0])
         # Sunrise-only helper configuration is independent of the shared native commands.
-        self.assertEqual(sorted(u.split()[0] for u in self.usages()), sorted([*shared, "horizonhelpers"]))
+        self.assertEqual(sorted(u.split()[0] for u in self.usages()), sorted([*shared, "horizonhelpers", "horizonschematic"]))
 
     def test_usages_follow_the_grammar_of_the_client_command_tree(self):
         for usage in self.usages():
@@ -625,7 +625,7 @@ class SmodCheckTests(unittest.TestCase):
                 self.assertEqual({row["id"] for row in preview["native"]["mixin"]}, {"frame-bridge", "chat-nickname-suggestions"})
                 self.assertEqual({row["id"] for row in preview["native"]["module"]}, {"frame-bridge-sample", "frame-bridge-ops", "nickname-session"})
                 self.assertGreater(len(full["native"]["mixin"]), len(preview["native"]["mixin"]))
-                self.assertTrue(any(row["id"] == "qol-input-before" for row in full["native"]["mixin"]))
+                self.assertFalse(any(row["id"] in {"qol-input-before", "qol-input-after"} for row in full["native"]["mixin"]))
                 self.assertIn("pub const TEST_PREVIEW: bool = true", (out / "smod/draimhorizon/src/lib.rs").read_text())
                 for row in preview["native"]["module"]:
                     self.assertTrue((out / "smod/draimhorizon" / row["source"]).is_file())
