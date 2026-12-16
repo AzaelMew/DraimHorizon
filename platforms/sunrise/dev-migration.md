@@ -91,6 +91,24 @@ lock before game calls. Its explicit native rows are compiled in the isolated re
 the retained legacy rows remain in the full package gate. Public screen, input, chat and packet callbacks must retain
 the corresponding behavior; missing handlers cannot be hidden by dropping their native rows.
 
+## Chat row audit
+
+The five chat rows were audited against the pinned public API. None can be retired yet;
+each stays in the full package gate with the gap below.
+
+| Row | Public candidate | Exact gap |
+| --- | --- | --- |
+| `chat` (`add_chat_line` HEAD) | `client_chat_received` | Its server-line consumers are native controllers with no public owner: the economy book and routine-reply window (`economy_client::server`), auto-trust grant replies (`auto_trust_view::server`) and claim-observation replies (`claim_observations_view::server`). Their drivers sit behind refused `social-tick`, menu, `claim-break-evidence` and `claim-actionbar-observation` rows. Own-claim state and claim memory already have public owners. |
+| `chat-capture` (`add_chat_line`) | `client_chat_received` | `client_chat_received` does not report lines the client adds itself (`ChatSource::Client`), so `capture_local` cannot be fed. `NetworkClientHost` exposes no chat-history read. The economy, auto-trust and observation `deliver` windows have the same missing owners as `chat`. |
+| `chat-capture-player` (`chat_received` RETURN) | `client_chat_received` with `system = false` | Feed capture, global-off hiding and the claim-reply window are covered. Player lines also advance the native economy, auto-trust and observation reply windows; retiring this row while `chat` remains would desynchronize those windows. |
+| `chat-capture-error` (`show_queued_chat` HEAD) | none | `client_chat_received` excludes validation errors. `client_packet` exposes only the packet id for non-custom packets, and no other hook reports `chat.validation_error` lines. |
+| `outgoing-translation` (`handle_chat_input` HEAD) | `client_chat` | `client_chat` does not run for commands, so typed `/msg`, `/tell` and `/w` are not seen. `client_packet_send` exposes only the packet id of `chat_command`. Screen key events and `ScreenView` expose no chat input text. A registered client `/msg` cannot forward: a client executor never forwards its command, and its own `send_chat("/msg …")` re-enters the same submission chain and fails locally. |
+
+Upstream needs, in order of reach: a client-line and validation-error variant of
+`client_chat_received`, an outgoing-command hook with the command text before signing
+(cancellable, with a replacement), or a read of the chat screen input on submit. The
+economy, auto-trust and observation reply windows move with their controllers' public ports.
+
 ## Next implementation boundary
 
 The public J Waypoints page supplies a bounded server-scoped list, a create-here

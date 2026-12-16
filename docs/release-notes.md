@@ -1,4 +1,12 @@
-## DraimHorizon 1.3.0 preparation
+## DraimHorizon 1.3.1 preparation
+
+### Sunrise chat gates
+
+The full Sunrise package still keeps its five chat callbacks. The public chat events
+do not report client-added lines, validation errors or typed private-message commands,
+and the economy, auto-trust and claim-observation reply windows have no public owner yet.
+`platforms/sunrise/dev-migration.md` lists the exact gap for each callback. Chat behavior
+is unchanged on both clients.
 
 ### Sunrise Auto Eat and Auto Tools
 

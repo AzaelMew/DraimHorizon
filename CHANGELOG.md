@@ -1,5 +1,9 @@
 # История версий
 
+## 1.3.1
+
+- Audit the five Sunrise chat capture and outgoing translation callbacks against the pinned public API and record why each remains a full-package gate.
+
 ## 1.3.0
 
 - Replace Sunrise QOL input hooks with public schematic key edges and click mapping holds, including hold mode and input release on lifecycle changes.
