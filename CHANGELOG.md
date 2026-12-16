@@ -6,6 +6,10 @@
 
 - Retire the Sunrise `clickthrough-local` callback: Sunrise single player uses the remote interaction path, and its client never calls `use_item_as_player`.
 
+- Observe typed Sunrise chat commands through the chat input and the public Enter key, retiring `outgoing-translation`: typed whispers are translated publicly, typed teleport, trust and `/claims` commands reach their public owners, auto-trust runs on the public path and `/claimborders` actions are public. Fix the keypad Enter key name.
+
+- Remove from Sunrise only the features its public API cannot replace: chat validation-error capture, remote clickthrough, the villager trade click and action-bar claim observations. Horizon keeps them. 25 native callbacks remain.
+
 ## 1.3.1
 
 - Audit the five Sunrise chat capture and outgoing translation callbacks against the pinned public API and record why each remains a full-package gate.

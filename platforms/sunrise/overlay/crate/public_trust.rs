@@ -1,8 +1,6 @@
 //! Auto `/trust` on the public Sunrise path, as the native auto-trust view: on Horizon SMP each
 //! online friend is trusted once per account/server, recorded in the same `trust-<hash>.json`
-//! cache, and only the acknowledgement of the mod's own request is hidden (Economy quiet). The
-//! public API has no hook for typed commands, so a typed `/trust` or `/untrust` cannot protect
-//! its reply or block a friend here; that gap is recorded in dev-migration.md.
+//! cache, and only the acknowledgement of the mod's own request is hidden (Economy quiet).
 use crate::{
     auto_trust as model, claim_replies::Replies, client_host::SessionHost,
     public_session::PublicSession, runtime,
@@ -70,6 +68,23 @@ fn clock() -> u64 {
 pub fn reset() {
     state(|s| *s = State::default());
     replies(Replies::leave);
+}
+
+pub fn manual(command: &str) {
+    let command = command.trim();
+    if command.starts_with("trust ") || command.starts_with("untrust ") {
+        replies(|r| r.manual(clock()));
+    }
+    if !command.starts_with("untrust ") {
+        return;
+    }
+    let friends = friends();
+    state(|s| {
+        s.trust.manual(command, &friends);
+        if s.writable && !s.scope.is_empty() {
+            let _ = s.trust.save(&s.path, &s.scope);
+        }
+    });
 }
 
 /// A server line: an acknowledgement of the pending request records the grant.

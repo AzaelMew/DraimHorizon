@@ -1,0 +1,7 @@
+# Typed chat-screen commands reach public code: the accepted ChatScreen::update_command_info HEAD
+# records the live input and abilities, and public screen_key_pressed_pre takes them on Enter.
+# client_chat translates plain lines, the registered /r translates replies, and typed /msg, /tell,
+# /w and /whisper are queued through the same public translation path.
+[injection.outgoing-translation]
+drop = true
+reason = "public client_chat, /r and the typed-command observer translate every outgoing line"

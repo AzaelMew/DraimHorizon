@@ -1,8 +1,6 @@
 //! Own claims on the public Sunrise path: the mod's background `/claims` on Horizon SMP, its
 //! reply parsed into the claim state and hidden through the same bounded reply window as on
-//! Horizon (`claim_replies`). The public API has no hook for commands the player types, so a
-//! typed `/claims` cannot cancel the window or request a parse; that gap is recorded in
-//! dev-migration.md rather than guessed from chat text.
+//! Horizon (`claim_replies`).
 use crate::{claim_replies, economy, runtime};
 use mod_api::ClientHost;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -77,6 +75,61 @@ pub fn observe(system: bool, line: &str) {
 pub fn deliver(system: bool, line: &str) -> bool {
     let hide = claim_replies::on_shown_line(line, QUIET.load(Ordering::Relaxed));
     system && hide
+}
+
+pub fn typed(command: &str) {
+    if command.split_whitespace().eq(["claims"]) {
+        claim_replies::manual();
+        runtime::with_state(|s| s.begin_refresh());
+    }
+}
+
+pub fn command(host: &mut dyn ClientHost, action: &str) -> Option<i32> {
+    use crate::client_host::SessionHost as _;
+    let usage = "[DraimHorizons] /claimborders [toggle|on|off|refresh|status]";
+    let line = match action {
+        "refresh" => {
+            let horizon = crate::public_session::PublicSession(&mut *host)
+                .remote_session()
+                .is_some_and(|session| runtime::is_horizon_smp(&session.address));
+            if !horizon || host.local_player().is_none() {
+                "[DraimHorizons] Refreshing claims works only on Horizon SMP (play.playhorizon.dev).".to_owned()
+            } else {
+                claim_replies::manual();
+                runtime::with_state(|s| s.begin_refresh());
+                match host.send_chat("/claims") {
+                    Ok(()) => "[DraimHorizons] Requested /claims from the server.".to_owned(),
+                    Err(error) => format!("[DraimHorizons] {error}"),
+                }
+            }
+        }
+        "toggle" | "on" | "off" => {
+            let enabled = runtime::with_state(|s| {
+                s.enabled = match action {
+                    "on" => true,
+                    "off" => false,
+                    _ => !s.enabled,
+                };
+                s.enabled
+            });
+            if enabled {
+                "[DraimHorizons] Borders ON. Run /claims or /claimborders refresh to load claims.".to_owned()
+            } else {
+                "[DraimHorizons] Borders OFF.".to_owned()
+            }
+        }
+        "status" => {
+            let (enabled, count) = runtime::with_state(|s| (s.enabled, s.count()));
+            format!(
+                "[DraimHorizons] Borders {}. {} claimed chunks loaded. /claims refreshes server data.",
+                if enabled { "ON" } else { "OFF" },
+                count
+            )
+        }
+        _ => usage.to_owned(),
+    };
+    let _ = host.chat_line(mod_api::Text::literal(line));
+    Some(1)
 }
 
 /// The connection ended: no reply attribution carries over.

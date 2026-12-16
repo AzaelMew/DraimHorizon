@@ -46,10 +46,17 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 30 retained rows remain.
+After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 25 retained rows remain.
 The owner removed the /ah and /market tools from Sunrise on 2026-12-16, retiring `live-commerce-inventory`;
 economy preferences remain for the custom Tab list, sidebar hiding and quiet replies. `clickthrough-local`
 is retired because the Sunrise client never calls `use_item_as_player`: single player uses the remote path.
+Typed commands are observed through the existing `update_command_info` HEAD (the chat input and its
+abilities) and the public Enter key edge, which retires `outgoing-translation`: typed `/msg`, `/tell` and
+`/w` go through the public outgoing translator, and typed teleport, trust and `/claims` commands reach their
+public owners. Auto-trust now runs on the public tick and chat path, and `/claimborders` actions are public.
+On 2026-12-16 the owner removed from Sunrise only the four features the public API cannot replace:
+validation-error capture (`chat-capture-error`), remote clickthrough (`clickthrough-remote`), the villager
+trade click (`villager-trade-click`) and action-bar claim observations (`claim-actionbar-observation`).
 The Options entry uses a registered `open_menu` toggle consumed by the public tick. This replaces `menu-options-click`.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling

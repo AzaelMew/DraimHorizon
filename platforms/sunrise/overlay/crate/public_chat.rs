@@ -539,6 +539,9 @@ pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Te
     follow_scope(host);
     let line = host.text_string(message);
     crate::public_claims::observe(system, &line);
+    if system {
+        crate::public_trust::server(&line);
+    }
     if !crate::TEST_PREVIEW { crate::public_claims_memory::observe(host, system, &line); }
     let component = text_json(message);
     let whisper = !system
@@ -555,7 +558,8 @@ pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Te
             return true;
         }
         let claims = crate::public_claims::deliver(system, &line);
-        if system && claims {
+        let trust = crate::public_trust::deliver(&line);
+        if system && (claims || trust) {
             return true;
         }
         // An exact server request becomes a card; a teleport request is not also a chat card,

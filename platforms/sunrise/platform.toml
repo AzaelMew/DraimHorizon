@@ -63,18 +63,6 @@ bindings = [
   { name = "system", ty = "bool", value = "system" },
   { name = "line", ty = "&sunrise_client::text::Text", value = "&*line" },
 ]
-# The validation error line: show_queued_chat answers it as not shown, unnarrated and without a
-# Chat Delay restart when the capture takes it, as Horizon's signed_chat_line did. HEAD, since the
-# body's serde_json::json! refuses call-site rows.
-[injection.chat-capture-error]
-target = "sunrise_client::game::remote::chat::Game<'_>::show_queued_chat"
-kind = "HEAD"
-cancellable = true
-helper = "sunrise/chat_capture_error_hook.rs"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "chat", ty = "&crate::game::remote::chat_received::QueuedChat", value = "&chat" },
-]
 # Sunrise's draw_inventory returns whether the inventory painter ran.
 [injection.live-commerce-inventory]
 helper = "sunrise/commerce_inventory_hook.rs"
@@ -384,16 +372,6 @@ bindings = [
   { name = "button", ty = "i32", value = "button" },
   { name = "pressed", ty = "bool", value = "pressed" },
 ]
-[injection.clickthrough-remote]
-target = "sunrise_client::game::native_hooks::interaction::Game<'_>::native_interaction_key_mapping_triggered"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "key", ty = "mod_api::InteractionKey", value = "key" },
-  { name = "hand", ty = "sunrise_client::first_person::Hand", value = "hand" },
-  { name = "swing", ty = "&mut bool", value = "&mut *swing_hand" },
-  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
-]
-
 [injection.pat-hand]
 drop = true
 reason = "the first-person gesture uses the public render_hand hook"

@@ -177,9 +177,10 @@ pub fn commands(out: &mut Vec<ClientCommandRegistration>) {
                     mod_api::CommandArgumentValue::String(value) if arg.name == "action" => Some(value.as_str()),
                     _ => None,
                 });
-                if action.is_none() || action == Some("menu") {
-                    crate::public_menu::open(host)
-                } else { None }
+                match action {
+                    None | Some("menu") => crate::public_menu::open(host),
+                    Some(action) => crate::public_claims::command(host, action),
+                }
             })
         } else {
             command.executes_client(|_, _| None)

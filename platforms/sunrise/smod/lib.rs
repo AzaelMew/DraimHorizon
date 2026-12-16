@@ -72,9 +72,9 @@ impl Hooks for Mod {
         public_map::tick(host);
         public_minimap::tick(host);
         public_teleport::tick(host);
+        public_trust::tick(host);
+        public_typed::tick(host);
         public_click::tick(host);
-        // Keep the native trust controller authoritative until typed /untrust is observable.
-        // Running the public sender too could regrant deliberately revoked access.
     }
 
     // The HUD's world markers, over the finished HUD.
@@ -149,7 +149,7 @@ impl Hooks for Mod {
         }
     }
     fn screen_closing(&self, host: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
-        if event.screen.id == "chat" { suggest::reset(); }
+        if event.screen.id == "chat" { suggest::reset(); typed_commands::clear(); }
         public_chat_view::screen_shown(event.screen, false);
         public_map::closing(host, event.screen);
         public_translation_editor::closing(event.screen);
@@ -347,10 +347,11 @@ impl Hooks for Mod {
         // Ctrl-F changes the game's private chat-search state during this event.
         // Drop old names before the native screen updates its new query.
         if event.screen.id == "chat" && ((event.key == "key.keyboard.f" && event.modifiers & 2 != 0)
-            || matches!(event.key, "key.keyboard.enter" | "key.keyboard.kp.enter")) { suggest::reset(); }
+            || typed_commands::ENTER_KEYS.contains(&event.key)) { suggest::reset(); }
         if public_map::key(host, event.screen, event.key, event.modifiers)
             || public_inventory_search::key(&*host, event.screen, event.key, event.modifiers)
-            || public_menu::key(&*host, event.screen, event.key, event.modifiers) { mod_api::Flow::Cancel }
+            || public_menu::key(&*host, event.screen, event.key, event.modifiers)
+            || public_typed::key(host, event.screen, event.key, event.repeat) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
     }
     fn render_hand(
@@ -388,6 +389,7 @@ impl Hooks for Mod {
         public_claims_memory::reset();
         public_teleport::reset();
         public_trust::reset();
+        public_typed::reset();
         public_chat_view::reset();
         public_outgoing::reset();
         public_translation_editor::reset();

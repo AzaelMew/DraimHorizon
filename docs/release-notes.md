@@ -11,5 +11,16 @@ and quiet command replies keep their settings.
 
 Two retained native callbacks are retired: the commerce inventory override and the
 single-player clickthrough path, which Sunrise never calls because single player uses
-the same packet client as a server. The full package still has 30 native callbacks to
-replace; see `platforms/sunrise/dev-migration.md`.
+the same packet client as a server.
+
+Typed chat commands are now read from the chat input on Enter: typed whispers go
+through the outgoing translator, typed teleport, trust and `/claims` commands reach
+their public handlers, auto-trust runs on the public path and `/claimborders` actions
+work. The keypad Enter key is recognised.
+
+### Sunrise-only removals
+
+The Sunrise public API cannot replace four features, so the Sunrise build drops them:
+chat validation-error capture, remote clickthrough, the villager trade click and
+action-bar claim observations. Horizon keeps them. The full package still has 25
+native callbacks to replace; see `platforms/sunrise/dev-migration.md`.
