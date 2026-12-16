@@ -117,6 +117,88 @@ pub fn cancel(host: &mut dyn ClientHost) {
     }
 }
 pub fn busy() -> bool { state(|s| s.meal.is_some()) }
+
+pub fn command(host: &mut dyn ClientHost, invocation: &mod_api::CommandInvocation) -> Option<i32> {
+    let args = invocation.arguments.iter().find_map(|arg| match &arg.value {
+        mod_api::CommandArgumentValue::String(value) if arg.name == "args" => Some(value.as_str()),
+        _ => None,
+    }).unwrap_or("");
+    let language = crate::public_chat::settings(host).language;
+    let result = configure(host, args);
+    let text = match result {
+        Ok(()) => language.text("Настройка помощников сохранена.", "Helper preference saved.").to_owned(),
+        Err(error) => error,
+    };
+    let _ = host.chat_line(mod_api::Text::literal(text));
+    Some(1)
+}
+
+fn configure(host: &mut dyn ClientHost, args: &str) -> Result<(), String> {
+    use std::io::Write;
+    let l = crate::public_chat::settings(host).language;
+    let words: Vec<_> = args.split_whitespace().collect();
+    let flags = [
+        ("eat", "auto_eat"), ("heal", "auto_eat_to_heal"), ("tools", "auto_tools"),
+        ("holding", "auto_tools_only_holding_tool"), ("inventory", "auto_tools_from_inventory"),
+    ];
+    let (key, value) = match words.as_slice() {
+        ["accept"] => ("experiments_accepted", "true".to_owned()),
+        [name, value] if matches!(*value, "on" | "off") => {
+            let key = flags.iter().find(|(name_, _)| name_ == name).map(|(_, key)| *key)
+                .ok_or_else(|| l.text("Неизвестный помощник.", "Unknown helper.").to_owned())?;
+            (key, (*value == "on").to_string())
+        }
+        ["food", action] if matches!(*action, "add" | "remove" | "clear") => {
+            let current = path(host).join("auto_eat_foods");
+            let raw = match std::fs::read_to_string(&current) {
+                Ok(raw) if raw.len() <= 16384 && serde_json::from_str::<Vec<String>>(&raw).is_ok() => raw,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => "[]".into(),
+                _ => return Err(l.text("Список еды повреждён; файл сохранён без изменений.", "Food list is invalid; its file was preserved.").into()),
+            };
+            let mut foods = eat::allowed_foods(Some(&raw));
+            if *action == "clear" { foods.clear(); } else {
+                let player = host.local_player().ok_or("No player")?;
+                let selected = player.selected_slot(host).ok_or("No inventory")?;
+                let own = owner(host).ok_or("Close the container first")?;
+                let stacks = items(host, own).ok_or("No inventory")?;
+                let stack = stacks.get(selected).and_then(Option::as_ref).ok_or("Hold the food in your main hand")?;
+                let item = stack.item().id(host).ok_or("Unknown item")?;
+                if *action == "remove" { foods.retain(|f| f != item); }
+                else {
+                    if eat::avoid(item) || nutrition(host, stack).is_none() {
+                        return Err(l.text("Этот предмет не подходит для автоеды.", "This item is unsuitable for Auto Eat.").into());
+                    }
+                    if !foods.iter().any(|f| f == item) && foods.len() < 256 { foods.push(item.to_owned()); }
+                }
+            }
+            ("auto_eat_foods", serde_json::to_string(&foods).map_err(|e| e.to_string())?)
+        }
+        _ => return Err(l.text(
+            "/horizonhelpers eat|heal|tools|holding|inventory on|off; food add|remove|clear. Держите еду в руке. Помощники управляют предметами и вводом; для согласия введите /horizonhelpers accept.",
+            "/horizonhelpers eat|heal|tools|holding|inventory on|off; food add|remove|clear. Hold the food in your main hand. Helpers control items and input; consent with /horizonhelpers accept."
+        ).into()),
+    };
+    let dir = path(host);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let target = dir.join(key);
+    if key != "auto_eat_foods" && target.exists() {
+        let raw = std::fs::read_to_string(&target).map_err(|e| e.to_string())?;
+        if !matches!(raw.trim(), "true" | "false") {
+            return Err(l.text("Настройка повреждена; файл сохранён без изменений.", "Preference is invalid; its file was preserved.").into());
+        }
+    }
+    let pending = target.with_extension(format!("{}.pending", std::process::id()));
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&pending).map_err(|e| e.to_string())?;
+    let result = (|| {
+        file.write_all(value.as_bytes())?; file.sync_all()?; drop(file);
+        std::fs::rename(&pending, &target)
+    })();
+    if result.is_err() { let _ = std::fs::remove_file(pending); }
+    result.map_err(|e| e.to_string())?;
+    cancel(host);
+    state(|s| { s.ready = false; s.checked = None; s.worker = None; });
+    Ok(())
+}
 fn swap(host: &mut dyn ClientHost, own: Owner, before: &[Option<ItemStack>], slot: usize, selected: usize, gap: u64) {
     if !state(|s| s.swapped.is_none_or(|t| t.elapsed().as_millis() >= u128::from(gap))) { return; }
     let spare = (0..9).filter(|i| *i != selected).find(|i| before[*i].is_none())
