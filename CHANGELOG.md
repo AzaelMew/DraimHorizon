@@ -24,6 +24,8 @@
 
 - Sort, top up, restock and move items on Sunrise through the public API: the S/F/R/T buttons, middle-click sorting, the sort editor and its saved `inventory_tools` settings, with verified ordinary pickup clicks. Storage trust comes from the used block or storage vehicle. This retires `inventory-open`, `inventory-entity`, `inventory-block` and `inventory-tools-below-items`; 13 native callbacks remain.
 
+- Highlight ores in loaded chunks on Sunrise through the public API: the Experiments tab of the J menu, the ore key and through-wall outlines from chunk snapshots scanned off the game thread. Seed-based ore prediction is removed from Sunrise only, since its client has no public world generator. This retires `render`; 12 native callbacks remain.
+
 ## 1.3.1
 
 - Audit the five Sunrise chat capture and outgoing translation callbacks against the pinned public API and record why each remains a full-package gate.

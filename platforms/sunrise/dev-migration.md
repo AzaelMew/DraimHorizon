@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 13 retained rows remain.
+After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 12 retained rows remain.
 The owner removed the /ah and /market tools from Sunrise on 2026-12-16, retiring `live-commerce-inventory`;
 economy preferences remain for the custom Tab list, sidebar hiding and quiet replies. `clickthrough-local`
 is retired because the Sunrise client never calls `use_item_as_player`: single player uses the remote path.
@@ -66,8 +66,11 @@ retired with the action-bar denials it pairs with. Observed land from `/claim in
 pages through `input_key`) and samples the tick rate from `client_packet` `set_time` plus the public clock,
 retiring `server-tps-packets` and `custom-tab`. Friend distances use relay snapshots, since client code has
 no entity lookup by UUID.
-`public_claim_borders` submits the opt-in claim cages through `submit_custom_geometry`; the `render`
-row stays for the ore experiment cages. `inventory-search-highlight` is retired: the public `ItemPart`
+`public_claim_borders` submits the opt-in claim cages through `submit_custom_geometry`.
+`public_ore` scans owned `chunk().snapshot()` sections on a worker thread for the enabled ores and submits
+through-wall outlines in the same callback, retiring `render`. The Experiments tab of the public menu edits the
+saved `ore_experiment` settings. The owner removed seed prediction from Sunrise on 2026-12-16: the client has no
+public world generator, so the highlight covers loaded chunks only. `inventory-search-highlight` is retired: the public `ItemPart`
 decorations outline matches, and the screen draw outlines visible slots of unregistered content-mod items.
 `public_pat` owns the pat gesture: the `pat` key mapping, the crosshair player (matched by name in the tab
 list), relay pat frames (`deliver_feature`) and per-frame arm poses. Remote arms and sender distance use the
@@ -107,7 +110,7 @@ The remaining rows cannot be retired as one generic lifecycle/menu replacement. 
 | Legacy callback | Behavior that must survive before retiring it |
 | --- | --- |
 | `social-tick` (`tick.rs`) | Drives schematic ghosts, capture and verification in addition to the public relay tick |
-| `menu-open` | Dispatches trades, waypoint, map, ore and patting keys as well as J |
+| `menu-open` | Dispatches the map key as well as J |
 | `menu-frame` | Migrates old key defaults and drives native client/patting frame controllers |
 | `menu-render` | Draws commerce, container overlays, map, inventory editor, waypoint popup and settings as well as the new public menu |
 | Chat capture hooks | Deliver economy, claim replies, auto-trust, claim observations and teleport requests in addition to cards/history |

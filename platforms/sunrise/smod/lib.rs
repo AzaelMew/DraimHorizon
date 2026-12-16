@@ -60,6 +60,7 @@ impl Hooks for Mod {
         public_relay::tick(host);
         public_inventory_helpers::tick(host);
         public_inventory_sort::tick(host);
+        public_ore::tick(host);
         public_click::release(host);
         public_player_helpers::tick(host);
         public_schematic_keys::tick(host);
@@ -117,6 +118,7 @@ impl Hooks for Mod {
 
     fn submit_custom_geometry(&self, host: &dyn ClientHost, event: &mut mod_api::SubmitCustomGeometryEvent<'_>) {
         public_claim_borders::submit(host, event.draw);
+        public_ore::submit(host, event.draw);
     }
 
     fn client_packet(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientPacketEvent<'_>) {
@@ -415,6 +417,7 @@ impl Hooks for Mod {
         client_state::reset();
         public_inventory_search::reset();
         public_inventory_sort::reset();
+        public_ore::reset();
         public_inventory_helpers::reset();
         public_chat::level_unload();
         public_server_ui::reset();

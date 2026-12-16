@@ -53,3 +53,9 @@ against the slot rules before they are sent and stopped if the contents change. 
 buttons appear after you open a chest, barrel, shulker box, hopper, dispenser, dropper or
 storage vehicle yourself, or after you allow a server menu in the editor. The full package
 still has 13 native callbacks to replace; see `platforms/sunrise/dev-migration.md`.
+
+### Sunrise ore highlight
+
+The ore highlight now works on Sunrise in loaded chunks. Turn it on in the Experiments tab of
+the J menu, choose the ores there and toggle it with the ore key. Seed-based prediction of
+unloaded ores is not available on Sunrise. 12 native callbacks remain.

@@ -20,7 +20,7 @@ struct Stamp {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab { Friends, Requests, Find, Network, Chat, Helpers, Waypoints, Seed, Settings }
+enum Tab { Friends, Requests, Find, Network, Chat, Helpers, Waypoints, Seed, Settings, Experiments }
 
 impl Tab {
     const ALL: [Self; 8] = [Self::Friends, Self::Requests, Self::Find, Self::Network, Self::Chat, Self::Helpers, Self::Waypoints, Self::Seed];
@@ -35,6 +35,7 @@ impl Tab {
             Self::Waypoints => l.text("Точки", "Points"),
             Self::Settings => l.text("Настройки", "Settings"),
             Self::Seed => l.text("Сид мира", "World seed"),
+            Self::Experiments => l.text("Эксперименты", "Experiments"),
         }
     }
 }
@@ -72,6 +73,7 @@ enum Action {
     CreateWaypoint(Stamp, u64), DeleteWaypoint(BoundWaypoint), ConfirmWaypoint(BoundWaypoint),
     EditWaypoint(BoundWaypoint),
     Seed(Stamp, u64),
+    Ore(crate::experimental::Preferences),
     Click(crate::public_click::Choice, crate::public_click::Change),
 }
 
@@ -101,6 +103,8 @@ struct Snapshot {
     click: Option<crate::public_click::Choice>,
     waypoints: Option<Vec<crate::waypoints::Waypoint>>,
     waypoint_epoch: Option<u64>,
+    ore: Option<crate::experimental::Preferences>,
+    ore_status: String,
 }
 
 struct Menu {
@@ -210,6 +214,8 @@ fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
     let helpers = crate::public_inventory_helpers::settings(host);
     let click = crate::public_click::choice(host);
     let waypoint_epoch = host.local_player().map(|p| p.entity().epoch().get());
+    let ore = crate::public_ore::settings();
+    let ore_status = crate::public_ore::status(language);
     client_state::state(|c| {
         let current = expected.as_ref().is_some_and(|s| s.scope == c.scope && s.started == c.started);
         let mut rows = Vec::new();
@@ -270,7 +276,7 @@ fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
             own_code: if current { c.own_code.clone() } else { String::new() },
             connected: current && c.connected, auto: c.auto_relay, storage: current && c.party.is_some() && c.pins.is_some(),
             waypoints: current.then(|| c.waypoints.as_ref().map(|store| store.all(&c.scope).into_iter().cloned().collect())).flatten(),
-            settings, complete_roster, helpers, click, waypoint_epoch }
+            settings, complete_roster, helpers, click, waypoint_epoch, ore, ore_status }
     })
 }
 
@@ -358,7 +364,7 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
     let footer = height - 48.0;
     if m.tab == Tab::Settings {
         button(ui, &mut m.hits, [left, top, inner, 20.0], &format!("Language / Язык: {}", l.code().to_ascii_uppercase()), false, mouse, Some(Action::Language(l.other())));
-        for (i, tab) in [Tab::Chat, Tab::Helpers, Tab::Network].into_iter().enumerate() {
+        for (i, tab) in [Tab::Chat, Tab::Helpers, Tab::Network, Tab::Experiments].into_iter().enumerate() {
             button(ui, &mut m.hits, [left, top + 24.0 * (i + 1) as f32, inner, 20.0], tab.label(l), false, mouse, Some(Action::Tab(tab)));
         }
     } else if m.tab == Tab::Seed {
@@ -458,6 +464,35 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         button(ui, &mut m.hits, [left, top, inner, 20.0], l.text("Повторить подключение", "Retry connection"), false, mouse, s.stamp.as_ref().map(|_| Action::Relay(true)));
         button(ui, &mut m.hits, [left, top + 24.0, inner, 20.0], l.text("Отключить relay", "Disconnect relay"), false, mouse, s.stamp.as_ref().map(|_| Action::Relay(false)));
         button(ui, &mut m.hits, [left, top + 48.0, inner, 20.0], &format!("{}: {}", l.text("Автоподключение", "Auto-connect"), on_off(l, s.auto)), s.auto, mouse, Some(Action::Auto(!s.auto)));
+    } else if m.tab == Tab::Experiments {
+        let Some(p) = s.ore else {
+            ui.text(&ui.clip(l.text("Загрузка настроек…", "Loading settings…"), inner), [left, top], style::MUTED, 1.0);
+            return;
+        };
+        ui.text(&ui.clip(&s.ore_status, inner), [left, top], style::MUTED, 1.0);
+        top += 14.0;
+        let allowed = crate::experimental::Preferences { allowed: !p.allowed, ..p };
+        button(ui, &mut m.hits, [left, top, inner, 20.0], &format!("{}: {}", l.text("Подсветка руд (O)", "Ore highlight (O)"), on_off(l, p.allowed)), p.allowed, mouse, Some(Action::Ore(allowed)));
+        top += 24.0;
+        let half = (inner - 4.0) * 0.5;
+        let lines = ((footer - top - 4.0) / 22.0).floor().max(1.0) as usize;
+        let capacity = lines * 2;
+        let kinds = crate::experimental::ORES.len();
+        let pages = kinds.div_ceil(capacity).max(1);
+        m.page = m.page.min(pages - 1);
+        for (i, kind) in (0..kinds).skip(m.page * capacity).take(capacity).enumerate() {
+            let ore = &crate::experimental::ORES[kind];
+            let on = p.includes(kind);
+            let next = crate::experimental::Preferences { ores: p.ores ^ (1 << kind), ..p };
+            let label = format!("{}: {}", l.text(ore.label, ore.label_en), on_off(l, on));
+            button(ui, &mut m.hits, [left + (i % 2) as f32 * (half + 4.0), top + (i / 2) as f32 * 22.0, half, 20.0], &label, on, mouse, Some(Action::Ore(next)));
+        }
+        button(ui, &mut m.hits, [left, footer, 30.0, 16.0], "", false, mouse, Some(Action::Page(-1)));
+        ui.icon(style::Icon::Back, [left + 10.0, footer + 3.0, 10.0, 10.0], style::TEXT);
+        ui.text(&format!("{}/{}", m.page + 1, pages), [left + 36.0, footer + 4.0], style::MUTED, 1.0);
+        button(ui, &mut m.hits, [left + inner - 30.0, footer, 30.0, 16.0], "", false, mouse, Some(Action::Page(1)));
+        ui.icon(style::Icon::Next, [left + inner - 20.0, footer + 3.0, 10.0, 10.0], style::TEXT);
+        ui.text(&ui.clip(l.text("Только загруженные чанки; прогноз по сиду на Sunrise недоступен.", "Loaded chunks only; seed prediction is not available on Sunrise."), inner), [left, footer + 19.0], style::MUTED, 1.0);
     } else if m.tab == Tab::Helpers {
         if let Some([totem, fill, vines]) = s.helpers {
             let step = if height < 220.0 { 21.0 } else { 24.0 };
@@ -511,6 +546,18 @@ pub fn draw(host: &dyn ClientHost, screen: &ScreenView<'_>, draw: &mut dyn DrawC
         menu(|m| if let Some(m) = m { m.suspended = false; paint(m, &s, ui, screen.mouse); });
     });
     true
+}
+
+fn save_ore(host: &dyn ClientHost, prefs: crate::experimental::Preferences) -> Result<(), String> {
+    let l = public_chat::settings(host).language;
+    let dir = crate::data_storage::settings_data_dir(|| host.instance_dir().join("sunrise-mods/.sunrise-mod-data").join(ID));
+    let temp = dir.join("ore_experiment.tmp");
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(&temp, crate::public_ore::encode(prefs)))
+        .and_then(|()| std::fs::rename(&temp, dir.join("ore_experiment")))
+        .map_err(|_| l.text("Не удалось сохранить настройку. Прежнее значение сохранено.", "Could not save the setting. The previous value is retained.").to_owned())?;
+    crate::public_ore::configure(prefs);
+    Ok(())
 }
 
 fn save_preference(host: &dyn ClientHost, key: &str, value: &str) -> Result<(), String> {
@@ -674,6 +721,7 @@ pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) 
         Action::Click(expected, change) => crate::public_click::change(host, expected, change)
             .then_some(()).ok_or_else(|| public_chat::settings(host).language.text("Настройки изменились.", "Settings changed.").to_owned()),
         Action::Setting(key, on) => save_preference(&*host, key, if on { "true" } else { "false" }),
+        Action::Ore(prefs) => save_ore(&*host, prefs),
         Action::Language(language) => save_preference(&*host, "language", language.code()),
         Action::Languages => {
             menu(|m| if let Some(m) = m { m.suspended = true; });
@@ -760,7 +808,7 @@ mod tests {
             ([240.0, 200.0], Language::Russian), ([640.0, 360.0], Language::English),
             ([640.0, 360.0], Language::Russian), ([440.0, 252.0], Language::Russian), ([1280.0, 720.0], Language::English)] {
             settings.language = language;
-            for tab in Tab::ALL.into_iter().chain([Tab::Settings]) {
+            for tab in Tab::ALL.into_iter().chain([Tab::Settings, Tab::Experiments]) {
                 let mut m = Menu::new(None);
                 m.tab = tab;
                 m.page = usize::MAX;
@@ -773,6 +821,7 @@ mod tests {
                     auto: true, storage: true, settings: settings.clone(), complete_roster: true, click: Some(crate::public_click::sample()), helpers: Some([true, false, true]),
                     waypoints: Some((0..64).map(|id| crate::waypoints::Waypoint { id, name: format!("Point{id}"), dimension: "minecraft:overworld".into(), position: [1.0, 64.0, -2.0], color: 0xffcc55, kind: crate::waypoints::MarkerKind::Pin }).collect()),
                     waypoint_epoch: Some(1),
+                    ore: Some(crate::experimental::Preferences { allowed: true, ..Default::default() }), ore_status: "Ore highlight: off".into(),
                 };
                 let mut canvas = Canvas::new(size);
                 let mut ui = Ui { canvas: &mut canvas, measure: &Font, prefs: style::Preferences::default() };
@@ -786,7 +835,7 @@ mod tests {
                 if matches!(tab, Tab::Chat | Tab::Settings) {
                     assert!(m.hits.iter().any(|(_, a)| matches!(a, Action::Language(next) if *next == language.other())));
                 }
-                if matches!(tab, Tab::Chat | Tab::Helpers | Tab::Waypoints | Tab::Seed | Tab::Settings) {
+                if matches!(tab, Tab::Chat | Tab::Helpers | Tab::Waypoints | Tab::Seed | Tab::Settings | Tab::Experiments) {
                     for (i, (a, _)) in m.hits.iter().enumerate() {
                         for (b, _) in m.hits.iter().skip(i + 1) {
                             assert!(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0]
