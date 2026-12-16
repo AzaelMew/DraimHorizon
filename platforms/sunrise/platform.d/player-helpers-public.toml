@@ -5,6 +5,16 @@ pattern = '(?m)^    crate::game::claim_borders_helpers::tick\(game\);\n'
 replace = ''
 files = ["qol_input.rs"]
 
+[module_override.auto-tools]
+to_crate = true
+reason = "public and native adapters share tool ranking and inventory limits"
+
+[[module]]
+id = "public-auto-tools"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_auto_tools"
+source = "public_state/auto_tools.rs"
+
 [[rewrite]]
 pattern = 'if !auto_eat\(game\) \{'
 replace = 'if !mod_draimhorizon::public_player_helpers::busy() {'

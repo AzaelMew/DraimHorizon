@@ -353,10 +353,11 @@ pub fn pick(host: &mut dyn ClientHost, event: &mod_api::ClientPickEvent<'_>) {
             candidates.push((slot, max == 0 || u64::from(left) * 5 >= u64::from(max)));
         }
     }
-    let order = |fresh: bool| std::iter::once(selected).chain(0..36).find(|slot| {
-        candidates.iter().any(|(i, f)| i == slot && (!fresh || *f))
-    });
-    let Some(slot) = order(true).or_else(|| order(false)) else { return; };
+    let Some(slot) = crate::auto_tools::rank_slot(
+        selected, crate::auto_tools::search_slots(prefs.inventory),
+        |slot| candidates.iter().any(|(i, _)| *i == slot),
+        |slot| candidates.iter().any(|(i, fresh)| *i == slot && *fresh),
+    ) else { return; };
     if slot < 9 && owner(host) == Some(own) && items(host, own).as_ref() == Some(&stacks)
         && host.local_player().and_then(|p| p.selected_slot(host)) == Some(selected) {
         let _ = host.select_hotbar_slot(slot as u8);

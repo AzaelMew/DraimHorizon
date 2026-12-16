@@ -246,6 +246,14 @@ class FlatPackageTests(unittest.TestCase):
                 self.assertIn("fn autoclick(", helper)
                 entry = (package["project"] / "src/lib.rs").read_text(encoding="utf-8")
                 self.assertEqual(entry.count("public_inventory_helpers::tick(host)"), 1)
+                self.assertEqual(entry.count("public_player_helpers::tick(host)"), 1)
+                self.assertIn("public_player_helpers::pick(host, event)", entry)
+                qol = (package["project"] / modules["qol-input"]["source"]).read_text(encoding="utf-8")
+                begin = qol.split("pub(super) fn input_begin", 1)[1].split("pub(super) fn input_end", 1)[0]
+                self.assertNotIn("helpers::tick(game)", begin)
+                self.assertNotIn("!auto_eat(game)", begin)
+                self.assertIn("public_player_helpers::busy()", begin)
+                self.assertIn("schematic_view::keys(game)", begin)
                 self.assertIn("public_inventory_helpers::reset()", entry)
                 screen_init = entry.split("fn screen_init_post(", 1)[1].split("fn screen_closing(", 1)[0]
                 self.assertIn("public_inventory_helpers::reset()", screen_init)
