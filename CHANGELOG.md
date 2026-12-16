@@ -14,7 +14,9 @@
 
 - Record typed Sunrise `/claim` and `/unclaim` for their server confirmation in the public claim memory, and retire the `command` and `claim-break-evidence` callbacks. Observed land from `/claim info` is not collected on Sunrise yet.
 
-- Draw the Sunrise server and economy sidebar cards, the custom Tab list with pages, distances and ping, and the server tick rate through the public API, retiring the `server-tps-packets` and `custom-tab` callbacks. The cards stack beside the public minimap. 18 native callbacks remain.
+- Draw the Sunrise server and economy sidebar cards, the custom Tab list with pages, distances and ping, and the server tick rate through the public API, retiring the `server-tps-packets` and `custom-tab` callbacks. The cards stack beside the public minimap.
+
+- Draw opt-in 3D claim borders on Sunrise as public world lines, and retire the native search highlight callback in favour of the public item decorations. 17 native callbacks remain.
 
 ## 1.3.1
 

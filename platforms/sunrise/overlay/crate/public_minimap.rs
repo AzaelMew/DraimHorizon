@@ -109,6 +109,10 @@ fn data_dir(host: &dyn ClientHost) -> std::path::PathBuf {
     })
 }
 
+pub fn grid_step() -> u8 {
+    state(|s| s.preferences.grid_step)
+}
+
 pub(crate) fn preferences(host: &dyn ClientHost) -> model::Preferences {
     let due = state(|s| {
         s.preferences_at

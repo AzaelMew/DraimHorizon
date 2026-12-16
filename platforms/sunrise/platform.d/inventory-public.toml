@@ -1,8 +1,9 @@
 # Read-only search uses public screen events, ItemPart decorations and visible slot boxes.
-# Keep the native decoration acceptance row until later mod recipe-book icons are covered.
+# Items a content mod registers after this mod's registration are outside the decoration snapshot
+# and are not outlined.
 [injection.inventory-search-highlight]
-drop = false
-reason = "later content-mod recipe-book icons are outside the public decoration registry snapshot"
+drop = true
+reason = "public ItemPart decorations outline matching items"
 
 [module_override.input]
 to_crate = true

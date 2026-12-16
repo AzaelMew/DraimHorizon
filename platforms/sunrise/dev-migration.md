@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 18 retained rows remain.
+After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 17 retained rows remain.
 The owner removed the /ah and /market tools from Sunrise on 2026-12-16, retiring `live-commerce-inventory`;
 economy preferences remain for the custom Tab list, sidebar hiding and quiet replies. `clickthrough-local`
 is retired because the Sunrise client never calls `use_item_as_player`: single player uses the remote path.
@@ -66,6 +66,9 @@ retired with the action-bar denials it pairs with. Observed land from `/claim in
 pages through `input_key`) and samples the tick rate from `client_packet` `set_time` plus the public clock,
 retiring `server-tps-packets` and `custom-tab`. Friend distances use relay snapshots, since client code has
 no entity lookup by UUID.
+`public_claim_borders` submits the opt-in claim cages through `submit_custom_geometry`; the `render`
+row stays for the ore experiment cages. `inventory-search-highlight` is retired: the public `ItemPart`
+decorations outline matches, except for items a content mod registers after this mod.
 The Options entry uses a registered `open_menu` toggle consumed by the public tick. This replaces `menu-options-click`.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling

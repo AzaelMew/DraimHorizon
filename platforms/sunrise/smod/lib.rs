@@ -112,6 +112,10 @@ impl Hooks for Mod {
         mod_api::Flow::Continue
     }
 
+    fn submit_custom_geometry(&self, host: &dyn ClientHost, event: &mut mod_api::SubmitCustomGeometryEvent<'_>) {
+        public_claim_borders::submit(host, event.draw);
+    }
+
     fn client_packet(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientPacketEvent<'_>) {
         public_server_ui::packet(&*host, event.packet.id.as_str());
     }

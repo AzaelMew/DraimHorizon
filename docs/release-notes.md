@@ -38,5 +38,11 @@ the chunk. Observed land from `/claim info` is not collected on Sunrise yet.
 
 The custom sidebar cards (FPS, TPS, online, playtime, balance and the richest players)
 and the custom Tab list (pages, ping, friends first and friend distances) now draw on
-Sunrise, together with the server tick rate. The cards stack beside the minimap. The full
-package still has 18 native callbacks to replace; see `platforms/sunrise/dev-migration.md`.
+Sunrise, together with the server tick rate. The cards stack beside the minimap.
+
+### Sunrise 3D claim borders
+
+Opt-in 3D claim borders for your own and friends' claims now draw on Sunrise. Inventory
+search outlines come only from the public item decorations, so items that a content mod
+registers after DraimHorizon are not outlined. The full package still has 17 native
+callbacks to replace; see `platforms/sunrise/dev-migration.md`.
