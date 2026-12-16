@@ -59,6 +59,7 @@ impl Hooks for Mod {
         public_relay::tick(host);
         public_inventory_helpers::tick(host);
         public_player_helpers::tick(host);
+        public_schematic_keys::tick(host);
         public_chat::tick(&*host);
         if !TEST_PREVIEW { public_claims_memory::tick(host); }
         public_outgoing::tick(host);
@@ -366,6 +367,7 @@ impl Hooks for Mod {
     }
 
     fn client_level_unload(&self, host: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
+        public_schematic_keys::reset();
         public_player_helpers::cancel(host);
         seed_world::reset();
         public_click::reset();
