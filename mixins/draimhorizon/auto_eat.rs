@@ -3,6 +3,66 @@
 pub const HUNGRY_AT: i32 = 14;
 /// How long to hold the use button for one bite before giving up (a meal takes 32 ticks).
 pub const EAT_TIMEOUT_MS: u64 = 4000;
+
+/// One meal's input ownership. Adapters validate the account, world and food
+/// stack before passing an observation. Time comes from a monotonic clock.
+#[derive(Clone, Debug)]
+pub struct Meal {
+    pub original: usize,
+    pub slot: usize,
+    pub item: String,
+    level: i32,
+    started_ms: u64,
+    armed: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MealInput {
+    Select(usize),
+    HoldUse,
+    Stop { restore: Option<usize> },
+}
+
+impl Meal {
+    pub fn new(original: usize, food: &Food, level: i32, now_ms: u64) -> Self {
+        Self {
+            original,
+            slot: food.slot,
+            item: food.item.clone(),
+            level,
+            started_ms: now_ms,
+            armed: false,
+        }
+    }
+
+    /// Selection gets a separate observation before use is held. A changed
+    /// selected slot after arming belongs to the player and is never restored.
+    pub fn input(
+        &mut self,
+        selected: usize,
+        level: i32,
+        running: bool,
+        usable: bool,
+        now_ms: u64,
+    ) -> MealInput {
+        if level > self.level
+            || level >= 20
+            || !running
+            || !usable
+            || (self.armed && selected != self.slot)
+            || now_ms.saturating_sub(self.started_ms) > EAT_TIMEOUT_MS
+        {
+            return MealInput::Stop {
+                restore: (selected == self.slot).then_some(self.original),
+            };
+        }
+        if !self.armed {
+            self.armed = selected == self.slot;
+            return MealInput::Select(self.slot);
+        }
+        MealInput::HoldUse
+    }
+}
 /// Foods with an effect nobody wants from a task: poison, hunger, nausea, teleporting, or
 /// a rare and valuable item that is not worth a snack.
 pub fn avoid(item: &str) -> bool {
@@ -107,6 +167,35 @@ pub fn choose_healing(foods: &[Food], level: i32, heal: bool) -> Option<&Food> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_meal_waits_for_selection_and_yields_to_manual_slot_changes() {
+        let snack = food(3, "minecraft:bread", 5);
+        let mut meal = Meal::new(0, &snack, 12, 100);
+        assert_eq!(meal.input(0, 12, true, true, 101), MealInput::Select(3));
+        assert_eq!(meal.input(3, 12, true, true, 150), MealInput::Select(3));
+        assert_eq!(meal.input(3, 12, true, true, 200), MealInput::HoldUse);
+        assert_eq!(
+            meal.input(4, 12, true, true, 201),
+            MealInput::Stop { restore: None }
+        );
+    }
+
+    #[test]
+    fn a_meal_releases_on_completion_interrupt_replacement_and_timeout() {
+        let snack = food(3, "minecraft:bread", 5);
+        for (level, running, usable, elapsed) in [
+            (17, true, true, 200),
+            (12, false, true, 200),
+            (12, true, false, 200),
+            (12, true, true, 4101),
+        ] {
+            let mut meal = Meal::new(0, &snack, 12, 100);
+            assert_eq!(
+                meal.input(3, level, running, usable, elapsed),
+                MealInput::Stop { restore: Some(0) }
+            );
+        }
+    }
     #[test]
     fn food_waits_until_every_hunger_point_fits() {
         let foods = vec![food(0, "minecraft:cooked_beef", 8)];

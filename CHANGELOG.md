@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+- Share the Auto Eat input controller across native adapters and test selection, manual interruption, stack replacement and timeout handling.
+
 - Flush pending chat history and native stores from the Sunrise client shutdown event.
 
 - Use Sunrise login and logout events for session cleanup, including same-server reconnects and disconnects before a player exists.

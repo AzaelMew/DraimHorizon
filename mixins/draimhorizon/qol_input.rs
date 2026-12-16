@@ -51,12 +51,8 @@ enum Tool {
 }
 
 struct Meal {
-    original: usize,
-    slot: usize,
-    item: String,
-    level: i32,
+    input: crate::game::claim_borders_auto_eat::Meal,
     since: Instant,
-    armed: bool,
 }
 
 static MEAL: Mutex<Option<Meal>> = Mutex::new(None);
@@ -328,9 +324,9 @@ fn auto_eat(game: &mut Game<'_>) -> bool {
     if let Some(m) = meal.as_mut() {
         // Inventory/server updates can replace the stack after selection. Recheck it and
         // the allowlist before holding use so a pending meal cannot consume another item.
-        let still_usable = slot_stack(game, m.slot).is_some_and(|stack| {
+        let still_usable = slot_stack(game, m.input.slot).is_some_and(|stack| {
             stack.count > 0
-                && stack.item.as_ref() == m.item
+                && stack.item.as_ref() == m.input.item
                 && eat::allowed(&stack.item, &allowed)
                 && game
                     .res
@@ -339,27 +335,29 @@ fn auto_eat(game: &mut Game<'_>) -> bool {
                     .and_then(|item| stack_nutrition(stack, item.food))
                     .is_some_and(|nutrition| eat::eligible(nutrition, level, heal))
         });
-        let done = level > m.level
-            || level >= 20
-            || !running
-            || !still_usable
-            || (m.armed && game.selected != m.slot)
-            || m.since.elapsed() > Duration::from_millis(eat::EAT_TIMEOUT_MS);
-        if done {
-            if game.selected == m.slot {
-                game.selected = m.original;
+        match m.input.input(
+            game.selected,
+            level,
+            running,
+            still_usable,
+            m.since.elapsed().as_millis() as u64,
+        ) {
+            eat::MealInput::Stop { restore } => {
+                if let Some(slot) = restore {
+                    game.selected = slot;
+                }
+                *meal = None;
+                return false;
             }
-            *meal = None;
-            return false;
+            eat::MealInput::Select(slot) => {
+                game.selected = slot;
+            }
+            eat::MealInput::HoldUse => {
+                let physical = game.right;
+                state(|s| s.use_restore = Some(physical));
+                game.right = true;
+            }
         }
-        if !m.armed {
-            m.armed = game.selected == m.slot;
-            game.selected = m.slot;
-            return true;
-        }
-        let physical = game.right;
-        state(|s| s.use_restore = Some(physical));
-        game.right = true;
         return true;
     }
     if !running || !eat::hungry(level, true) {
@@ -403,12 +401,8 @@ fn auto_eat(game: &mut Game<'_>) -> bool {
         return false;
     }
     *meal = Some(Meal {
-        original: game.selected,
-        slot: food.slot,
-        item: food.item,
-        level,
+        input: eat::Meal::new(game.selected, &food, level, 0),
         since: Instant::now(),
-        armed: false,
     });
     game.selected = food.slot;
     true
