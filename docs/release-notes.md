@@ -2,7 +2,9 @@
 
 ### Sunrise Auto Eat and Auto Tools
 
-The test preview uses public Sunrise input, inventory and item-component APIs for these helpers.
+Sunrise uses public input, inventory and item-component APIs for these helpers.
+The test preview provides the installable package; the full profile still needs
+the remaining native adapters to compile.
 Enter `/horizonhelpers` for help. They require experimental-feature consent, recorded by
 `/horizonhelpers accept`. Review the help before accepting. They can select items, swap
 inventory slots and hold use while eating.

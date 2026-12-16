@@ -58,7 +58,7 @@ impl Hooks for Mod {
         }
         public_relay::tick(host);
         public_inventory_helpers::tick(host);
-        if TEST_PREVIEW { public_player_helpers::tick(host); }
+        public_player_helpers::tick(host);
         public_chat::tick(&*host);
         if !TEST_PREVIEW { public_claims_memory::tick(host); }
         public_outgoing::tick(host);
@@ -99,11 +99,11 @@ impl Hooks for Mod {
     }
 
     fn client_pick(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientPickEvent<'_>) {
-        if TEST_PREVIEW { public_player_helpers::pick(host, event); }
+        public_player_helpers::pick(host, event);
     }
 
     fn key_mapping_pre(&self, host: &mut dyn ClientHost, event: &mut mod_api::KeyMappingPreEvent<'_>) -> mod_api::Flow {
-        if TEST_PREVIEW && event.pressed { public_player_helpers::manual_press(host, event.mapping); }
+        if event.pressed { public_player_helpers::manual_press(host, event.mapping); }
         mod_api::Flow::Continue
     }
 
@@ -247,7 +247,7 @@ impl Hooks for Mod {
         camera_zoom::turn(host, &mut event.x, &mut event.y);
     }
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
-        if TEST_PREVIEW { public_player_helpers::frame(host); }
+        public_player_helpers::frame(host);
         frame_bridge::tick(&*host);
         camera_zoom::frame(&*host, event.elapsed);
     }
