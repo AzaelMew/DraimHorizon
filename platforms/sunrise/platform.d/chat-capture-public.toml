@@ -8,10 +8,6 @@ reason = "server lines reach the public chat, claim, trust and memory owners thr
 drop = true
 reason = "public_chat captures server lines and chat-local captures client notices"
 
-[injection.chat-capture-player]
-drop = true
-reason = "public_chat captures player lines through client_chat_received"
-
 [injection.chat-local]
 kind = "HEAD"
 target = "sunrise_client_render::chat::Chat::add"

@@ -189,14 +189,15 @@ class FlatPackageTests(unittest.TestCase):
                 self.assertIn("inventory-search-highlight", hooks)
                 self.assertIn("inventory-search", modules)
                 continue
-            self.assertIn("inventory-search-highlight", hooks)
+            for hook in ("inventory-search-highlight", "inventory-tools-below-items", "inventory-open", "inventory-entity", "inventory-block"):
+                self.assertNotIn(hook, hooks)
             self.assertIn("inventory-search", modules)
-            self.assertIn("inventory-tools-below-items", hooks)
             self.assertIn("inventory-sort-view", modules)
             for row in native["mixin"]:
-                if "helper" in row and row["id"] != "inventory-search-highlight":
+                if "helper" in row:
                     source = (package["project"] / row["helper"]).read_text(encoding="utf-8")
                     self.assertNotIn("claim_borders_inventory_search_view::", source, row["id"])
+                    self.assertNotIn("claim_borders_inventory_sort_view::", source, row["id"])
 
     def test_public_chat_drawing_keeps_capture_and_input_native_until_they_are_ported(self):
         for platform, package in self.each():
@@ -204,7 +205,7 @@ class FlatPackageTests(unittest.TestCase):
             self.assertEqual("chat-cards" in hooks, platform == "horizon")
             self.assertEqual("chat-nickname-completion" in hooks, platform == "horizon")
             self.assertEqual("chat-input-layout" in hooks, platform == "horizon")
-            self.assertIn("chat-capture", hooks)
+            self.assertEqual("chat-capture" in hooks, platform == "horizon")
 
     def test_invisible_entity_removal_is_sunrise_only_and_does_not_touch_saved_preferences(self):
         for platform, package in self.each():
@@ -266,10 +267,10 @@ class FlatPackageTests(unittest.TestCase):
             modules = {row["id"]: row for row in native["module"]}
             hooks = {row["id"]: row for row in native["mixin"]}
             for name in ("clickthrough-remote", "clickthrough-local"):
-                self.assertIn(name, hooks)
+                self.assertEqual(name in hooks, platform == "horizon")
             view = (package["project"] / modules["clickthrough-view"]["source"]).read_text(encoding="utf-8")
-            hook = (package["project"] / hooks["clickthrough-remote"]["helper"]).read_text(encoding="utf-8")
             if platform == "horizon":
+                hook = (package["project"] / hooks["clickthrough-remote"]["helper"]).read_text(encoding="utf-8")
                 self.assertIn("fn protect_vines(", view)
                 self.assertIn("clickthrough-model", modules)
                 self.assertIn("::protect_vines(", hook)
@@ -277,8 +278,6 @@ class FlatPackageTests(unittest.TestCase):
                 self.assertNotIn("fn protect_vines(", view)
                 self.assertNotIn("claim_borders_block_protection::cancel", view)
                 self.assertNotIn("clickthrough-model", modules)
-                self.assertNotIn("::protect_vines(", hook)
-                self.assertIn("claim_borders_clickthrough_view::remote(", hook)
                 self.assertTrue((package["project"] / "src/block_protection.rs").is_file())
                 self.assertIn("fn remote(", view)
                 self.assertIn("fn local(", view)

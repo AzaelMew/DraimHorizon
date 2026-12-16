@@ -51,18 +51,6 @@ bindings = [
   { name = "content", ty = "&sunrise_client::text::Text", value = "&content" },
   { name = "source", ty = "sunrise_client::chat::ChatSource", value = "source" },
 ]
-# show_queued_chat's body uses serde_json::json!, which a call-site row cannot patch; its player
-# lines pass chat_received (system = false) just before they are recorded.
-[injection.chat-capture-player]
-target = "sunrise_client::game::remote::chat_received::Game<'_>::chat_received"
-kind = "RETURN"
-helper = "sunrise/chat_capture_player_hook.rs"
-bindings = [
-  { name = "value", ty = "bool", value = "$value" },
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "system", ty = "bool", value = "system" },
-  { name = "line", ty = "&sunrise_client::text::Text", value = "&*line" },
-]
 # Sunrise's draw_inventory returns whether the inventory painter ran.
 [injection.live-commerce-inventory]
 helper = "sunrise/commerce_inventory_hook.rs"
