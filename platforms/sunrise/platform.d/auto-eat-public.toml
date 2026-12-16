@@ -1,0 +1,11 @@
+# The native input adapter and public Hooks must use the same meal controller.
+# Input acceptance hooks remain until the public adapter covers all their work.
+[module_override.auto-eat]
+to_crate = true
+reason = "share consent, food selection and meal input decisions with public adapters"
+
+[[module]]
+id = "public-auto-eat"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_auto_eat"
+source = "public_state/auto_eat.rs"
