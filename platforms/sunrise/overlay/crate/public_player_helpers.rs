@@ -121,7 +121,9 @@ fn use_down(host: &mut dyn ClientHost, down: bool) -> bool {
 }
 pub fn cancel(host: &mut dyn ClientHost) {
     let (own, meal, held) = state(|s| (s.owner, s.meal.take(), std::mem::take(&mut s.use_owned)));
-    if own.is_some() && owner(host) == own {
+    let same_player = own.is_some_and(|own| host.local_player().is_some_and(|p|
+        p.uuid() == own.uuid && p.entity().epoch().get() == own.epoch));
+    if same_player {
         if held && !physical(host, "key.use") { let _ = use_down(host, false); }
         if let Some(meal) = meal {
             let selected = host.local_player().and_then(|p| p.selected_slot(host));
@@ -264,7 +266,8 @@ pub fn tick(host: &mut dyn ClientHost) {
     let choices: Vec<_> = (0..36).filter_map(food).collect();
     if let Some(food) = eat::choose_healing(&choices, level.level, heal) {
         if food.slot >= 9 { swap(host, own, &stacks, food.slot, selected, 1000); return; }
-        if host.select_hotbar_slot(food.slot as u8).is_ok() {
+        if owner(host) == Some(own) && items(host, own).as_ref() == Some(&stacks)
+            && host.select_hotbar_slot(food.slot as u8).is_ok() {
             state(|s| s.meal = Some(Meal { model: eat::Meal::new(selected, food, level.level, 0), since: Instant::now() }));
         }
     }
@@ -307,7 +310,7 @@ mod tests {
 
 pub fn pick(host: &mut dyn ClientHost, event: &mod_api::ClientPickEvent<'_>) {
     use mod_api::HostBlockStates as _;
-    if !playing(host) || busy() || !physical(host, "key.attack") || logical(host, "key.use") { return; }
+    if !playing(host) || busy() || !logical(host, "key.attack") || logical(host, "key.use") { return; }
     let Some(prefs) = state(|s| s.ready.then(|| s.prefs.clone())) else { return; };
     if !prefs.tools { return; }
     let Some(own) = owner(host) else { return; };
@@ -335,6 +338,9 @@ pub fn pick(host: &mut dyn ClientHost, event: &mod_api::ClientPickEvent<'_>) {
         candidates.iter().any(|(i, f)| i == slot && (!fresh || *f))
     });
     let Some(slot) = order(true).or_else(|| order(false)) else { return; };
-    if slot < 9 { let _ = host.select_hotbar_slot(slot as u8); }
+    if slot < 9 && owner(host) == Some(own) && items(host, own).as_ref() == Some(&stacks)
+        && host.local_player().and_then(|p| p.selected_slot(host)) == Some(selected) {
+        let _ = host.select_hotbar_slot(slot as u8);
+    }
     else { swap(host, own, &stacks, slot, selected, 250); }
 }
