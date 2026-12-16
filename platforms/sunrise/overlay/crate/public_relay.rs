@@ -23,7 +23,6 @@ fn family(body: &str) -> Option<&'static str> {
         ("[DHO1] ", "claim observations"),
         ("[DHS1] ", "schematic previews"),
         ("[DHF1] ", "found seed-map points"),
-        (crate::patting::PREFIX, "pats"),
     ]
     .into_iter()
     .find(|(prefix, _)| body.starts_with(prefix))
@@ -57,6 +56,10 @@ impl RelayHost for PublicSession<'_> {
     ) -> bool {
         if !crate::TEST_PREVIEW && body.starts_with("[DHC1] ") {
             crate::public_claims_memory::receive(&*self.0, peer, body, tab, single);
+            return true;
+        }
+        if body.starts_with(crate::patting::PREFIX) {
+            crate::public_pat::receive(peer, body, tab);
             return true;
         }
         let Some(name) = family(body) else {
@@ -188,10 +191,7 @@ mod tests {
     #[test]
     fn feature_frames_are_recognised_and_party_frames_are_not() {
         assert_eq!(family("[DHO1] {}"), Some("claim observations"));
-        assert_eq!(
-            family(&format!("{}x", crate::patting::PREFIX)),
-            Some("pats")
-        );
+        assert_eq!(family(&format!("{}x", crate::patting::PREFIX)), None);
         assert_eq!(family(&format!("{}[\"i\"]", party::PREFIX)), None);
     }
 }

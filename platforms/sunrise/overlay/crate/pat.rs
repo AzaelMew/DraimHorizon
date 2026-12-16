@@ -103,6 +103,35 @@ pub fn humanoid(event: &mut mod_api::HumanoidSetupAnimEvent<'_>) {
     }
 }
 
+const SEEN_MAX: usize = 128;
+static SEEN: Mutex<Vec<(String, u32)>> = Mutex::new(Vec::new());
+
+/// A player model drawn this session: its profile name and entity id, newest first.
+pub fn record(name: &str, id: u32) {
+    let Ok(mut seen) = SEEN.try_lock() else {
+        return;
+    };
+    if seen.first().is_some_and(|(n, i)| *i == id && n == name) {
+        return;
+    }
+    seen.retain(|(n, _)| !n.eq_ignore_ascii_case(name));
+    seen.insert(0, (name.to_owned(), id));
+    seen.truncate(SEEN_MAX);
+}
+
+/// The entity id of the last drawn model of a player.
+pub fn seen(name: &str) -> Option<u32> {
+    SEEN.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .find(|(n, _)| n.eq_ignore_ascii_case(name))
+        .map(|(_, id)| *id)
+}
+
+pub fn forget() {
+    SEEN.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 // The render callback sees the player's UUID, but no private game state.
 static HAND: Mutex<Option<(u128, bool, crate::patting::Pose)>> = Mutex::new(None);
 
@@ -137,6 +166,22 @@ mod tests {
             weight: 1.0,
             rotation: [rotation, 0.0, 0.0],
         }
+    }
+
+    #[test]
+    fn a_player_name_maps_to_its_latest_drawn_entity() {
+        forget();
+        record("Alex", 7);
+        record("Sam", 8);
+        record("alex", 9);
+        assert_eq!(seen("ALEX"), Some(9));
+        assert_eq!(seen("Sam"), Some(8));
+        for id in 0..200 {
+            record(&format!("P{id}"), id);
+        }
+        assert_eq!(seen("Sam"), None);
+        forget();
+        assert_eq!(seen("P199"), None);
     }
 
     #[test]

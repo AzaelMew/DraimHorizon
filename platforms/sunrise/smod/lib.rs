@@ -75,6 +75,7 @@ impl Hooks for Mod {
         public_trust::tick(host);
         public_typed::tick(host);
         public_server_ui::tick(&*host);
+        public_pat::tick(host);
         public_click::tick(host);
     }
 
@@ -267,6 +268,7 @@ impl Hooks for Mod {
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
         public_click::frame(host);
         public_server_ui::frame();
+        public_pat::frame();
         public_player_helpers::frame(host);
         frame_bridge::tick(&*host);
         camera_zoom::frame(&*host, event.elapsed);
@@ -336,7 +338,10 @@ impl Hooks for Mod {
         }
     }
     fn render_player_pre(&self, host: &dyn ClientHost, event: &mut mod_api::RenderPlayerPreEvent<'_>) -> mod_api::Flow {
-        if host.on("draimhorizon") { pat::begin_player(event.player.id, event.who.local); }
+        if host.on("draimhorizon") {
+            pat::record(event.who.name, event.player.id);
+            pat::begin_player(event.player.id, event.who.local);
+        }
         else { pat::end_player(); }
         mod_api::Flow::Continue
     }
@@ -411,7 +416,7 @@ impl Hooks for Mod {
         public_outgoing::reset();
         public_translation_editor::reset();
         public_menu::reset();
-        pat::end_frame(); pat::publish_hand(None);
+        pat::end_frame(); pat::publish_hand(None); pat::forget();
     }
 }
 

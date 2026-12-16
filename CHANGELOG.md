@@ -20,6 +20,8 @@
 
 - Open the Sunrise waypoint editor at the player's position with the waypoint key, as on Horizon.
 
+- Pat players on Sunrise through the public API: the Pat key, the aimed player, relay pat events with their trust and distance checks, and the first- and third-person arms.
+
 ## 1.3.1
 
 - Audit the five Sunrise chat capture and outgoing translation callbacks against the pinned public API and record why each remains a full-package gate.
