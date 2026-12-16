@@ -8,7 +8,9 @@
 
 - Observe typed Sunrise chat commands through the chat input and the public Enter key, retiring `outgoing-translation`: typed whispers are translated publicly, typed teleport, trust and `/claims` commands reach their public owners, auto-trust runs on the public path and `/claimborders` actions are public. Fix the keypad Enter key name.
 
-- Remove from Sunrise only the features its public API cannot replace: chat validation-error capture, remote clickthrough, the villager trade click and action-bar claim observations. Horizon keeps them. 25 native callbacks remain.
+- Remove from Sunrise only the features its public API cannot replace: chat validation-error capture, remote clickthrough, the villager trade click and action-bar claim observations. Horizon keeps them.
+
+- Capture Sunrise client chat notices through the replaceable `Chat::add` and retire the `chat`, `chat-capture` and `chat-capture-player` callbacks, whose server and player lines already reach the public chat. 22 native callbacks remain.
 
 ## 1.3.1
 

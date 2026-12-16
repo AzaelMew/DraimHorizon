@@ -22,5 +22,10 @@ work. The keypad Enter key is recognised.
 
 The Sunrise public API cannot replace four features, so the Sunrise build drops them:
 chat validation-error capture, remote clickthrough, the villager trade click and
-action-bar claim observations. Horizon keeps them. The full package still has 25
-native callbacks to replace; see `platforms/sunrise/dev-migration.md`.
+action-bar claim observations. Horizon keeps them.
+
+### Sunrise chat capture
+
+The client's own chat notices now reach the chat feed through a public chat hook, so the
+three native chat capture callbacks are retired. The full package still has 22 native
+callbacks to replace; see `platforms/sunrise/dev-migration.md`.
