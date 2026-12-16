@@ -81,7 +81,7 @@ fn items(host: &dyn ClientHost, own: Owner) -> Option<Vec<Option<ItemStack>>> {
     (0..36).map(|i| own.menu.slot(host, if i < 9 { i + 36 } else { i })).collect()
 }
 fn component(host: &dyn ClientHost, stack: &ItemStack, name: &str) -> Option<Tag> {
-    ItemResource::of(stack).value(host, &mod_api::ComponentId::new(name).ok()?)
+    ItemResource::of(stack).value(host, &mod_api::ComponentId::new(name)?)
 }
 fn number(host: &dyn ClientHost, stack: &ItemStack, name: &str) -> u32 {
     match component(host, stack, name) { Some(Tag::Int(n)) => n.max(0) as u32, _ => 0 }
@@ -237,10 +237,9 @@ pub fn tick(host: &mut dyn ClientHost) {
     let Some(prefs) = state(|s| s.ready.then(|| s.prefs.clone())) else { return; };
     let Some(player) = host.local_player() else { return; };
     let (Some(level), Some(selected), Some(stacks)) = (player.food(host), player.selected_slot(host), items(host, own)) else { return; };
-    let heal = prefs.heal && {
-        let body = player.living();
+    let heal = prefs.heal && host.living(player.entity()).is_some_and(|body| {
         body.health(host).zip(body.max_health(host)).is_some_and(|(h, max)| eat::injured(h, f64::from(max)))
-    };
+    });
     let food = |slot: usize| {
         let stack = stacks.get(slot)?.as_ref()?;
         let id = stack.item().id(host)?;
@@ -336,7 +335,7 @@ pub fn pick(host: &mut dyn ClientHost, event: &mod_api::ClientPickEvent<'_>) {
             candidates.push((slot, max == 0 || u64::from(left) * 5 >= u64::from(max)));
         }
     }
-    let order = |fresh| std::iter::once(selected).chain(0..36).find(|slot| {
+    let order = |fresh: bool| std::iter::once(selected).chain(0..36).find(|slot| {
         candidates.iter().any(|(i, f)| i == slot && (!fresh || *f))
     });
     let Some(slot) = order(true).or_else(|| order(false)) else { return; };

@@ -532,7 +532,8 @@ class ClientCommandUsageTests(unittest.TestCase):
 
     def test_every_shared_command_has_exactly_one_usage(self):
         shared = re.findall(r'"([a-z]+)"', self.SHARED.split("]")[0])
-        self.assertEqual(sorted(u.split()[0] for u in self.usages()), sorted(shared))
+        # Sunrise-only helper configuration is independent of the shared native commands.
+        self.assertEqual(sorted(u.split()[0] for u in self.usages()), sorted([*shared, "horizonhelpers"]))
 
     def test_usages_follow_the_grammar_of_the_client_command_tree(self):
         for usage in self.usages():
@@ -547,7 +548,8 @@ class ClientCommandUsageTests(unittest.TestCase):
         lines = ["r", "r hello", "r hello there  world", "reply hi", "reply", "party", "party invite Name",
                  "party accept Name", "friend", "friend add Name", "wp", "wp add #ff0000 Home", "waypoint list",
                  "horizonmenu", "claimborders", "claimborders refresh",
-                 "claimborders menu"]
+                 "claimborders menu", "horizonhelpers", "horizonhelpers food add",
+                 "horizonhelpers inventory on", "horizonhelpers tools off"]
         for line in lines:
             self.assertTrue(usage_accepts(usages[line.split()[0]], line), line)
 
