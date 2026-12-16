@@ -172,4 +172,19 @@ mod tests {
             assert!(autoclick::rate(c.choice.rate) <= 20);
         }
     }
+
+    #[test]
+    fn hold_mode_stays_down_without_bursting_and_suspends_at_screens() {
+        let mut c = Controller::new((1, 2), false);
+        c.choice.enabled = true;
+        c.choice.rate = (autoclick::RATES.len() - 1) as u8;
+        assert_eq!(c.pulse(true, false, 0), Some(false));
+        assert!(c.down);
+        assert_eq!(c.pulse(true, false, 1), None);
+        assert!(c.down);
+        assert_eq!(c.pulse(true, false, 900), Some(false));
+        assert_eq!(c.pulse(true, false, 901), None);
+        c.pulse(false, false, 902);
+        assert!(!c.down);
+    }
 }

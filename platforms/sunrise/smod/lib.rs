@@ -59,6 +59,7 @@ impl Hooks for Mod {
         }
         public_relay::tick(host);
         public_inventory_helpers::tick(host);
+        public_click::release(host);
         public_player_helpers::tick(host);
         public_schematic_keys::tick(host);
         public_chat::tick(&*host);

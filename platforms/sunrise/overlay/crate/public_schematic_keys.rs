@@ -3,7 +3,7 @@ use crate::schematic_places as model;
 use mod_api::ClientHost;
 use std::{io::Read, path::PathBuf, sync::{Mutex, mpsc}};
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Places {
     pub loaded: bool,
     pub list: Vec<model::Placement>,
@@ -53,8 +53,10 @@ pub fn with_places<T>(path: PathBuf, raw: Option<String>, f: impl FnOnce(&mut Pl
                 Err(e) => s.error = Some(e),
             }
         }
-        s.revision = s.revision.wrapping_add(1);
-        f(&mut s.places)
+        let before = s.places.clone();
+        let result = f(&mut s.places);
+        if s.places != before { s.revision = s.revision.wrapping_add(1); }
+        result
     })
 }
 const KEYS: [&str; 10] = [
