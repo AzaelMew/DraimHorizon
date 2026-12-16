@@ -2,6 +2,8 @@
 
 ## 1.3.0
 
+- Restore Sunrise preview Auto Eat and Auto Tools using public item components, predicted inventory swaps, hotbar selection and input mappings.
+
 - Share the Auto Eat input controller across native adapters and test selection, manual interruption, stack replacement and timeout handling.
 
 - Flush pending chat history and native stores from the Sunrise client shutdown event.

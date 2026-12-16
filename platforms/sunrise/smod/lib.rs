@@ -34,7 +34,8 @@ impl Hooks for Mod {
         self.connection_boundary();
     }
 
-    fn client_player_logging_out(&self, _: &mut dyn ClientHost, _: &mut mod_api::ClientPlayerLoggingOutEvent) {
+    fn client_player_logging_out(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientPlayerLoggingOutEvent) {
+        public_player_helpers::cancel(host);
         self.connection_boundary();
     }
 
@@ -57,6 +58,7 @@ impl Hooks for Mod {
         }
         public_relay::tick(host);
         public_inventory_helpers::tick(host);
+        if TEST_PREVIEW { public_player_helpers::tick(host); }
         public_chat::tick(&*host);
         if !TEST_PREVIEW { public_claims_memory::tick(host); }
         public_outgoing::tick(host);
@@ -67,7 +69,7 @@ impl Hooks for Mod {
         public_map::tick(host);
         public_minimap::tick(host);
         public_teleport::tick(host);
-        if TEST_PREVIEW { public_click::tick(host); }
+        if TEST_PREVIEW && !public_player_helpers::busy() { public_click::tick(host); }
         // Keep the native trust controller authoritative until typed /untrust is observable.
         // Running the public sender too could regrant deliberately revoked access.
     }
@@ -94,6 +96,10 @@ impl Hooks for Mod {
     fn interaction_key_mapping_triggered(&self, host: &mut dyn ClientHost,
         event: &mut mod_api::InteractionKeyMappingTriggeredEvent) -> mod_api::Flow {
         public_block_protection::interaction(&*host, event)
+    }
+
+    fn client_pick(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientPickEvent<'_>) {
+        if TEST_PREVIEW { public_player_helpers::pick(host, event); }
     }
 
     fn client_chat_received(
@@ -354,6 +360,7 @@ impl Hooks for Mod {
     }
 
     fn client_level_unload(&self, host: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
+        public_player_helpers::cancel(host);
         seed_world::reset();
         public_click::reset();
         frame_bridge::reset();
