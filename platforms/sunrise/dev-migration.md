@@ -46,7 +46,7 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 17 retained rows remain.
+After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 13 retained rows remain.
 The owner removed the /ah and /market tools from Sunrise on 2026-12-16, retiring `live-commerce-inventory`;
 economy preferences remain for the custom Tab list, sidebar hiding and quiet replies. `clickthrough-local`
 is retired because the Sunrise client never calls `use_item_as_player`: single player uses the remote path.
@@ -72,6 +72,12 @@ decorations outline matches, and the screen draw outlines visible slots of unreg
 `public_pat` owns the pat gesture: the `pat` key mapping, the crosshair player (matched by name in the tab
 list), relay pat frames (`deliver_feature`) and per-frame arm poses. Remote arms and sender distance use the
 entity id recorded for a player name in `render_player_pre`. The quick waypoint key opens the public editor.
+`public_inventory_sort` owns the inventory tools: buttons and the editor in `screen_render_post`, input through
+the screen hooks, and runs on the client tick with `MenuRef::click` pickups over `slot_kinds` player and storage
+slots, prechecked with `slot_gives` and `slot_holds`. Storage provenance pairs the Use interaction target
+(block or storage vehicle) with the opened menu kind, retiring `inventory-open`, `inventory-entity`,
+`inventory-block` and `inventory-tools-below-items`. The editor omits the frame and sign rows, since Sunrise
+has no clickthrough.
 The Options entry uses a registered `open_menu` toggle consumed by the public tick. This replaces `menu-options-click`.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling

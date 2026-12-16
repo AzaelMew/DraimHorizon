@@ -43,5 +43,13 @@ Sunrise, together with the server tick rate. The cards stack beside the minimap.
 ### Sunrise 3D claim borders
 
 Opt-in 3D claim borders for your own and friends' claims now draw on Sunrise. Inventory
-search outlines come from the public item decorations and the visible menu slots. The full package still has 17 native
-callbacks to replace; see `platforms/sunrise/dev-migration.md`.
+search outlines come from the public item decorations and the visible menu slots.
+
+### Sunrise inventory sorting
+
+The sort, top-up, restock and move-all buttons, middle-click sorting and the sort editor
+now work on Sunrise with the same saved settings. Clicks are ordinary pickups, checked
+against the slot rules before they are sent and stopped if the contents change. Storage
+buttons appear after you open a chest, barrel, shulker box, hopper, dispenser, dropper or
+storage vehicle yourself, or after you allow a server menu in the editor. The full package
+still has 13 native callbacks to replace; see `platforms/sunrise/dev-migration.md`.

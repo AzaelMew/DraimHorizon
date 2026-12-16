@@ -59,6 +59,7 @@ impl Hooks for Mod {
         }
         public_relay::tick(host);
         public_inventory_helpers::tick(host);
+        public_inventory_sort::tick(host);
         public_click::release(host);
         public_player_helpers::tick(host);
         public_schematic_keys::tick(host);
@@ -101,6 +102,7 @@ impl Hooks for Mod {
 
     fn interaction_key_mapping_triggered(&self, host: &mut dyn ClientHost,
         event: &mut mod_api::InteractionKeyMappingTriggeredEvent) -> mod_api::Flow {
+        public_inventory_sort::interaction(&*host, event.key, event.cancelled);
         public_block_protection::interaction(&*host, event)
     }
 
@@ -160,6 +162,7 @@ impl Hooks for Mod {
         public_inventory_helpers::reset();
         public_chat_view::screen_shown(event.screen, true);
         public_inventory_search::shown(host, event.screen);
+        public_inventory_sort::shown(host, event.screen);
         if event.screen.id == "chat" && host.on("draimhorizon") {
             public_outgoing::layout_input(event.screen, event.widgets);
         }
@@ -171,12 +174,14 @@ impl Hooks for Mod {
         public_translation_editor::closing(event.screen);
         public_menu::closing(event.screen);
         public_inventory_search::closing(event.screen);
+        public_inventory_sort::closing(event.screen);
     }
     fn screen_mouse_scrolled_pre(
         &self,
         host: &mut dyn ClientHost,
         event: &mut ScreenMouseScrolledPreEvent<'_>,
     ) -> mod_api::Flow {
+        if event.screen.id == "inventory" && public_inventory_sort::editing() { return mod_api::Flow::Cancel; }
         if public_map::scrolled(&*host, event.screen, event.scroll[1]) {
             return mod_api::Flow::Cancel;
         }
@@ -196,6 +201,7 @@ impl Hooks for Mod {
     ) -> mod_api::Flow {
         if public_map::pressed(host, event.screen, event.button) { return mod_api::Flow::Cancel; }
         if public_inventory_search::pressed(&*host, event.screen, event.button) { return mod_api::Flow::Cancel; }
+        if public_inventory_sort::pressed(&*host, event.screen, event.button, event.modifiers) { return mod_api::Flow::Cancel; }
         if public_translation_editor::pressed(host, event.screen, event.button) {
             return mod_api::Flow::Cancel;
         }
@@ -229,7 +235,8 @@ impl Hooks for Mod {
         event: &mut mod_api::ScreenMouseButtonReleasedPreEvent<'_>,
     ) -> mod_api::Flow {
         if public_map::released(&*host, event.screen, event.button)
-            || public_inventory_search::released(&*host, event.screen, event.button) {
+            || public_inventory_search::released(&*host, event.screen, event.button)
+            || public_inventory_sort::released(event.button) {
             mod_api::Flow::Cancel
         } else {
             mod_api::Flow::Continue
@@ -330,6 +337,7 @@ impl Hooks for Mod {
             return;
         }
         public_inventory_search::draw(host, event.screen, event.draw);
+        public_inventory_sort::draw(host, event.screen, event.draw);
         // The outgoing-translation button on the chat screen.
         if event.screen.id == "chat" && host.on("draimhorizon") {
             public_chat_view::draw_on_screen(host, event.draw, |host, ui| {
@@ -360,6 +368,7 @@ impl Hooks for Mod {
         host: &mut dyn ClientHost,
         event: &mut ScreenCharTypedPreEvent<'_>,
     ) -> mod_api::Flow {
+        if event.screen.id == "inventory" && public_inventory_sort::editing() { return mod_api::Flow::Cancel; }
         if public_inventory_search::typed(&*host, event.screen, event.c, event.modifiers)
             || public_menu::typed(&*host, event.screen, event.c, event.modifiers) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
@@ -370,6 +379,7 @@ impl Hooks for Mod {
         if event.screen.id == "chat" && ((event.key == "key.keyboard.f" && event.modifiers & 2 != 0)
             || typed_commands::ENTER_KEYS.contains(&event.key)) { suggest::reset(); }
         if public_map::key(host, event.screen, event.key, event.modifiers)
+            || public_inventory_sort::key(&*host, event.screen, event.key, event.modifiers)
             || public_inventory_search::key(&*host, event.screen, event.key, event.modifiers)
             || public_menu::key(&*host, event.screen, event.key, event.modifiers)
             || public_typed::key(host, event.screen, event.key, event.repeat) { mod_api::Flow::Cancel }
@@ -404,6 +414,7 @@ impl Hooks for Mod {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
         public_inventory_search::reset();
+        public_inventory_sort::reset();
         public_inventory_helpers::reset();
         public_chat::level_unload();
         public_server_ui::reset();
