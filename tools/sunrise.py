@@ -390,13 +390,13 @@ def command_generate(args):
             module["file"] = stage_file
         module["file"] = module_destination(module["file"], platform)
         modules.append(module)
-    if PROFILE == "preview":
+    if S == "sunrise":
         preview = tomllib.loads((PLATFORM / "preview.toml").read_text(encoding="utf-8"))
         injections, modules = preview_rows(injections, modules, preview)
     manifest_out = dict(
         mod=manifest["mod"],
         compatibility=dict(horizon_revision=compat["revision"]),
-        crate=[] if PROFILE == "preview" else [{k: rename_crates(v) for k, v in c.items()} for c in manifest.get("crate", [])],
+        crate=[] if S == "sunrise" else [{k: rename_crates(v) for k, v in c.items()} for c in manifest.get("crate", [])],
         module=modules,
         injection=injections,
     )
@@ -741,7 +741,7 @@ def command_smod(args):
         sources[f"src/modules/{row['source']}"] = text
         row["source"] = f"src/modules/{row['source']}"
         modules.append(row)
-    if PROFILE != "preview":
+    if S != "sunrise":
         relay = inline_relay(generated / "relay_client" / "src")
         (out / "src" / "modules" / f"{RELAY}.rs").write_text(relay, encoding="utf-8")
         sources[f"src/modules/{RELAY}.rs"] = relay

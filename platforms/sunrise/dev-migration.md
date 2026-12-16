@@ -54,6 +54,9 @@ and tracked in [issue #97](https://github.com/DraimCiDo/DraimHorizon/issues/97).
 and `minimap.toml`. The public tick, screens and key mappings already own the J menu, map, minimap, HUD markers,
 relay, sidebar cards, ore highlight and keys; schematics, claim observations, native map extras and the native
 J menu screens are disabled. The public J menu replaces the Seed tab with Experiments.
+Every Sunrise profile now ships only the native rows selected in `preview.toml` (`frame-bridge`,
+`chat-nickname-suggestions` and their three modules); the shared native game modules and the inline relay
+module stay Horizon-only, since the launcher check compiles every shipped module and nothing public calls them.
 The owner removed the /ah and /market tools from Sunrise on 2026-12-16, retiring `live-commerce-inventory`;
 economy preferences remain for the custom Tab list, sidebar hiding and quiet replies. `clickthrough-local`
 is retired because the Sunrise client never calls `use_item_as_player`: single player uses the remote path.

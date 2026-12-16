@@ -26,7 +26,7 @@
 
 - Highlight ores in loaded chunks on Sunrise through the public API: the Experiments tab of the J menu, the ore key and through-wall outlines from chunk snapshots scanned off the game thread. Seed-based ore prediction is removed from Sunrise only, since its client has no public world generator. This retires `render`; 12 native callbacks remain.
 
-- Disable on Sunrise only the features its public API cannot carry, tracked in issue #97: schematics, claim observations from other players' land, native world map extras (mob/death layer, map waypoint editing, map art), the native J menu screens and the Seed tab. This drops the last 12 native callbacks; the Sunrise package has no rejected rows. Horizon and saved data are unchanged.
+- Disable on Sunrise only the features its public API cannot carry, tracked in issue #97: schematics, claim observations from other players' land, native world map extras (mob/death layer, map waypoint editing, map art), the native J menu screens and the Seed tab. This drops the last 12 native callbacks; the Sunrise package has no rejected rows and ships only the frame bridge and nickname suggestion native rows listed in `platforms/sunrise/preview.toml`, so the unused native game modules are no longer compiled by the launcher. Horizon and saved data are unchanged.
 
 ## 1.3.1
 

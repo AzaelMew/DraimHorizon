@@ -601,18 +601,8 @@ class SmodCheckTests(unittest.TestCase):
                 sunrise.command_smod(args)
                 full = tomllib.loads((out / "smod/draimhorizon/sunrise-mod.toml").read_text())
                 native = full["native"]
-                self.assertFalse({"connect", "disconnect", "map-flush-on-exit"} & {row["id"] for row in native["mixin"]})
-                reset = next(row for row in native["module"] if row["id"] == "session-reset")
-                project = out / "smod/draimhorizon"
-                cleanup = (project / reset["source"]).read_text()
-                self.assertIn("pub(super) fn claim_borders_reset()", cleanup)
-                self.assertIn("claim_borders_qol_input::reset()", cleanup)
-                self.assertIn("claim_borders_seed_found_view::reset()", cleanup)
-                shutdown = next(row for row in native["module"] if row["id"] == "session-flush")
-                flush = (project / shutdown["source"]).read_text()
-                for store in ("chat_view", "map_backend", "economy_client", "claim_observations_view", "seed_found_view"):
-                    self.assertIn(f"claim_borders_{store}::", flush)
-                self.assertFalse({"social-tick", "social-hud", "menu-render", "claim-map-image"} & {row["id"] for row in native["mixin"]})
+                self.assertEqual({row["id"] for row in native["mixin"]}, {"frame-bridge", "chat-nickname-suggestions"})
+                self.assertEqual({row["id"] for row in native["module"]}, {"frame-bridge-sample", "frame-bridge-ops", "nickname-session"})
                 self.assertIn("pub const TEST_PREVIEW: bool = false", (out / "smod/draimhorizon/src/lib.rs").read_text())
             with patch.object(sunrise, "OUT", out), patch.object(sunrise, "PROFILE", "preview"):
                 sunrise.command_smod(args)
@@ -626,7 +616,8 @@ class SmodCheckTests(unittest.TestCase):
                 self.assertEqual(preview["name"], "DraimHorizon Test Preview")
                 self.assertEqual({row["id"] for row in preview["native"]["mixin"]}, {"frame-bridge", "chat-nickname-suggestions"})
                 self.assertEqual({row["id"] for row in preview["native"]["module"]}, {"frame-bridge-sample", "frame-bridge-ops", "nickname-session"})
-                self.assertGreater(len(full["native"]["mixin"]), len(preview["native"]["mixin"]))
+                self.assertEqual(full["native"], preview["native"])
+                self.assertNotEqual(full["name"], preview["name"])
                 self.assertFalse(any(row["id"] in {"qol-input-before", "qol-input-after"} for row in full["native"]["mixin"]))
                 self.assertIn("pub const TEST_PREVIEW: bool = true", (out / "smod/draimhorizon/src/lib.rs").read_text())
                 for row in preview["native"]["module"]:
@@ -758,7 +749,7 @@ class SmodCheckTests(unittest.TestCase):
         ids = {m["id"] for m in manifest["native"]["mixin"]}
         # The engine minimap that claim-minimap filled is gone; the mod draws its own image.
         self.assertNotIn("claim-minimap", ids)
-        self.assertIn("minimap-scan", {m["id"] for m in manifest["native"]["module"]})
+        self.assertNotIn("minimap-scan", {m["id"] for m in manifest["native"]["module"]})
         self.assertNotIn("claim-map-image", ids)
         self.assertNotIn("src/smp_brand/handshake.rs", names)
         catalog = data.parent / "internals.json"
@@ -785,8 +776,7 @@ class SmodCheckTests(unittest.TestCase):
         rows = manifest["native"]["module"]
         self.assertTrue(rows)
         self.assertEqual([(row["id"], row["file"]) for row in rows if row["file"] not in files], [])
-        self.assertEqual(next(row["file"] for row in rows if row["id"] == sunrise.RELAY),
-                         "crates/sunrise-client-gameplay/src/game.rs")
+        self.assertNotIn(sunrise.RELAY, {row["id"] for row in rows})
 
     def test_a_package_for_another_build_is_refused_before_the_tool_compiles_it(self):
         compat = sunrise.target_compat()
