@@ -1,5 +1,11 @@
 # История версий
 
+## 1.3.2
+
+- Remove the /ah and /market tools (economy book, background market queries, commerce screen, market HUD and Trades key) from Sunrise only, retiring the `live-commerce-inventory` native callback. Horizon keeps them; economy preferences are preserved.
+
+- Retire the Sunrise `clickthrough-local` callback: Sunrise single player uses the remote interaction path, and its client never calls `use_item_as_player`.
+
 ## 1.3.1
 
 - Audit the five Sunrise chat capture and outgoing translation callbacks against the pinned public API and record why each remains a full-package gate.

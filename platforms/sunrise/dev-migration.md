@@ -46,7 +46,10 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility removal and implemented public replacements, 32 retained rows remain.
+After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 30 retained rows remain.
+The owner removed the /ah and /market tools from Sunrise on 2026-12-16, retiring `live-commerce-inventory`;
+economy preferences remain for the custom Tab list, sidebar hiding and quiet replies. `clickthrough-local`
+is retired because the Sunrise client never calls `use_item_as_player`: single player uses the remote path.
 The Options entry uses a registered `open_menu` toggle consumed by the public tick. This replaces `menu-options-click`.
 The same-name moved functions below are explicitly refused, not merely missing from the old crate.
 Paths here omit the common `sunrise_client_gameplay::game` prefix and the SDK receiver spelling

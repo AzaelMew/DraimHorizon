@@ -56,13 +56,12 @@ pub const USAGES: [&str; 10] = [
     ];
 
 /// (id, default key, label).
-const KEYS: [(&str, &str, &str); 18] = [
+const KEYS: [(&str, &str, &str); 17] = [
     (
         "ore_experiment",
         "key.keyboard.o",
         "Experiments: ore highlight",
     ),
-    ("trades", "key.keyboard.b", "DraimHorizons: Trades"),
     (
         "waypoint",
         "key.keyboard.x",
