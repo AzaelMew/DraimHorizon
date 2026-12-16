@@ -51,8 +51,7 @@ The sort, top-up, restock and move-all buttons, middle-click sorting and the sor
 now work on Sunrise with the same saved settings. Clicks are ordinary pickups, checked
 against the slot rules before they are sent and stopped if the contents change. Storage
 buttons appear after you open a chest, barrel, shulker box, hopper, dispenser, dropper or
-storage vehicle yourself, or after you allow a server menu in the editor. The full package
-still has 13 native callbacks to replace; see `platforms/sunrise/dev-migration.md`.
+storage vehicle yourself, or after you allow a server menu in the editor.
 
 ### Sunrise ore highlight
 
