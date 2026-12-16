@@ -102,6 +102,11 @@ impl Hooks for Mod {
         if TEST_PREVIEW { public_player_helpers::pick(host, event); }
     }
 
+    fn key_mapping_pre(&self, host: &mut dyn ClientHost, event: &mut mod_api::KeyMappingPreEvent<'_>) -> mod_api::Flow {
+        if TEST_PREVIEW && event.pressed { public_player_helpers::manual_press(host, event.mapping); }
+        mod_api::Flow::Continue
+    }
+
     fn client_chat_received(
         &self,
         host: &mut dyn ClientHost,

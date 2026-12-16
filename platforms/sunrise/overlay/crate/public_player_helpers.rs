@@ -137,6 +137,15 @@ pub fn frame(host: &mut dyn ClientHost) {
         cancel(host);
     }
 }
+pub fn manual_press(host: &mut dyn ClientHost, mapping: &str) {
+    if mapping != "key.attack" && mapping != "key.use" && !mapping.starts_with("key.hotbar.") { return; }
+    let release = mapping == "key.use" && state(|s| s.use_owned && s.owner.is_some_and(|own|
+        host.local_player().is_some_and(|p| p.uuid() == own.uuid && p.entity().epoch().get() == own.epoch)));
+    cancel(host);
+    // The physical press has not reached the logical mapping yet. Clear our
+    // hold first so the game's toggle handler applies this new press once.
+    if release { let _ = use_down(host, false); }
+}
 
 pub fn command(host: &mut dyn ClientHost, invocation: &mod_api::CommandInvocation) -> Option<i32> {
     let args = invocation.arguments.iter().find_map(|arg| match &arg.value {
@@ -242,7 +251,7 @@ pub fn tick(host: &mut dyn ClientHost) {
         cancel(host); return;
     }
     let Some(own) = actual else { return; };
-    let Some(prefs) = state(|s| s.ready.then(|| s.prefs.clone())) else { return; };
+    let Some(prefs) = state(|s| s.ready.then(|| s.prefs.clone())) else { cancel(host); return; };
     let Some(player) = host.local_player() else { return; };
     let (Some(level), Some(selected), Some(stacks)) = (player.food(host), player.selected_slot(host), items(host, own)) else { return; };
     let heal = prefs.heal && host.living(player.entity()).is_some_and(|body| {
