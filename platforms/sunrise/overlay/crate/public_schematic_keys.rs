@@ -1,7 +1,7 @@
 //! Public key edges share the selected placement with the native schematic menu.
 use crate::schematic_places as model;
 use mod_api::ClientHost;
-use std::{io::Read, path::PathBuf, sync::{Mutex, mpsc}};
+use std::{io::{Read, Write}, path::PathBuf, sync::{Mutex, mpsc}};
 
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Places {
@@ -174,7 +174,12 @@ pub fn tick(host: &mut dyn ClientHost) {
             state(|s| -> Result<(), String> {
                 if s.revision != revision { return Err("Placement edit superseded.".into()); }
                 let pending = path.with_extension(format!("{}.pending", std::process::id()));
-                std::fs::write(&pending, model::encode(&next.list)).map_err(|e| e.to_string())?;
+                let result = (|| {
+                    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&pending)?;
+                    file.write_all(model::encode(&next.list).as_bytes())?;
+                    file.sync_all()
+                })();
+                if let Err(e) = result { let _ = std::fs::remove_file(&pending); return Err(e.to_string()); }
                 if let Err(e) = std::fs::rename(&pending, &path) {
                     let _ = std::fs::remove_file(pending); return Err(e.to_string());
                 }

@@ -31,7 +31,24 @@ Open Options → Mods → DraimHorizon settings or use the gear in J to change l
 
 ### Sunrise preview Auto Click
 
-In J → Helpers choose left or right click and a pace from 1 to 15 clicks per second. Turn it on there or bind Auto Click in Controls. It starts off in each world. A screen, pause, resource reload or lost focus suspends pulses. This preview keeps choices in memory and leaves the saved native settings intact. Held mining and the native hold mode remain unavailable.
+In J → Helpers choose left or right click, a pace from 1 to 15 clicks per second,
+or hold mode. Turn it on there or bind Auto Click in Controls. It starts off in
+each world. A screen, pause, resource reload or lost focus suspends the mapping.
+Auto Eat has priority. Choices remain session-local; saved native settings are retained.
+
+### Sunrise schematic keys
+
+Use `/horizonschematic` to list existing saved previews for the current server and
+dimension. Use `/horizonschematic 1` to select the first listed preview. This
+selects an existing placement; loading and rendering new schematics still require
+their remaining adapters.
+
+Bind the schematic keys in Controls. Insert toggles visibility, Delete removes the
+selected preview, Home rotates it, End moves it to the player, arrows nudge it
+relative to the camera, Page Up moves up (Shift moves down), and Page Down moves
+down. Movement affects shown previews only. Each press acts once. Existing
+placement files and mirror axes are preserved. Edits save in the background;
+failed saves leave the live placement unchanged.
 
 ### Explore the Sunrise map
 
