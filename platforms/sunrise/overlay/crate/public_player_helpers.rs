@@ -132,6 +132,11 @@ pub fn cancel(host: &mut dyn ClientHost) {
     }
 }
 pub fn busy() -> bool { state(|s| s.meal.is_some()) }
+pub fn frame(host: &mut dyn ClientHost) {
+    if !playing(host) || physical(host, "key.attack") || physical(host, "key.use") {
+        cancel(host);
+    }
+}
 
 pub fn command(host: &mut dyn ClientHost, invocation: &mod_api::CommandInvocation) -> Option<i32> {
     let args = invocation.arguments.iter().find_map(|arg| match &arg.value {
@@ -165,6 +170,9 @@ fn configure(host: &mut dyn ClientHost, args: &str) -> Result<(), String> {
         }
         ["food", action] if matches!(*action, "add" | "remove" | "clear") => {
             let current = path(host).join("auto_eat_foods");
+            if std::fs::metadata(&current).is_ok_and(|m| m.len() > 16384) {
+                return Err(l.text("Список еды слишком велик; файл сохранён без изменений.", "Food list is too large; its file was preserved.").into());
+            }
             let raw = match std::fs::read_to_string(&current) {
                 Ok(raw) if raw.len() <= 16384 && serde_json::from_str::<Vec<String>>(&raw).is_ok() => raw,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => "[]".into(),

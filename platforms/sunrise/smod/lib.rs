@@ -242,6 +242,7 @@ impl Hooks for Mod {
         camera_zoom::turn(host, &mut event.x, &mut event.y);
     }
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
+        if TEST_PREVIEW { public_player_helpers::frame(host); }
         frame_bridge::tick(&*host);
         camera_zoom::frame(&*host, event.elapsed);
     }

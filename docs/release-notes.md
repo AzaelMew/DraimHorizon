@@ -1,5 +1,26 @@
 ## DraimHorizon 1.3.0 preparation
 
+### Sunrise Auto Eat and Auto Tools
+
+The test preview uses public Sunrise input, inventory and item-component APIs for these helpers.
+Enter `/horizonhelpers` for help. They require experimental-feature consent, recorded by
+`/horizonhelpers accept`. Review the help before accepting. They can select items, swap
+inventory slots and hold use while eating.
+
+Hold a safe food and enter `/horizonhelpers food add`, then `/horizonhelpers eat on`.
+Repeat food add for each allowed food. Use `food remove` with that food in hand or
+`food clear` to clear the list. An empty list never permits arbitrary food.
+`/horizonhelpers heal on` enables eating to heal when the health bar is below maximum.
+
+Use `/horizonhelpers tools on` for Auto Tools. `holding on` restricts the trigger to
+holding a pickaxe, axe or shovel. `inventory on` permits predicted swaps from the
+main inventory. Use `off` instead of `on` to disable any switch.
+Settings use the existing files. Auto Eat yields to manual use, attack, slot
+changes, screens, pause and lost focus. It restores the original slot only while
+the food remains selected. Auto Tools uses the current pick and the game's own
+tool-for-drops check. Full native input migration still includes manual schematic
+keys and remains a separate acceptance gate.
+
 The published [1.0.1 Test Preview 1](https://github.com/DraimCiDo/DraimHorizon/releases/tag/v1.0.1) is unchanged. This branch continues the Sunrise migration; these new changes are not a new published release.
 
 ### Sunrise settings and navigation
