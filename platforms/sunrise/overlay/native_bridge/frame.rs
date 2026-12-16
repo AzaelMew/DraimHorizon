@@ -18,6 +18,7 @@ pub fn frame(game: &mut crate::game::ClientGame<'_>) {
     let enabled = game.on("draimhorizon");
     mod_draimhorizon::native_session::frame(enabled);
     if !enabled {
+        mod_draimhorizon::public_click::suspend(game);
         mod_draimhorizon::public_player_helpers::cancel(game);
         mod_draimhorizon::pat::end_frame();
         mod_draimhorizon::pat::publish_hand(None);

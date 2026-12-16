@@ -111,12 +111,15 @@ fn set_mapping(mapping: &mut impl Mapping, down: bool) -> bool {
     mapping.down() == Some(down)
 }
 fn use_down(host: &mut dyn ClientHost, down: bool) -> bool {
+    button_down(host, true, down)
+}
+pub fn button_down(host: &mut dyn ClientHost, right: bool, down: bool) -> bool {
     struct Use<'a> { key: mod_api::VanillaKeyMappingRef, host: &'a mut dyn ClientHost }
     impl Mapping for Use<'_> {
         fn down(&self) -> Option<bool> { self.key.is_down(self.host).ok() }
         fn write(&mut self, down: bool) -> bool { self.key.set_down(self.host, down).is_ok() }
     }
-    let Ok(key) = host.vanilla_key_mapping("key.use") else { return false; };
+    let Ok(key) = host.vanilla_key_mapping(if right { "key.use" } else { "key.attack" }) else { return false; };
     set_mapping(&mut Use { key, host }, down)
 }
 pub fn cancel(host: &mut dyn ClientHost) {

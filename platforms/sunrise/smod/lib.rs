@@ -35,6 +35,7 @@ impl Hooks for Mod {
     }
 
     fn client_player_logging_out(&self, host: &mut dyn ClientHost, _: &mut mod_api::ClientPlayerLoggingOutEvent) {
+        public_click::suspend(host);
         public_player_helpers::cancel(host);
         self.connection_boundary();
     }
@@ -70,7 +71,7 @@ impl Hooks for Mod {
         public_map::tick(host);
         public_minimap::tick(host);
         public_teleport::tick(host);
-        if TEST_PREVIEW && !public_player_helpers::busy() { public_click::tick(host); }
+        public_click::tick(host);
         // Keep the native trust controller authoritative until typed /untrust is observable.
         // Running the public sender too could regrant deliberately revoked access.
     }
@@ -248,6 +249,7 @@ impl Hooks for Mod {
         camera_zoom::turn(host, &mut event.x, &mut event.y);
     }
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
+        public_click::frame(host);
         public_player_helpers::frame(host);
         frame_bridge::tick(&*host);
         camera_zoom::frame(&*host, event.elapsed);
@@ -367,6 +369,7 @@ impl Hooks for Mod {
     }
 
     fn client_level_unload(&self, host: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
+        public_click::suspend(host);
         public_schematic_keys::reset();
         public_player_helpers::cancel(host);
         seed_world::reset();

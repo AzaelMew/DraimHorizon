@@ -22,13 +22,14 @@ struct Controller {
     clock: Clicker,
     start: Instant,
     held: bool,
+    down: bool,
 }
 
 impl Controller {
     fn new(owner: (u128, u64), held: bool) -> Self {
         Self {
             choice: Choice { owner, enabled: false, right: false, rate: autoclick::DEFAULT_RATE },
-            clock: Clicker::new(), start: Instant::now(), held,
+            clock: Clicker::new(), start: Instant::now(), held, down: false,
         }
     }
 
@@ -39,11 +40,11 @@ impl Controller {
             Change::Button => self.choice.right = !expected.right,
             Change::Rate => {
                 let next = autoclick::next_rate(expected.rate);
-                // The final native choice is a held button, not a series of discrete clicks.
-                self.choice.rate = if usize::from(next) + 1 == autoclick::RATES.len() { 0 } else { next };
+                self.choice.rate = next;
             }
         }
         self.clock.reset();
+        self.down = false;
         true
     }
 
@@ -53,16 +54,41 @@ impl Controller {
         if playing && edge { self.change(self.choice, Change::Toggle); }
         if !playing || !self.choice.enabled {
             self.clock.reset();
+            self.down = false;
             return None;
         }
-        self.clock.tick(now, autoclick::rate(self.choice.rate)).1.then_some(self.choice.right)
+        let (down, starts) = self.clock.tick(now, autoclick::rate(self.choice.rate));
+        self.down = down;
+        starts.then_some(self.choice.right)
     }
 }
 
 static STATE: Mutex<Option<Controller>> = Mutex::new(None);
+static OWNED: Mutex<Option<((u128, u64), bool)>> = Mutex::new(None);
+
+pub fn release(host: &mut dyn ClientHost) {
+    let owned = OWNED.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some((expected, right)) = owned {
+        let actual = host.local_player().map(|p| (p.uuid(), p.entity().epoch().get()));
+        let physical = host.vanilla_key_mapping(if right { "key.use" } else { "key.attack" })
+            .ok().and_then(|k| k.physical_down(host).ok()).unwrap_or(true);
+        if actual == Some(expected) && !physical {
+            let _ = crate::public_player_helpers::button_down(host, right, false);
+        }
+    }
+}
+pub fn suspend(host: &mut dyn ClientHost) {
+    release(host);
+    if let Some(s) = STATE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        s.clock.reset(); s.down = false;
+    }
+}
+pub fn frame(host: &mut dyn ClientHost) {
+    if !host.on(ID) || !playing(host) || crate::public_player_helpers::busy() { suspend(host); }
+}
 
 fn owner(host: &dyn ClientHost) -> Option<(u128, u64)> {
-    if !crate::TEST_PREVIEW || !host.on(ID) { return None; }
+    if !host.on(ID) { return None; }
     let player = host.local_player()?;
     Some((player.uuid(), player.entity().epoch().get()))
 }
@@ -87,10 +113,10 @@ fn playing(host: &dyn ClientHost) -> bool {
 }
 
 pub fn tick(host: &mut dyn ClientHost) {
-    let Some(current) = owner(host) else { reset(); return; };
+    let Some(current) = owner(host) else { suspend(host); reset(); return; };
     let held = host.mod_key_mapping(ID, "autoclick").ok()
         .and_then(|key| key.is_down(host).ok()).unwrap_or(false);
-    let active = playing(host);
+    let active = playing(host) && !crate::public_player_helpers::busy();
     let pulse = {
         let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
         if state.as_ref().is_none_or(|s| s.choice.owner != current) {
@@ -98,7 +124,17 @@ pub fn tick(host: &mut dyn ClientHost) {
         }
         state.as_mut().and_then(|s| s.pulse(active, held, s.start.elapsed().as_millis() as u64))
     };
-    if let Some(right) = pulse && owner(host) == Some(current) && playing(host) {
+    let desired = STATE.lock().unwrap_or_else(|e| e.into_inner()).as_ref()
+        .and_then(|s| (active && s.down).then_some((s.choice.owner, s.choice.right)));
+    let previous = *OWNED.lock().unwrap_or_else(|e| e.into_inner());
+    if previous != desired {
+        release(host);
+        if let Some((own, right)) = desired && owner(host) == Some(own)
+            && crate::public_player_helpers::button_down(host, right, true) {
+            *OWNED.lock().unwrap_or_else(|e| e.into_inner()) = Some((own, right));
+        }
+    }
+    if let Some(right) = pulse && owner(host) == Some(current) && active {
         crate::click_press::press(host, right);
     }
 }
@@ -133,7 +169,7 @@ mod tests {
         assert!(!other.change(before, Change::Toggle));
         for _ in 0..24 {
             c.change(c.choice, Change::Rate);
-            assert!(autoclick::rate(c.choice.rate) < 20);
+            assert!(autoclick::rate(c.choice.rate) <= 20);
         }
     }
 }
