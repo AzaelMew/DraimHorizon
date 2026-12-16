@@ -58,4 +58,11 @@ still has 13 native callbacks to replace; see `platforms/sunrise/dev-migration.m
 
 The ore highlight now works on Sunrise in loaded chunks. Turn it on in the Experiments tab of
 the J menu, choose the ores there and toggle it with the ore key. Seed-based prediction of
-unloaded ores is not available on Sunrise. 12 native callbacks remain.
+unloaded ores is not available on Sunrise.
+
+### Sunrise package without native blockers
+
+Features the public Sunrise API cannot carry are now off on Sunrise only: schematics, claim
+observations from other players' land, the Seed Map, extra map layers and map art, map
+waypoint editing and the native J menu screens. The public J menu, map, minimap and HUD stay.
+The list is tracked in [issue #97](https://github.com/DraimCiDo/DraimHorizon/issues/97). Horizon is unchanged.

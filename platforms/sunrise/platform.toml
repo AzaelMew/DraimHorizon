@@ -351,15 +351,6 @@ bindings = [
   { name = "key", ty = "&str", value = "key" },
   { name = "action", ty = "mod_api::KeyAction", value = "action" },
 ]
-[injection.menu-mouse]
-target = "sunrise_client::game::native_hooks::base::Game<'_>::native_mouse_button_post"
-helper = "sunrise/mouse_menu_open_hook.rs"
-helper_from = "menu_open_hook.rs"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "button", ty = "i32", value = "button" },
-  { name = "pressed", ty = "bool", value = "pressed" },
-]
 [injection.pat-hand]
 drop = true
 reason = "the first-person gesture uses the public render_hand hook"

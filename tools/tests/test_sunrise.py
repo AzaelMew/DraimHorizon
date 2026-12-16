@@ -484,6 +484,9 @@ class PlatformOnlyInjectionTests(unittest.TestCase):
             finally:
                 sunrise.OUT = old
         rows = {i["id"]: i for i in bundle["injection"]}
+        if sunrise.S == "sunrise":
+            self.assertNotIn("menu-mouse", rows)
+            return
         for id, fn in (("menu-mouse", "claim_borders_menu_open_mouse"),):
             self.assertTrue(rows[id]["target"].endswith("::native_mouse_button_post"), id)
             # Bindings may only be target parameters, so the helper turns the GLFW index into the key name.
@@ -609,8 +612,7 @@ class SmodCheckTests(unittest.TestCase):
                 flush = (project / shutdown["source"]).read_text()
                 for store in ("chat_view", "map_backend", "economy_client", "claim_observations_view", "seed_found_view"):
                     self.assertIn(f"claim_borders_{store}::", flush)
-                tick = next(row for row in native["mixin"] if row["id"] == "social-tick")
-                self.assertIn("native_session::enter(", (project / tick["helper"]).read_text())
+                self.assertFalse({"social-tick", "social-hud", "menu-render", "claim-map-image"} & {row["id"] for row in native["mixin"]})
                 self.assertIn("pub const TEST_PREVIEW: bool = false", (out / "smod/draimhorizon/src/lib.rs").read_text())
             with patch.object(sunrise, "OUT", out), patch.object(sunrise, "PROFILE", "preview"):
                 sunrise.command_smod(args)
@@ -757,10 +759,7 @@ class SmodCheckTests(unittest.TestCase):
         # The engine minimap that claim-minimap filled is gone; the mod draws its own image.
         self.assertNotIn("claim-minimap", ids)
         self.assertIn("minimap-scan", {m["id"] for m in manifest["native"]["module"]})
-        map_image = next(m for m in manifest["native"]["mixin"] if m["id"] == "claim-map-image")
-        self.assertEqual(map_image["target"],
-                         "sunrise_client::game::native_hooks::render_frame_pre::Game<'_>::native_render_frame_pre")
-        self.assertFalse(map_image.get("cancellable", False))
+        self.assertNotIn("claim-map-image", ids)
         self.assertNotIn("src/smp_brand/handshake.rs", names)
         catalog = data.parent / "internals.json"
         if catalog.is_file():

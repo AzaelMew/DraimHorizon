@@ -1,0 +1,42 @@
+# Owner decision 2026-12-16: features the public Sunrise API cannot carry are disabled on Sunrise
+# only and tracked as DraimHorizon issues. Their public replacements already own the J menu,
+# map, minimap, HUD markers, relay, sidebar cards, ore highlight and keys.
+[injection.social-tick]
+drop = true
+reason = "public_relay ticks the relay; schematic ghosts, capture and verification are disabled on Sunrise"
+
+[injection.social-hud]
+drop = true
+reason = "public_minimap, public_hud and public_server_ui draw the HUD; the schematic HUD is disabled on Sunrise"
+
+[injection.menu-open]
+drop = true
+reason = "public key mappings open the J menu, map, waypoint editor, ore highlight and pat"
+
+[injection.menu-frame]
+drop = true
+reason = "public tick and frame callbacks drive the relay, chat, trust, teleport and pat controllers"
+
+[injection.menu-render]
+drop = true
+reason = "public screens replace the native J menu and map; native-only screens are disabled on Sunrise"
+
+[injection.menu-mouse-true]
+drop = true
+reason = "public screen input replaces the native menu input"
+
+[injection.menu-mouse-false]
+drop = true
+reason = "public screen input replaces the native menu input"
+
+[injection.menu-scroll]
+drop = true
+reason = "public screen input replaces the native menu input"
+
+[injection.menu-key]
+drop = true
+reason = "public screen input replaces the native menu input"
+
+[injection.menu-char]
+drop = true
+reason = "public screen input replaces the native menu input"

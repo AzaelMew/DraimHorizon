@@ -46,7 +46,14 @@ be assigned according to the state and methods they use, rather than a filename 
 ## Lifecycle and menu boundaries
 
 The original migration baseline had 64 mixin rows absent from the SDK's replaceable-function index.
-After the approved Sunrise-only visibility and market-tool removals and implemented public replacements, 12 retained rows remain.
+After the approved Sunrise-only removals and implemented public replacements, no rejected rows remain.
+On 2026-12-16 the owner decided that every feature the public API cannot carry is disabled on Sunrise only
+and tracked in [issue #97](https://github.com/DraimCiDo/DraimHorizon/issues/97). The last rows, `social-tick`,
+`social-hud`, `menu-open`, `menu-frame`, `menu-render`, `menu-mouse-true`, `menu-mouse-false`, `menu-scroll`,
+`menu-key`, `menu-char`, `menu-mouse` and `claim-map-image`, are dropped in `platform.d/native-only-removed.toml`
+and `minimap.toml`. The public tick, screens and key mappings already own the J menu, map, minimap, HUD markers,
+relay, sidebar cards, ore highlight and keys; schematics, claim observations, native map extras and the native
+J menu screens are disabled. The public J menu replaces the Seed tab with Experiments.
 The owner removed the /ah and /market tools from Sunrise on 2026-12-16, retiring `live-commerce-inventory`;
 economy preferences remain for the custom Tab list, sidebar hiding and quiet replies. `clickthrough-local`
 is retired because the Sunrise client never calls `use_item_as_player`: single player uses the remote path.
@@ -105,16 +112,16 @@ Player Pre selects a local or remote model for the public humanoid pose listener
 The SDK copy of the indexed simulation setup cannot access three private functions.
 Pat gesture production still belongs to the pending frame controller.
 
-The remaining rows cannot be retired as one generic lifecycle/menu replacement. In particular:
+The dropped rows carried these native behaviors; re-enabling one needs a public replacement first:
 
-| Legacy callback | Behavior that must survive before retiring it |
+| Legacy callback | Native behavior disabled on Sunrise |
 | --- | --- |
-| `social-tick` (`tick.rs`) | Drives schematic ghosts, capture and verification in addition to the public relay tick |
-| `menu-open` | Dispatches the map key as well as J |
-| `menu-frame` | Migrates old key defaults and drives native client/patting frame controllers |
-| `menu-render` | Draws commerce, container overlays, map, inventory editor, waypoint popup and settings as well as the new public menu |
-| Chat capture hooks | Deliver economy, claim replies, auto-trust, claim observations and teleport requests in addition to cards/history |
-| Manual helper and inventory hooks | Preserve Auto Eat, Auto Tools, Auto Click, sorting and manual interaction at their original events |
+| `social-tick` (`tick.rs`) | Schematic ghosts, capture and verification; the relay tick is public |
+| `social-hud` | Schematic HUD; minimap, markers and sidebar cards are public |
+| `menu-open`, `menu-mouse` | Native map and J menu keys; public key mappings open the public screens |
+| `menu-frame` | Old key-default migration and native frame controllers; their public counterparts run on the public frame |
+| `menu-render` and screen input rows | Native J menu tabs (Map and claims, Schematics, Trading), native map, waypoint popup and settings screen |
+| `claim-map-image` | Native map backend images, Seed Map, mob/death layer and map art |
 
 The approved `finish_render_frame` bridge can supply owned snapshots and deferred operations,
 but it cannot replace cancellation, pre-render drawing or tick-exact input. Its separate spike
