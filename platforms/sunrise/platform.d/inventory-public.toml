@@ -1,6 +1,5 @@
 # Read-only search uses public screen events, ItemPart decorations and visible slot boxes.
-# Items a content mod registers after this mod's registration are outside the decoration snapshot
-# and are not outlined.
+# Items outside the decoration snapshot are outlined from their visible menu slots by the screen draw.
 [injection.inventory-search-highlight]
 drop = true
 reason = "public ItemPart decorations outline matching items"

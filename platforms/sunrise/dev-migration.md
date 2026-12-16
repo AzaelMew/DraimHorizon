@@ -68,7 +68,7 @@ retiring `server-tps-packets` and `custom-tab`. Friend distances use relay snaps
 no entity lookup by UUID.
 `public_claim_borders` submits the opt-in claim cages through `submit_custom_geometry`; the `render`
 row stays for the ore experiment cages. `inventory-search-highlight` is retired: the public `ItemPart`
-decorations outline matches, except for items a content mod registers after this mod.
+decorations outline matches, and the screen draw outlines visible slots of unregistered content-mod items.
 `public_pat` owns the pat gesture: the `pat` key mapping, the crosshair player (matched by name in the tab
 list), relay pat frames (`deliver_feature`) and per-frame arm poses. Remote arms and sender distance use the
 entity id recorded for a player name in `render_player_pre`. The quick waypoint key opens the public editor.

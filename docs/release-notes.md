@@ -43,6 +43,5 @@ Sunrise, together with the server tick rate. The cards stack beside the minimap.
 ### Sunrise 3D claim borders
 
 Opt-in 3D claim borders for your own and friends' claims now draw on Sunrise. Inventory
-search outlines come only from the public item decorations, so items that a content mod
-registers after DraimHorizon are not outlined. The full package still has 17 native
+search outlines come from the public item decorations and the visible menu slots. The full package still has 17 native
 callbacks to replace; see `platforms/sunrise/dev-migration.md`.
