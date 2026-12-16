@@ -139,8 +139,9 @@ pub fn frame(host: &mut dyn ClientHost) {
 }
 pub fn manual_press(host: &mut dyn ClientHost, mapping: &str) {
     if mapping != "key.attack" && mapping != "key.use" && !mapping.starts_with("key.hotbar.") { return; }
-    let release = mapping == "key.use" && state(|s| s.use_owned && s.owner.is_some_and(|own|
-        host.local_player().is_some_and(|p| p.uuid() == own.uuid && p.entity().epoch().get() == own.epoch)));
+    let (held, own) = state(|s| (s.use_owned, s.owner));
+    let release = mapping == "key.use" && held && own.is_some_and(|own|
+        host.local_player().is_some_and(|p| p.uuid() == own.uuid && p.entity().epoch().get() == own.epoch));
     cancel(host);
     // The physical press has not reached the logical mapping yet. Clear our
     // hold first so the game's toggle handler applies this new press once.
