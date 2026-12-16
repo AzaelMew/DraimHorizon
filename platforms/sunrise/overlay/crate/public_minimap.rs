@@ -109,6 +109,10 @@ fn data_dir(host: &dyn ClientHost) -> std::path::PathBuf {
     })
 }
 
+pub fn grid_step() -> u8 {
+    state(|s| s.preferences.grid_step)
+}
+
 pub(crate) fn preferences(host: &dyn ClientHost) -> model::Preferences {
     let due = state(|s| {
         s.preferences_at
@@ -479,6 +483,18 @@ fn rect(size: [f32; 2], p: &model::Preferences) -> [f32; 4] {
         size[1] - side - 26.0
     };
     [x, y, side, side]
+}
+
+/// The corner the shown minimap takes and how far from that corner's top or bottom edge it
+/// and its coordinates reach, for HUD cards stacked beside it.
+pub fn occupied(size: [f32; 2]) -> Option<(u8, f32)> {
+    let (p, shown) = state(|s| (s.preferences, s.shown.is_some()));
+    if !shown || !p.minimap {
+        return None;
+    }
+    let [_, y, _, side] = rect(size, &p);
+    let edge = if p.corner < 2 { y + side } else { size[1] - y };
+    Some((p.corner, edge + if p.coordinates { 32.0 } else { 0.0 }))
 }
 
 /// `render_gui_post`: the image, frame and player arrow, when there is an image.

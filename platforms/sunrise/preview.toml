@@ -1,4 +1,4 @@
-# Owner-authorized temporary test profile. The default/full migration keeps every remaining gate.
+# Native rows shipped by every Sunrise profile: features without a public API are disabled on Sunrise (issue #97).
 description = "Test preview: public J/Friends/waypoints, relay, chat and minimap. Unported native features are temporarily disabled; see release notes."
 mixins = ["frame-bridge", "chat-nickname-suggestions"]
 modules = ["frame-bridge-sample", "frame-bridge-ops", "nickname-session"]

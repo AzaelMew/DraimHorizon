@@ -1,0 +1,15 @@
+# The ore highlight scans public chunk snapshots off the game thread and draws through-wall
+# world lines; seed prediction needs a client world generator the public API does not offer.
+[module_override.experimental]
+to_crate = true
+reason = "public_ore and the public Experiments tab share the ore model and saved settings"
+
+[[module]]
+id = "public-experimental"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_experimental"
+source = "public_state/experimental.rs"
+
+[injection.render]
+drop = true
+reason = "public_claim_borders and public_ore submit claim cages and ore outlines through custom world geometry"

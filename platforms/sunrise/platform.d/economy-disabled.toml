@@ -1,0 +1,26 @@
+# Owner-approved removal on Sunrise only (2026-12-16): the /ah and /market tools (economy book,
+# background market queries, commerce screen and market HUD). Horizon keeps them. The shared
+# economy preferences stay, because the custom Tab list, sidebar hiding and quiet replies use them.
+[injection.live-commerce-inventory]
+drop = true
+reason = "owner removed the commerce screen from Sunrise; nothing replaces vanilla inventory drawing"
+
+[[rewrite]]
+pattern = '''(?m)^    \(\|\| crate::game::claim_borders_economy_client::frame\(game\)\)\(\);\n'''
+replace = ''
+files = ["client.rs"]
+
+[[rewrite]]
+pattern = '''(?m)^    crate::game::claim_borders_economy_view::hud\(game, batch, corners\);\n'''
+replace = ''
+files = ["hud_hook.rs"]
+
+[[rewrite]]
+pattern = '''(?ms)^    if pressed\n        && game\.native_playing\(\)\n        && game\.native_on\(claim_borders::ID\)\n        && key == game\.native_mod_key\(claim_borders::ID, "trades", "key\.keyboard\.b"\)\n    \{\n        crate::game::claim_borders_client::open_trades\(game\);\n        return;\n    \}\n'''
+replace = ''
+files = ["menu_open_hook.rs"]
+
+[[rewrite]]
+pattern = '''(?ms)^    // /shop is /market on this server:[^\n]*\n    if command\.trim\(\) == "shop".*?^    \}\n'''
+replace = ''
+files = ["command.rs"]

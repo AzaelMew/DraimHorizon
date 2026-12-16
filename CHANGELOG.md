@@ -1,5 +1,33 @@
 # История версий
 
+## 1.3.2
+
+- Remove the /ah and /market tools (economy book, background market queries, commerce screen, market HUD and Trades key) from Sunrise only, retiring the `live-commerce-inventory` native callback. Horizon keeps them; economy preferences are preserved.
+
+- Retire the Sunrise `clickthrough-local` callback: Sunrise single player uses the remote interaction path, and its client never calls `use_item_as_player`.
+
+- Observe typed Sunrise chat commands through the chat input and the public Enter key, retiring `outgoing-translation`: typed whispers are translated publicly, typed teleport, trust and `/claims` commands reach their public owners, auto-trust runs on the public path and `/claimborders` actions are public. Fix the keypad Enter key name.
+
+- Remove from Sunrise only the features its public API cannot replace: chat validation-error capture, remote clickthrough, the villager trade click and action-bar claim observations. Horizon keeps them.
+
+- Capture Sunrise client chat notices through the replaceable `Chat::add` and retire the `chat`, `chat-capture` and `chat-capture-player` callbacks, whose server and player lines already reach the public chat.
+
+- Record typed Sunrise `/claim` and `/unclaim` for their server confirmation in the public claim memory, and retire the `command` and `claim-break-evidence` callbacks. Observed land from `/claim info` is not collected on Sunrise yet.
+
+- Draw the Sunrise server and economy sidebar cards, the custom Tab list with pages, distances and ping, and the server tick rate through the public API, retiring the `server-tps-packets` and `custom-tab` callbacks. The cards stack beside the public minimap.
+
+- Draw opt-in 3D claim borders on Sunrise as public world lines, and retire the native search highlight callback in favour of the public item decorations. 17 native callbacks remain.
+
+- Open the Sunrise waypoint editor at the player's position with the waypoint key, as on Horizon.
+
+- Pat players on Sunrise through the public API: the Pat key, the aimed player, relay pat events with their trust and distance checks, and the first- and third-person arms.
+
+- Sort, top up, restock and move items on Sunrise through the public API: the S/F/R/T buttons, middle-click sorting, the sort editor and its saved `inventory_tools` settings, with verified ordinary pickup clicks. Storage trust comes from the used block or storage vehicle. This retires `inventory-open`, `inventory-entity`, `inventory-block` and `inventory-tools-below-items`; 13 native callbacks remain.
+
+- Highlight ores in loaded chunks on Sunrise through the public API: the Experiments tab of the J menu, the ore key and through-wall outlines from chunk snapshots scanned off the game thread. Seed-based ore prediction is removed from Sunrise only, since its client has no public world generator. This retires `render`; 12 native callbacks remain.
+
+- Disable on Sunrise only the features its public API cannot carry, tracked in issue #97: schematics, claim observations from other players' land, native world map extras (mob/death layer, map waypoint editing, map art), the native J menu screens and the Seed tab. This drops the last 12 native callbacks; the Sunrise package has no rejected rows and ships only the frame bridge and nickname suggestion native rows listed in `platforms/sunrise/preview.toml`, so the unused native game modules are no longer compiled by the launcher. Horizon and saved data are unchanged.
+
 ## 1.3.1
 
 - Audit the five Sunrise chat capture and outgoing translation callbacks against the pinned public API and record why each remains a full-package gate.

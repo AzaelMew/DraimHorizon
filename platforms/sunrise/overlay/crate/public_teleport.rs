@@ -89,6 +89,19 @@ pub fn reset() {
     state(|s| *s = State::default());
 }
 
+pub fn typed(command: &str) {
+    let words: Vec<_> = command.split_whitespace().collect();
+    state(|s| match words.as_slice() {
+        [verb, name] if ["tpaccept", "tpaaccept", "tpdeny", "tpadeny"].contains(verb) => {
+            s.requests.entries.retain(|r| r.trade || !r.name.eq_ignore_ascii_case(name))
+        }
+        ["trade", answer, name] if ["accept", "deny"].contains(answer) => {
+            s.requests.entries.retain(|r| !r.trade || !r.name.eq_ignore_ascii_case(name))
+        }
+        _ => {}
+    });
+}
+
 /// A server line: true when it is an exact request, which now has a card.
 pub fn capture(host: &dyn ClientHost, line: &str) -> bool {
     let owner = live_owner(host);

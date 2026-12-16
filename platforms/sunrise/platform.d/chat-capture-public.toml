@@ -1,0 +1,18 @@
+# Server and player lines reach public_chat::received through client_chat_received; the client's own
+# notices are taken from the replaceable Chat::add, which client_chat_received does not report.
+[injection.chat]
+drop = true
+reason = "server lines reach the public chat, claim, trust and memory owners through client_chat_received"
+
+[injection.chat-capture]
+drop = true
+reason = "public_chat captures server lines and chat-local captures client notices"
+
+[injection.chat-local]
+kind = "HEAD"
+target = "sunrise_client_render::chat::Chat::add"
+helper = "chat_local_hook.rs"
+bindings = [
+  { name = "content", ty = "&Text", value = "&content" },
+  { name = "source", ty = "ChatSource", value = "source" },
+]

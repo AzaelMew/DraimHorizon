@@ -13,7 +13,10 @@ use mod_api::{ClientHost, CommandArgumentValue, CommandInvocation, Text, text::T
 use serde_json::{Map, Value, json};
 use std::{
     path::PathBuf,
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -167,6 +170,16 @@ impl State {
 
     /// Record one line, keeping the reader's place while they scroll history.
     fn capture(&mut self, line: &str, component: Option<(&Value, bool)>, show_players: bool) {
+        self.record(line, component, false, show_players);
+    }
+
+    fn record(
+        &mut self,
+        line: &str,
+        component: Option<(&Value, bool)>,
+        local: bool,
+        show_players: bool,
+    ) {
         let now = self.started.elapsed().as_millis() as u64;
         let preferences = self.settings.preferences;
         let anchor = (self.feed.scroll > 0)
@@ -186,6 +199,7 @@ impl State {
                 self.feed
                     .push_player_component(line, component, now, preferences)
             }
+            None if local => self.feed.push_local(line, now, preferences),
             None => self.feed.push_with(line, now, preferences),
         };
         if added.is_some()
@@ -474,6 +488,7 @@ fn friends() -> Vec<String> {
 
 /// Once a client tick: follow the connection's history scope and save the feed every few seconds.
 pub fn tick(host: &dyn ClientHost) {
+    ACTIVE.store(host.on(ID), Ordering::Relaxed);
     if !host.on(ID) {
         state(State::reset);
         return;
@@ -529,6 +544,21 @@ pub fn finish() {
     }
 }
 
+static ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// A notice the client adds to chat itself, which `client_chat_received` does not report.
+pub fn local(line: &str) {
+    if !ACTIVE.load(Ordering::Relaxed) {
+        return;
+    }
+    let Ok(mut guard) = STATE.try_lock() else {
+        return;
+    };
+    if let Some(s) = guard.as_mut().filter(|s| s.loaded) {
+        s.record(line, None, true, true);
+    }
+}
+
 /// A line from the server, before it shows. Returns true to drop it: public chat that
 /// "global chat off" hides. Everything else is recorded and left to the game.
 pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Text) -> bool {
@@ -539,6 +569,9 @@ pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Te
     follow_scope(host);
     let line = host.text_string(message);
     crate::public_claims::observe(system, &line);
+    if system {
+        crate::public_trust::server(&line);
+    }
     if !crate::TEST_PREVIEW { crate::public_claims_memory::observe(host, system, &line); }
     let component = text_json(message);
     let whisper = !system
@@ -555,7 +588,8 @@ pub fn received(host: &dyn ClientHost, system: bool, overlay: bool, message: &Te
             return true;
         }
         let claims = crate::public_claims::deliver(system, &line);
-        if system && claims {
+        let trust = crate::public_trust::deliver(&line);
+        if system && (claims || trust) {
             return true;
         }
         // An exact server request becomes a card; a teleport request is not also a chat card,

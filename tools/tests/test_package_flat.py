@@ -106,7 +106,12 @@ class FlatPackageTests(unittest.TestCase):
             skipped = set(sunrise.load_platform().get("smod", {}).get("skip", {}))
             carried = {row["id"] for row in package["manifest"]["native"]["mixin"]}
             shared = {row["id"] for row in self.bundle["injection"]}
-            self.assertEqual(shared - carried - dropped - skipped, set())
+            if platform == "sunrise":
+                selected = tomllib.loads((ROOT / "platforms/sunrise/preview.toml").read_text(encoding="utf-8"))
+                self.assertEqual(carried, set(selected["mixins"]))
+                self.assertEqual({row["id"] for row in package["manifest"]["native"]["module"]}, set(selected["modules"]))
+            else:
+                self.assertEqual(shared - carried - dropped - skipped, set())
             self.assertFalse(dropped - shared)
 
     def test_identity_and_pins_come_from_the_repository(self):
@@ -156,9 +161,8 @@ class FlatPackageTests(unittest.TestCase):
             native = package["manifest"]["native"]
             hooks = {row["id"] for row in native.get("mixin", [])}
             modules = {row["id"] for row in native.get("module", [])}
-            self.assertIn("qol-input", modules)
-            self.assertIn("schematic-library", modules)
-            self.assertIn("schematic-view", modules)
+            for module in ("qol-input", "schematic-library", "schematic-view"):
+                self.assertEqual(module in modules, platform == "horizon")
             self.assertEqual("qol-input-before" in hooks, platform == "horizon")
             self.assertEqual("qol-input-after" in hooks, platform == "horizon")
             self.assertIn("chat-nickname-suggestions", hooks)
@@ -189,14 +193,13 @@ class FlatPackageTests(unittest.TestCase):
                 self.assertIn("inventory-search-highlight", hooks)
                 self.assertIn("inventory-search", modules)
                 continue
-            self.assertIn("inventory-search-highlight", hooks)
-            self.assertIn("inventory-search", modules)
-            self.assertIn("inventory-tools-below-items", hooks)
-            self.assertIn("inventory-sort-view", modules)
+            for hook in ("inventory-search-highlight", "inventory-tools-below-items", "inventory-open", "inventory-entity", "inventory-block"):
+                self.assertNotIn(hook, hooks)
             for row in native["mixin"]:
-                if "helper" in row and row["id"] != "inventory-search-highlight":
+                if "helper" in row:
                     source = (package["project"] / row["helper"]).read_text(encoding="utf-8")
                     self.assertNotIn("claim_borders_inventory_search_view::", source, row["id"])
+                    self.assertNotIn("claim_borders_inventory_sort_view::", source, row["id"])
 
     def test_public_chat_drawing_keeps_capture_and_input_native_until_they_are_ported(self):
         for platform, package in self.each():
@@ -204,7 +207,7 @@ class FlatPackageTests(unittest.TestCase):
             self.assertEqual("chat-cards" in hooks, platform == "horizon")
             self.assertEqual("chat-nickname-completion" in hooks, platform == "horizon")
             self.assertEqual("chat-input-layout" in hooks, platform == "horizon")
-            self.assertIn("chat-capture", hooks)
+            self.assertEqual("chat-capture" in hooks, platform == "horizon")
 
     def test_invisible_entity_removal_is_sunrise_only_and_does_not_touch_saved_preferences(self):
         for platform, package in self.each():
@@ -214,46 +217,31 @@ class FlatPackageTests(unittest.TestCase):
             self.assertEqual("visibility-models" in hooks, platform == "horizon")
             for name in ("visibility", "visibility-view", "visibility-model"):
                 self.assertEqual(name in modules, platform == "horizon")
-            menu = (package["project"] / modules["menu"]["source"]).read_text(encoding="utf-8")
-            client = (package["project"] / modules["client"]["source"]).read_text(encoding="utf-8")
             if platform == "horizon":
+                menu = (package["project"] / modules["menu"]["source"]).read_text(encoding="utf-8")
+                client = (package["project"] / modules["client"]["source"]).read_text(encoding="utf-8")
                 self.assertIn("Show invisible entities (ban risk)", menu)
                 self.assertIn('"show_invisible_entities"', client)
-            else:
-                self.assertNotIn("Show invisible entities (ban risk)", menu)
-                self.assertNotIn('"show_invisible_entities"', client)
-                self.assertIn("show_invisible_entities: false", client)
-                self.assertIn("This feature is disabled on Sunrise.", client)
 
     def test_public_inventory_helpers_do_not_run_twice_or_remove_input_gates(self):
         for platform, package in self.each():
             native = package["manifest"]["native"]
             modules = {row["id"]: row for row in native["module"]}
             hooks = {row["id"] for row in native["mixin"]}
-            helper = (package["project"] / modules["helpers"]["source"]).read_text(encoding="utf-8")
             for hook in ("qol-input-before", "qol-input-after"):
                 self.assertEqual(hook in hooks, platform == "horizon")
             if platform == "horizon":
+                helper = (package["project"] / modules["helpers"]["source"]).read_text(encoding="utf-8")
                 self.assertIn("static WATCH", helper)
                 self.assertIn("Helper::Totem", helper)
                 self.assertIn("Helper::Fill", helper)
             else:
-                self.assertNotIn("static WATCH", helper)
-                self.assertNotIn("Helper::Totem", helper)
-                self.assertNotIn("Helper::Fill", helper)
-                self.assertIn("Helper::Tools", helper)
-                self.assertIn("fn on(", helper)
-                self.assertIn("fn autoclick(", helper)
+                self.assertNotIn("helpers", modules)
+                self.assertNotIn("qol-input", modules)
                 entry = (package["project"] / "src/lib.rs").read_text(encoding="utf-8")
                 self.assertEqual(entry.count("public_inventory_helpers::tick(host)"), 1)
                 self.assertEqual(entry.count("public_player_helpers::tick(host)"), 1)
                 self.assertIn("public_player_helpers::pick(host, event)", entry)
-                qol = (package["project"] / modules["qol-input"]["source"]).read_text(encoding="utf-8")
-                begin = qol.split("pub(super) fn input_begin", 1)[1].split("pub(super) fn input_end", 1)[0]
-                self.assertNotIn("helpers::tick(game)", begin)
-                self.assertNotIn("!auto_eat(game)", begin)
-                self.assertIn("public_player_helpers::busy()", begin)
-                self.assertIn("schematic_view::keys(game)", begin)
                 self.assertIn("public_schematic_keys::tick(host)", entry)
                 self.assertIn("public_click::tick(host)", entry)
                 self.assertIn("public_inventory_helpers::reset()", entry)
@@ -266,22 +254,17 @@ class FlatPackageTests(unittest.TestCase):
             modules = {row["id"]: row for row in native["module"]}
             hooks = {row["id"]: row for row in native["mixin"]}
             for name in ("clickthrough-remote", "clickthrough-local"):
-                self.assertIn(name, hooks)
-            view = (package["project"] / modules["clickthrough-view"]["source"]).read_text(encoding="utf-8")
-            hook = (package["project"] / hooks["clickthrough-remote"]["helper"]).read_text(encoding="utf-8")
+                self.assertEqual(name in hooks, platform == "horizon")
             if platform == "horizon":
+                view = (package["project"] / modules["clickthrough-view"]["source"]).read_text(encoding="utf-8")
+                hook = (package["project"] / hooks["clickthrough-remote"]["helper"]).read_text(encoding="utf-8")
                 self.assertIn("fn protect_vines(", view)
                 self.assertIn("clickthrough-model", modules)
                 self.assertIn("::protect_vines(", hook)
             else:
-                self.assertNotIn("fn protect_vines(", view)
-                self.assertNotIn("claim_borders_block_protection::cancel", view)
+                self.assertNotIn("clickthrough-view", modules)
                 self.assertNotIn("clickthrough-model", modules)
-                self.assertNotIn("::protect_vines(", hook)
-                self.assertIn("claim_borders_clickthrough_view::remote(", hook)
                 self.assertTrue((package["project"] / "src/block_protection.rs").is_file())
-                self.assertIn("fn remote(", view)
-                self.assertIn("fn local(", view)
                 entry = (package["project"] / "src/lib.rs").read_text(encoding="utf-8")
                 self.assertEqual(entry.count("public_block_protection::interaction(&*host, event)"), 1)
 

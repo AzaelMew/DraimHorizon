@@ -59,6 +59,8 @@ impl Hooks for Mod {
         }
         public_relay::tick(host);
         public_inventory_helpers::tick(host);
+        public_inventory_sort::tick(host);
+        public_ore::tick(host);
         public_click::release(host);
         public_player_helpers::tick(host);
         public_schematic_keys::tick(host);
@@ -72,9 +74,11 @@ impl Hooks for Mod {
         public_map::tick(host);
         public_minimap::tick(host);
         public_teleport::tick(host);
+        public_trust::tick(host);
+        public_typed::tick(host);
+        public_server_ui::tick(&*host);
+        public_pat::tick(host);
         public_click::tick(host);
-        // Keep the native trust controller authoritative until typed /untrust is observable.
-        // Running the public sender too could regrant deliberately revoked access.
     }
 
     // The HUD's world markers, over the finished HUD.
@@ -82,6 +86,7 @@ impl Hooks for Mod {
         public_minimap::draw(host, event.draw);
         public_hud::draw(host, event.draw);
         public_teleport::draw(host, event.draw);
+        public_server_ui::draw(host, event.draw);
     }
 
     fn client_chat(
@@ -98,6 +103,7 @@ impl Hooks for Mod {
 
     fn interaction_key_mapping_triggered(&self, host: &mut dyn ClientHost,
         event: &mut mod_api::InteractionKeyMappingTriggeredEvent) -> mod_api::Flow {
+        public_inventory_sort::interaction(&*host, event.key, event.cancelled);
         public_block_protection::interaction(&*host, event)
     }
 
@@ -108,6 +114,19 @@ impl Hooks for Mod {
     fn key_mapping_pre(&self, host: &mut dyn ClientHost, event: &mut mod_api::KeyMappingPreEvent<'_>) -> mod_api::Flow {
         if event.pressed { public_player_helpers::manual_press(host, event.mapping); }
         mod_api::Flow::Continue
+    }
+
+    fn submit_custom_geometry(&self, host: &dyn ClientHost, event: &mut mod_api::SubmitCustomGeometryEvent<'_>) {
+        public_claim_borders::submit(host, event.draw);
+        public_ore::submit(host, event.draw);
+    }
+
+    fn client_packet(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientPacketEvent<'_>) {
+        public_server_ui::packet(&*host, event.packet.id.as_str());
+    }
+
+    fn input_key(&self, host: &mut dyn ClientHost, event: &mut mod_api::InputKeyEvent<'_>) {
+        public_server_ui::key(&*host, event.key, event.action == mod_api::KeyAction::Press);
     }
 
     fn client_chat_received(
@@ -130,6 +149,7 @@ impl Hooks for Mod {
         event: &mut GuiLayerPreEvent<'_>,
     ) -> mod_api::Flow {
         if public_economy::gui_layer(host, event.layer)
+            || public_server_ui::gui_layer(host, event.layer, event.draw)
             || public_chat_view::gui_layer(host, event.layer, event.draw) {
             mod_api::Flow::Cancel
         } else {
@@ -144,23 +164,26 @@ impl Hooks for Mod {
         public_inventory_helpers::reset();
         public_chat_view::screen_shown(event.screen, true);
         public_inventory_search::shown(host, event.screen);
+        public_inventory_sort::shown(host, event.screen);
         if event.screen.id == "chat" && host.on("draimhorizon") {
             public_outgoing::layout_input(event.screen, event.widgets);
         }
     }
     fn screen_closing(&self, host: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
-        if event.screen.id == "chat" { suggest::reset(); }
+        if event.screen.id == "chat" { suggest::reset(); typed_commands::clear(); }
         public_chat_view::screen_shown(event.screen, false);
         public_map::closing(host, event.screen);
         public_translation_editor::closing(event.screen);
         public_menu::closing(event.screen);
         public_inventory_search::closing(event.screen);
+        public_inventory_sort::closing(event.screen);
     }
     fn screen_mouse_scrolled_pre(
         &self,
         host: &mut dyn ClientHost,
         event: &mut ScreenMouseScrolledPreEvent<'_>,
     ) -> mod_api::Flow {
+        if event.screen.id == "inventory" && public_inventory_sort::editing() { return mod_api::Flow::Cancel; }
         if public_map::scrolled(&*host, event.screen, event.scroll[1]) {
             return mod_api::Flow::Cancel;
         }
@@ -180,6 +203,7 @@ impl Hooks for Mod {
     ) -> mod_api::Flow {
         if public_map::pressed(host, event.screen, event.button) { return mod_api::Flow::Cancel; }
         if public_inventory_search::pressed(&*host, event.screen, event.button) { return mod_api::Flow::Cancel; }
+        if public_inventory_sort::pressed(&*host, event.screen, event.button, event.modifiers) { return mod_api::Flow::Cancel; }
         if public_translation_editor::pressed(host, event.screen, event.button) {
             return mod_api::Flow::Cancel;
         }
@@ -213,7 +237,8 @@ impl Hooks for Mod {
         event: &mut mod_api::ScreenMouseButtonReleasedPreEvent<'_>,
     ) -> mod_api::Flow {
         if public_map::released(&*host, event.screen, event.button)
-            || public_inventory_search::released(&*host, event.screen, event.button) {
+            || public_inventory_search::released(&*host, event.screen, event.button)
+            || public_inventory_sort::released(event.button) {
             mod_api::Flow::Cancel
         } else {
             mod_api::Flow::Continue
@@ -251,6 +276,8 @@ impl Hooks for Mod {
     }
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
         public_click::frame(host);
+        public_server_ui::frame();
+        public_pat::frame();
         public_player_helpers::frame(host);
         frame_bridge::tick(&*host);
         camera_zoom::frame(&*host, event.elapsed);
@@ -312,6 +339,7 @@ impl Hooks for Mod {
             return;
         }
         public_inventory_search::draw(host, event.screen, event.draw);
+        public_inventory_sort::draw(host, event.screen, event.draw);
         // The outgoing-translation button on the chat screen.
         if event.screen.id == "chat" && host.on("draimhorizon") {
             public_chat_view::draw_on_screen(host, event.draw, |host, ui| {
@@ -320,7 +348,10 @@ impl Hooks for Mod {
         }
     }
     fn render_player_pre(&self, host: &dyn ClientHost, event: &mut mod_api::RenderPlayerPreEvent<'_>) -> mod_api::Flow {
-        if host.on("draimhorizon") { pat::begin_player(event.player.id, event.who.local); }
+        if host.on("draimhorizon") {
+            pat::record(event.who.name, event.player.id);
+            pat::begin_player(event.player.id, event.who.local);
+        }
         else { pat::end_player(); }
         mod_api::Flow::Continue
     }
@@ -339,6 +370,7 @@ impl Hooks for Mod {
         host: &mut dyn ClientHost,
         event: &mut ScreenCharTypedPreEvent<'_>,
     ) -> mod_api::Flow {
+        if event.screen.id == "inventory" && public_inventory_sort::editing() { return mod_api::Flow::Cancel; }
         if public_inventory_search::typed(&*host, event.screen, event.c, event.modifiers)
             || public_menu::typed(&*host, event.screen, event.c, event.modifiers) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
@@ -347,10 +379,12 @@ impl Hooks for Mod {
         // Ctrl-F changes the game's private chat-search state during this event.
         // Drop old names before the native screen updates its new query.
         if event.screen.id == "chat" && ((event.key == "key.keyboard.f" && event.modifiers & 2 != 0)
-            || matches!(event.key, "key.keyboard.enter" | "key.keyboard.kp.enter")) { suggest::reset(); }
+            || typed_commands::ENTER_KEYS.contains(&event.key)) { suggest::reset(); }
         if public_map::key(host, event.screen, event.key, event.modifiers)
+            || public_inventory_sort::key(&*host, event.screen, event.key, event.modifiers)
             || public_inventory_search::key(&*host, event.screen, event.key, event.modifiers)
-            || public_menu::key(&*host, event.screen, event.key, event.modifiers) { mod_api::Flow::Cancel }
+            || public_menu::key(&*host, event.screen, event.key, event.modifiers)
+            || public_typed::key(host, event.screen, event.key, event.repeat) { mod_api::Flow::Cancel }
         else { mod_api::Flow::Continue }
     }
     fn render_hand(
@@ -382,17 +416,21 @@ impl Hooks for Mod {
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
         public_inventory_search::reset();
+        public_inventory_sort::reset();
+        public_ore::reset();
         public_inventory_helpers::reset();
         public_chat::level_unload();
+        public_server_ui::reset();
         public_claims::leave();
         public_claims_memory::reset();
         public_teleport::reset();
         public_trust::reset();
+        public_typed::reset();
         public_chat_view::reset();
         public_outgoing::reset();
         public_translation_editor::reset();
         public_menu::reset();
-        pat::end_frame(); pat::publish_hand(None);
+        pat::end_frame(); pat::publish_hand(None); pat::forget();
     }
 }
 

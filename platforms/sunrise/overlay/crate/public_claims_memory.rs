@@ -9,9 +9,9 @@
 //! result from an earlier owner/path/generation is ignored. Writes are coalesced: at most one
 //! save is in flight and the next save carries the latest directory after it finishes.
 //!
-//! The pinned API cannot observe typed commands, so typed `/claim`, `/unclaim` and `/claims`
-//! neither update the directory immediately nor protect their replies here; a later refresh
-//! updates the record. Single player has no remote session scope in this adapter.
+//! A typed `/claim` or `/unclaim` remembers the player's chunk for 15 seconds, and the server's
+//! confirmation for that chunk updates the record. Single player has no remote session scope in
+//! this adapter.
 use crate::{
     claim_directory as model, claim_replies, client_host::SessionHost, language::Language,
     map_history, public_chat, public_session::PublicSession, relay_dispatch, relay_types::Peer,
@@ -173,6 +173,7 @@ struct State {
     cursor: usize,
     pull: bool,
     wanted: BTreeSet<String>,
+    claims_typed: VecDeque<(bool, String, i32, i32, u64)>,
 }
 
 impl Default for State {
@@ -203,6 +204,7 @@ impl Default for State {
             cursor: 0,
             pull: false,
             wanted: BTreeSet::new(),
+            claims_typed: VecDeque::new(),
         }
     }
 }
@@ -896,7 +898,100 @@ pub fn observe(host: &dyn ClientHost, system: bool, line: &str) {
                 }
                 _ => {}
             }
+            return;
         }
+        let Some((add, x, z)) = model::confirmation(text) else {
+            return;
+        };
+        let now = s.clock.elapsed().as_millis() as u64;
+        match confirm(s, add, x, z, now) {
+            Ok(Some(land)) => runtime::with_state(|r| r.restore(land)),
+            Err(e) => {
+                s.warning = Some(format!(
+                    "{} {}",
+                    language.text("[Клеймы]", "[Claims]"),
+                    model::Directory::error_text(&e, language)
+                ));
+            }
+            Ok(None) => {}
+        }
+    });
+}
+
+fn confirm(
+    s: &mut State,
+    add: bool,
+    x: i32,
+    z: i32,
+    now: u64,
+) -> Result<Option<Vec<runtime::Claim>>, String> {
+    s.claims_typed
+        .retain(|p| now.saturating_sub(p.4) < CLAIM_CONFIRM_MS);
+    let Some(i) = s
+        .claims_typed
+        .iter()
+        .position(|p| p.0 == add && p.2 == x && p.3 == z)
+    else {
+        return Ok(None);
+    };
+    let Some((_, dimension, _, _, _)) = s.claims_typed.remove(i) else {
+        return Ok(None);
+    };
+    let own = s.own;
+    let Some(record) = s.directory.records.get(&own).cloned() else {
+        return Ok(None);
+    };
+    let mut land = record.claims;
+    let claim = runtime::Claim { dimension, x, z };
+    if add {
+        if !land.contains(&claim) {
+            land.push(claim);
+        }
+    } else {
+        land.retain(|c| *c != claim);
+    }
+    let name = s.name.clone();
+    if !s.directory.local(own, &name, &record.key, land.clone())? {
+        return Ok(None);
+    }
+    mark_dirty(s);
+    Ok(Some(land))
+}
+
+const CLAIM_CONFIRM_MS: u64 = 15_000;
+
+/// A typed `/claim` or `/unclaim`: the chunk the player stands in, kept for its confirmation.
+pub fn typed(host: &dyn ClientHost, command: &str) {
+    let add = match command.trim() {
+        "claim" => true,
+        "unclaim" => false,
+        _ => return,
+    };
+    let current = owner(host);
+    let Some(player) = host.local_player() else {
+        return;
+    };
+    let Some(position) = player.entity().position(host) else {
+        return;
+    };
+    let Some(dimension) = player.dimension(host).map(|d| d.to_string()) else {
+        return;
+    };
+    state(|s| {
+        if !observe_gate(s, current.as_ref()) {
+            return;
+        }
+        let now = s.clock.elapsed().as_millis() as u64;
+        if s.claims_typed.len() >= 16 {
+            s.claims_typed.pop_front();
+        }
+        s.claims_typed.push_back((
+            add,
+            dimension,
+            position[0].floor() as i32 & !15,
+            position[2].floor() as i32 & !15,
+            now,
+        ));
     });
 }
 
@@ -1001,6 +1096,23 @@ mod tests {
             writable: true,
             ..State::default()
         }
+    }
+
+    #[test]
+    fn a_typed_claim_is_recorded_only_for_its_confirmed_chunk() {
+        let mut s = ready_state();
+        s.directory.local(42, "Me", "", Vec::new()).unwrap();
+        s.claims_typed
+            .push_back((true, "minecraft:overworld".into(), 32, -16, 0));
+        assert_eq!(confirm(&mut s, true, 16, -16, 10), Ok(None));
+        assert_eq!(confirm(&mut s, false, 32, -16, 10), Ok(None));
+        let land = confirm(&mut s, true, 32, -16, 10).unwrap().unwrap();
+        assert_eq!(land.len(), 1);
+        assert_eq!(land[0].dimension, "minecraft:overworld");
+        assert!(s.dirty && s.claims_typed.is_empty());
+        s.claims_typed
+            .push_back((false, "minecraft:overworld".into(), 32, -16, 0));
+        assert_eq!(confirm(&mut s, false, 32, -16, CLAIM_CONFIRM_MS), Ok(None));
     }
 
     #[test]

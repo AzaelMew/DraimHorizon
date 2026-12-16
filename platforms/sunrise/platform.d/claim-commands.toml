@@ -1,0 +1,13 @@
+# Typed commands reach public owners through public_typed: teleport and trade cards, auto-trust, /claims,
+# /claim and /unclaim memory. /claimborders, /horizonmenu, /wp, /waypoint, /party, /friend, /r and
+# /reply are public client commands. /shop went with the market tools. Observed land from
+# `/claim info` has no public owner yet and is not collected on Sunrise.
+[injection.command]
+drop = true
+reason = "typed commands reach their public owners through public_typed and public client commands"
+
+# Break evidence pairs a refused break with the server's action-bar denial, which the owner removed
+# from Sunrise because SetActionBarText has no public hook.
+[injection.claim-break-evidence]
+drop = true
+reason = "pairs break attempts with action-bar denials, which Sunrise drops"

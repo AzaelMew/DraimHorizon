@@ -86,6 +86,10 @@ pub fn tick(host: &dyn ClientHost) {
     });
 }
 
+pub fn preferences() -> Preferences {
+    state(|s| s.preferences.clone())
+}
+
 fn suppress(mod_on: bool, layer: &str, preferences: &Preferences) -> bool {
     layer == SIDEBAR && preferences.hide_sidebar(mod_on)
 }

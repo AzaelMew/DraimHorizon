@@ -19,13 +19,9 @@ source = "minimap_scan.rs"
 drop = true
 reason = "the engine minimap is gone; the mod composes and draws its own map image"
 
-# The per-frame trigger for the map images: `Extras::update_minimap` is gone, so the mod updates
-# from the frame hook (not cancellable: there is no vanilla minimap update to suppress any more).
 [injection.claim-map-image]
-target = "sunrise_client::game::native_hooks::render_frame_pre::Game<'_>::native_render_frame_pre"
-kind = "HEAD"
-cancellable = false
-helper = "map_update_hook.rs"
+drop = true
+reason = "public_map draws the explored map; the native map backend and Seed Map are disabled on Sunrise"
 
 # map_backend.rs: the model's `Layer` and the scanner now come from this bundle.
 [[rewrite]]

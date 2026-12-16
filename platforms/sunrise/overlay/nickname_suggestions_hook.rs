@@ -1,6 +1,11 @@
 fn claim_borders_nickname_suggestions(screen: &mut ChatScreen, m: &Measure) -> std::ops::ControlFlow<()> {
     // Player names for the commands that take one, filtered by the text the screen holds right now. The
     // list is built and shown in this update; any other input, or no match, takes the vanilla update.
+    mod_draimhorizon::typed_commands::observe(
+        &screen.input.value,
+        screen.abilities.send_commands,
+        screen.abilities.send_messages,
+    );
     let input = &screen.input;
     if screen.layout == SuggestLayout::CHAT && screen.abilities.send_commands
         && input.cursor == input.value.chars().count()
