@@ -166,6 +166,15 @@ pub fn tick(host: &mut dyn ClientHost) {
     if host.on(ID) && (requested || (clicked && host.playing() && host.observed_screen_id().is_none())) {
         open_at(host, if requested { Tab::Settings } else { Tab::Friends });
     }
+    let quick = host.mod_key_mapping(ID, "waypoint").ok()
+        .and_then(|key| key.consume_click(host).ok()).unwrap_or(false);
+    if quick && host.on(ID) && host.playing() && host.observed_screen_id().is_none()
+        && let Some(expected) = stamp(&*host)
+        && let Some(epoch) = host.local_player().map(|p| p.entity().epoch().get())
+        && open_at(host, Tab::Waypoints).is_some()
+    {
+        let _ = open_waypoint_editor(&*host, expected, epoch, None);
+    }
     let scope = public_chat::session_scope(&*host);
     let invalid = menu(|m| m.as_ref().is_some_and(|m| m.scope != scope || !host.on(ID)));
     if invalid {

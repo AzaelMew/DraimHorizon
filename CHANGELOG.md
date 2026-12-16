@@ -18,6 +18,8 @@
 
 - Draw opt-in 3D claim borders on Sunrise as public world lines, and retire the native search highlight callback in favour of the public item decorations. 17 native callbacks remain.
 
+- Open the Sunrise waypoint editor at the player's position with the waypoint key, as on Horizon.
+
 ## 1.3.1
 
 - Audit the five Sunrise chat capture and outgoing translation callbacks against the pinned public API and record why each remains a full-package gate.
