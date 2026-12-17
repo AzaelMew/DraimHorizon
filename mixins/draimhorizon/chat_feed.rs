@@ -132,6 +132,22 @@ fn auction_notice(line: &str) -> Option<AuctionNotice> {
             .and_then(super::claim_borders_economy::money)
             .is_some()
     }
+    // A sale price, optionally followed by the market's "(24 coins fee, 776 coins net)" split.
+    fn sale_price(s: &str) -> bool {
+        let Some(s) = s.strip_suffix('.') else {
+            return false;
+        };
+        match s.split_once(" (") {
+            None => coins(s),
+            Some((price, split)) => {
+                coins(price)
+                    && split
+                        .strip_suffix(" net)")
+                        .and_then(|split| split.split_once(" fee, "))
+                        .is_some_and(|(fee, net)| coins(fee) && coins(net))
+            }
+        }
+    }
     if line.len() > 2048 {
         return None;
     }
@@ -161,16 +177,12 @@ fn auction_notice(line: &str) -> Option<AuctionNotice> {
         let (id, rest) = rest.split_once(" (")?;
         let (item, rest) = rest.rsplit_once(") sold to ")?;
         let (buyer, price) = rest.split_once(" for ")?;
-        return (listing_id(id)
-            && goods(item)
-            && player_name(buyer)
-            && price.strip_suffix('.').is_some_and(coins))
-        .then_some(AuctionNotice::Sold);
+        return (listing_id(id) && goods(item) && player_name(buyer) && sale_price(price))
+            .then_some(AuctionNotice::Sold);
     }
     let (buyer, rest) = line.split_once(" bought your ")?;
     let (item, price) = rest.rsplit_once(" for ")?;
-    (player_name(buyer) && goods(item) && price.strip_suffix('.').is_some_and(coins))
-        .then_some(AuctionNotice::Sold)
+    (player_name(buyer) && goods(item) && sale_price(price)).then_some(AuctionNotice::Sold)
 }
 fn party_channel(line: &str) -> Channel {
     if line.starts_with("[Party] ") || line.starts_with("[Пати] ") {
@@ -1251,6 +1263,18 @@ mod tests {
                 "Auction #1 (3 emerald) sold to Steve for 400 coins.",
                 AuctionNotice::Sold,
             ),
+            (
+                "Azael_Nya bought your 8 firework rocket for 12 coins.",
+                AuctionNotice::Sold,
+            ),
+            (
+                "Azael_Nya bought your 1 enchanted book for 800 coins (24 coins fee, 776 coins net).",
+                AuctionNotice::Sold,
+            ),
+            (
+                "Auction #1 (3 emerald) sold to Steve for 400 coins (12 coins fee, 388 coins net).",
+                AuctionNotice::Sold,
+            ),
         ];
         let mut f = Feed::default();
         for (line, kind) in samples {
@@ -1269,6 +1293,10 @@ mod tests {
             "Auction #x (3 emerald) sold to Steve for 400 coins.",
             "Bought 3 emerald from Steve for 400 coins.",
             "Auction #1 (3 emerald) sold to Steve for 400 coins. extra",
+            "Steve bought your 1 book for 800 coins (24 coins fee, 776 coins net)",
+            "Steve bought your 1 book for 800 coins (24 coins fee).",
+            "Steve bought your 1 book for 800 coins (lol coins fee, 776 coins net).",
+            "Steve bought your 1 book for 800 coins (24 coins fee, 776 coins net). extra",
         ] {
             assert_eq!(auction_notice(line), None, "{line}");
         }
