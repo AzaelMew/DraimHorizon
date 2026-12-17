@@ -107,6 +107,8 @@ struct State {
     close: bool,
     /// Flip "ask before buying" on the next frame (it needs the game to save).
     ask_toggle: bool,
+    /// A numberless catalogue lot being walked to: (lot, its page, asked at, page clicked from).
+    seek: Option<(u64, u32, u64, Option<u64>)>,
 }
 fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     static S: OnceLock<Mutex<State>> = OnceLock::new();
@@ -225,6 +227,7 @@ pub(super) fn frame(game: &mut Game<'_>) {
             }
         });
     }
+    seek(game);
     // A server swapping one window for the next must not end the catalogue session under the
     // player; a window that stays closed does, and the next opening is a new session.
     let open = game.screen == Screen::Inventory;
@@ -238,6 +241,54 @@ pub(super) fn frame(game: &mut Game<'_>) {
         if s.session.window(open, now) {
             s.buy = None;
         }
+    });
+}
+/// Walks the server's pages to a numberless catalogue lot, one click per page change, and
+/// clicks the lot itself, which opens its review page. Never clicks anything else.
+fn seek(game: &mut Game<'_>) {
+    let Some((lot, target, asked, clicked)) = state(|s| s.seek) else {
+        return;
+    };
+    let now = data::now();
+    let page = data::server_page(game);
+    let stop = |notice: &str| {
+        state(|s| {
+            s.seek = None;
+            s.notice = notice.into();
+        })
+    };
+    if now.saturating_sub(asked) > 20_000 {
+        return stop(t(
+            "Лот не найден · обновите каталог",
+            "Lot not found · refresh the catalogue",
+        ));
+    }
+    let Some((page, token)) = page else {
+        return;
+    };
+    // Wait until the page clicked from has been replaced.
+    if clicked == Some(page.fingerprint) {
+        return;
+    }
+    let Some(slot) = scan::seek_step(&page, lot, target) else {
+        return stop(t(
+            "Лот ушёл со своей страницы · обновите каталог",
+            "The lot left its page · refresh the catalogue",
+        ));
+    };
+    let Some(button) = page.buttons.iter().find(|b| b.slot == slot).cloned() else {
+        return;
+    };
+    let opens_lot = scan::role(&page, &button) == scan::Role::Listing;
+    if !data::server_click(game, &token, &button, now) {
+        return stop(t(
+            "Окно изменилось · выберите лот заново",
+            "The window changed · choose the lot again",
+        ));
+    }
+    state(|s| {
+        s.nav = Some(Nav::Other);
+        s.seek = (!opens_lot).then_some((lot, target, asked, Some(page.fingerprint)));
     });
 }
 /// How long ago, in the player's language.
@@ -258,11 +309,13 @@ fn ago(ms: u64) -> String {
 /// The auction's start page, where the catalogue walk begins.
 fn auction_home(page: &scan::Page) -> bool {
     page.family == scan::Kind::Auction
-        && page.buttons.iter().any(|b| {
+        && (page.buttons.iter().any(|b| {
             b.slot == 10
                 && b.item == "minecraft:nether_star"
                 && (b.name.starts_with("All listings (") || b.name.starts_with("Все лоты ("))
         })
+            // The current layout opens on the first page of the unfiltered listings.
+            || page.position.is_none_or(|(page, _)| page == 1) && scan::unfiltered(page))
 }
 /// Panel size: compact by default, larger on request for big screens.
 fn panel(batch: &HudBatch) -> [f32; 4] {
@@ -1187,6 +1240,10 @@ fn detail(game: &Game<'_>, page: &scan::Page, b: &scan::Button) -> String {
             } else {
                 format!("{count} listings")
             }
+        }
+        // The current auction's Type/Category/Sort cycle: the chosen entry is marked "▶ ".
+        Category if let Some(chosen) = b.lore.iter().find_map(|l| l.trim().strip_prefix("▶ ")) => {
+            format!("▶ {chosen}")
         }
         _ => {
             let lore = b
@@ -2326,13 +2383,10 @@ fn tooltip(
         if lines.is_empty()
             && let Some(l) = data::read(|book, _, _, _| book.listings.get(&id).cloned())
         {
-            let text = format!(
-                "{}\n{} · {}\n#{}",
-                lot_title(game, &l),
-                l.seller,
-                coins(l.cost),
-                l.id
-            );
+            let mut text = format!("{}\n{} · {}", lot_title(game, &l), l.seller, coins(l.cost));
+            if !scan::synthetic_lot(l.id) {
+                text.push_str(&format!("\n#{}", l.id));
+            }
             ui::tooltip(game, batch, &text, screen.mouse);
             return;
         }
@@ -2448,6 +2502,21 @@ pub(super) fn mouse(
             Some(Hit::Cancel) => {
                 s.pending = None;
                 s.buy = None;
+            }
+            Some(Hit::Lot(id)) if scan::synthetic_lot(id) => {
+                // The current auction pages give a lot no number, so `/ah buy` cannot name
+                // it: the view walks to the lot's page and opens its review page, whose Buy
+                // asks before buying.
+                s.notice = if let Some(target) = data::lot_page(id) {
+                    s.seek = Some((id, target, data::now(), None));
+                    t("Открываю лот…", "Opening the lot…").into()
+                } else {
+                    t(
+                        "Страница лота неизвестна · обновите каталог",
+                        "The lot's page is unknown · refresh the catalogue",
+                    )
+                    .into()
+                };
             }
             Some(Hit::Lot(id)) => {
                 // Without the question a click buys at once, except lots taking bids, saved

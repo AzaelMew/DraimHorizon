@@ -10,6 +10,8 @@ pub enum Kind {
 pub struct Button {
     pub slot: usize,
     pub item: String,
+    /// The stack size the server shows (a lot's amount on the new auction pages).
+    pub count: u32,
     pub name: String,
     pub lore: Vec<String>,
 }
@@ -18,6 +20,10 @@ pub struct Page {
     pub family: Kind,
     pub fingerprint: u64,
     pub buttons: Vec<Button>,
+    /// "Auction House · 2/5" in the window title: this page and the page count.
+    pub position: Option<(u32, u32)>,
+    /// The balance printed in the title, without its unit.
+    pub balance: Option<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -94,8 +100,178 @@ pub fn listing_text(b: &Button) -> Option<String> {
     if b.name.starts_with('#') && b.name.split('·').count() == 4 {
         Some(b.name.clone())
     } else {
-        None
+        review_listing_text(b)
     }
+}
+/// Lot numbers the mod makes up for lots whose page does not show one; never sent to the server.
+pub const SYNTHETIC_LOT: u64 = 1 << 62;
+pub fn synthetic_lot(id: u64) -> bool {
+    id >= SYNTHETIC_LOT
+}
+/// The current auction pages show each lot as lore ("Buy Now · 50 coins", "Seller · Alex",
+/// "Ends in 1d 2h") without its number; only its review page names it ("Listing #787 · 16 ×
+/// Iron Ingot"). Both become the classic "#id count title · price · seller · time left" text,
+/// a browse lot with a made-up number tied to its slot and terms.
+fn review_listing_text(b: &Button) -> Option<String> {
+    let line = |prefix: &str| b.lore.iter().find_map(|l| l.strip_prefix(prefix));
+    let price = line("Buy Now · ")?;
+    let seller = line("Seller · ")?;
+    let ends = line("Ends in ")?;
+    let (id, count, title) = if let Some(rest) = b.name.strip_prefix("Listing #") {
+        let (id, rest) = rest.split_once(" · ")?;
+        let (count, title) = rest.split_once(" × ")?;
+        (
+            id.parse::<u64>().ok()?,
+            count.parse::<u32>().ok()?,
+            title.to_owned(),
+        )
+    } else {
+        let title = if b.name.trim().is_empty() {
+            item_title(&b.item)
+        } else {
+            b.name.clone()
+        };
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        for part in [
+            &b.slot.to_string(),
+            &b.item,
+            &b.count.to_string(),
+            price,
+            seller,
+        ] {
+            for byte in part.bytes().chain([0]) {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        (SYNTHETIC_LOT | hash % SYNTHETIC_LOT, b.count, title)
+    };
+    let text = format!("#{id} {count} {title} · {price} · {seller} · {ends} left");
+    (id > 0 && count > 0 && !title.contains('·') && text.len() <= 4096).then_some(text)
+}
+/// "minecraft:iron_ingot" → "Iron Ingot", for stacks without a display name.
+fn item_title(item: &str) -> String {
+    item.rsplit(':')
+        .next()
+        .unwrap_or(item)
+        .split('_')
+        .filter(|w| !w.is_empty())
+        .map(|w| {
+            let mut c = w.chars();
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+/// What a server window's title says about it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Title {
+    pub family: Kind,
+    pub position: Option<(u32, u32)>,
+    /// The balance the auction prints at the title's end ("… 1,250c"), without its unit.
+    pub balance: Option<String>,
+}
+pub fn title(raw: &str) -> Option<Title> {
+    let raw = raw.trim();
+    let lower = raw.to_lowercase();
+    let family = |family| {
+        Some(Title {
+            family,
+            position: None,
+            balance: None,
+        })
+    };
+    match lower.as_str() {
+        // /shop opens the same menu as /market.
+        "market" | "shop" | "рынок" | "маркет" | "магазин" => {
+            return family(Kind::Market);
+        }
+        "auction house" | "аукцион" | "аукционный дом" => {
+            return family(Kind::Auction);
+        }
+        _ => {}
+    }
+    // The auction pads its title to put the balance at the right edge.
+    let (head, balance) = match raw.rsplit_once("  ") {
+        Some((head, tail)) => {
+            let value = tail.trim().strip_suffix('c')?;
+            super::claim_borders_economy::money(value)?;
+            (head.trim_end(), Some(value.to_owned()))
+        }
+        None => (raw, None),
+    };
+    let position = if let Some(rest) = head.strip_prefix("Auction House · ") {
+        let (page, pages) = rest.split_once('/')?;
+        let (page, pages) = (page.parse::<u32>().ok()?, pages.parse::<u32>().ok()?);
+        if !(1..=pages).contains(&page) {
+            return None;
+        }
+        Some((page, pages))
+    } else if head == "Auction House"
+        || head
+            .strip_prefix("Review Listing #")
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|c| c.is_ascii_digit()))
+    {
+        None
+    } else {
+        return None;
+    };
+    Some(Title {
+        family: Kind::Auction,
+        position,
+        balance,
+    })
+}
+/// One step towards a lot the catalogue saw on auction page `target`: its own slot once it is
+/// on the open page, otherwise the page arrow towards that page. None when neither applies
+/// (the lot left its page, or the window is not a numbered auction page).
+pub fn seek_step(page: &Page, lot: u64, target: u32) -> Option<usize> {
+    if page.family != Kind::Auction {
+        return None;
+    }
+    if let Some(b) = page
+        .buttons
+        .iter()
+        .find(|b| b.slot < 45 && role(page, b) == Role::Listing && listing_number(b) == Some(lot))
+    {
+        return Some(b.slot);
+    }
+    let (current, _) = page.position?;
+    let towards = match target.cmp(&current) {
+        std::cmp::Ordering::Greater => Role::Next,
+        std::cmp::Ordering::Less => Role::Previous,
+        std::cmp::Ordering::Equal => return None,
+    };
+    page.buttons
+        .iter()
+        .find(|b| role(page, b) == towards)
+        .map(|b| b.slot)
+}
+/// The auction's filters show every lot: all listing types, all categories.
+pub fn unfiltered(page: &Page) -> bool {
+    let shows = |slot: usize, item: &str, choice: &str| {
+        page.buttons
+            .iter()
+            .any(|b| b.slot == slot && b.item == item && b.lore.iter().any(|l| l.trim() == choice))
+    };
+    shows(1, "minecraft:bell", "▶ All Listings") && shows(2, "minecraft:hopper", "▶ All categories")
+}
+/// A page arrow of either layout: an arrow named "Next page", or a spectral arrow named
+/// "Next page · 3" on the current auction.
+fn page_arrow(b: &Button, slot: usize, names: [&str; 2]) -> bool {
+    b.slot == slot
+        && matches!(
+            b.item.as_str(),
+            "minecraft:arrow" | "minecraft:spectral_arrow"
+        )
+        && names.iter().any(|n| {
+            b.name == *n
+                || b.name
+                    .strip_prefix(n)
+                    .and_then(|rest| rest.strip_prefix(" · "))
+                    .is_some_and(|page| page.parse::<u32>().is_ok())
+        })
 }
 pub fn market_detail(page: &Page) -> bool {
     page.family == Kind::Market
@@ -117,17 +293,14 @@ pub fn role(page: &Page, b: &Button) -> Role {
     {
         return Balance;
     }
-    if b.item == "minecraft:arrow" {
-        if b.slot == 45 && matches!(name, "Back" | "Назад") {
-            return Back;
-        }
-        if b.slot == 47 && matches!(name, "Previous page" | "Предыдущая страница")
-        {
-            return Previous;
-        }
-        if b.slot == 51 && matches!(name, "Next page" | "Следующая страница") {
-            return Next;
-        }
+    if b.item == "minecraft:arrow" && b.slot == 45 && matches!(name, "Back" | "Назад") {
+        return Back;
+    }
+    if page_arrow(b, 47, ["Previous page", "Предыдущая страница"]) {
+        return Previous;
+    }
+    if page_arrow(b, 51, ["Next page", "Следующая страница"]) {
+        return Next;
     }
     match page.family {
         Kind::Market => {
@@ -187,6 +360,22 @@ pub fn role(page: &Page, b: &Button) -> Role {
             if b.slot == 24 && b.item == "minecraft:red_stained_glass_pane" && name == "Back" {
                 return Back;
             }
+            // The current layout: filters on top, services along the bottom row.
+            match (b.slot, b.item.as_str(), name) {
+                (1, "minecraft:bell", "Type")
+                | (2, "minecraft:hopper", "Category")
+                | (6, "minecraft:comparator", "Sort") => return Category,
+                (4, "minecraft:book", "Auction House") => return Help,
+                (50, "minecraft:player_head", "My Trades") => return Mine,
+                // Its left click claims the mailbox at once.
+                (52, "minecraft:chest", "Claim Items") => return ClaimAll,
+                (40, "minecraft:lime_concrete" | "minecraft:gray_concrete", _)
+                    if name.starts_with("Buy for ") =>
+                {
+                    return Buy(0);
+                }
+                _ => {}
+            }
             if b.slot == 46 && b.item == "minecraft:chest" && name.starts_with("Your listings") {
                 return Mine;
             }
@@ -209,10 +398,11 @@ pub fn role(page: &Page, b: &Button) -> Role {
             }
             if listing_text(b).is_some() {
                 return if b.slot == 22
-                    && page
-                        .buttons
-                        .iter()
-                        .any(|b| b.slot == 20 && b.item == "minecraft:lime_concrete")
+                    && (b.name.starts_with("Listing #")
+                        || page
+                            .buttons
+                            .iter()
+                            .any(|b| b.slot == 20 && b.item == "minecraft:lime_concrete"))
                 {
                     Preview
                 } else {
@@ -423,14 +613,11 @@ impl Scanner {
             }
         }
         let arrow = |slot: usize, name: &str| {
-            page.buttons.iter().any(|b| {
-                b.slot == slot
-                    && b.item == "minecraft:arrow"
-                    && (b.name == name
-                        || matches!(
-                            (name, b.name.as_str()),
-                            ("Back", "Назад") | ("Next page", "Следующая страница")
-                        ))
+            page.buttons.iter().any(|b| match name {
+                "Back" => {
+                    b.slot == slot && b.item == "minecraft:arrow" && role(page, b) == Role::Back
+                }
+                _ => page_arrow(b, slot, [name, "Следующая страница"]),
             })
         };
         let click = match page.family {
@@ -545,7 +732,25 @@ impl Scanner {
                     && (self.listing_pages < 2
                         || page.buttons.iter().any(|b| role(page, b) == Role::Previous))
             }
-            _ => false,
+            // The current layout counts pages in the title instead of lots on a home page:
+            // the walk saw every page of the unfiltered auction, or the auction is empty.
+            _ => {
+                unfiltered(page)
+                    && match page.position {
+                        Some((last, pages)) => {
+                            last == pages
+                                && self.listing_pages >= pages
+                                && !page.buttons.iter().any(|b| role(page, b) == Role::Next)
+                        }
+                        None => {
+                            self.lots.is_empty()
+                                && page
+                                    .buttons
+                                    .iter()
+                                    .any(|b| b.slot == 22 && b.name == "No matching listings")
+                        }
+                    }
+            }
         }
     }
 }
@@ -570,6 +775,274 @@ fn count_in(name: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// A button of the current auction, as captured from play.playhorizon.dev.
+    fn live(slot: usize, item: &str, count: u32, name: &str, lore: &[&str]) -> Button {
+        Button {
+            slot,
+            item: format!("minecraft:{item}"),
+            count,
+            name: name.into(),
+            lore: lore.iter().map(|l| (*l).into()).collect(),
+        }
+    }
+    fn live_page(page: u32, pages: u32, lots: &[(usize, &str, u32, &str, &str)]) -> Page {
+        let mut buttons = vec![
+            live(
+                1,
+                "bell",
+                1,
+                "Type",
+                &["▶ All Listings", "  Buy Now", "  Auctions"],
+            ),
+            live(
+                2,
+                "hopper",
+                1,
+                "Category",
+                &["▶ All categories", "  Copper"],
+            ),
+            live(
+                4,
+                "book",
+                1,
+                "Auction House",
+                &["Sale fee · 3%", "/ah help · commands"],
+            ),
+            live(6, "comparator", 1, "Sort", &["▶ Cheapest", "  Newest"]),
+            live(46, "spyglass", 1, "Search", &["Left-click: search in chat"]),
+            live(
+                49,
+                "writable_book",
+                1,
+                "Create Listing",
+                &["Left-click: choose an item"],
+            ),
+            live(
+                50,
+                "player_head",
+                1,
+                "My Trades",
+                &["Left-click: My Listings (0)"],
+            ),
+            live(52, "chest", 1, "Claim Items", &["Left-click: claim now"]),
+            live(53, "barrier", 1, "Close", &[]),
+        ];
+        if page > 1 {
+            buttons.push(live(
+                47,
+                "spectral_arrow",
+                1,
+                &format!("Previous page · {}", page - 1),
+                &[],
+            ));
+        }
+        if page < pages {
+            buttons.push(live(
+                51,
+                "spectral_arrow",
+                1,
+                &format!("Next page · {}", page + 1),
+                &[],
+            ));
+        }
+        for (slot, item, count, price, seller) in lots {
+            buttons.push(live(
+                *slot,
+                item,
+                *count,
+                "",
+                &[
+                    &format!("Buy Now · {price}"),
+                    &format!("Seller · {seller}"),
+                    "Ends in 1d 19h",
+                    "Left-click: review listing",
+                ],
+            ));
+        }
+        Page {
+            family: Kind::Auction,
+            fingerprint: 1000 + u64::from(page),
+            buttons,
+            position: Some((page, pages)),
+            balance: Some("0".into()),
+        }
+    }
+    #[test]
+    fn current_auction_titles_carry_page_and_balance() {
+        let t = title("Auction House · 1/5            0c").unwrap();
+        assert_eq!(
+            (t.family, t.position, t.balance.as_deref()),
+            (Kind::Auction, Some((1, 5)), Some("0"))
+        );
+        let t = title("Auction House · 12/40   1,250.5c").unwrap();
+        assert_eq!(
+            (t.position, t.balance.as_deref()),
+            (Some((12, 40)), Some("1,250.5"))
+        );
+        let t = title("Auction House                   0c").unwrap();
+        assert_eq!((t.family, t.position), (Kind::Auction, None));
+        assert_eq!(
+            title("Review Listing #787             0c").unwrap().family,
+            Kind::Auction
+        );
+        assert_eq!(title("Auction House").unwrap().family, Kind::Auction);
+        assert_eq!(title("Shop").unwrap().family, Kind::Market);
+        for other in [
+            "My Auctions                      0c",
+            "Auction House · 6/5   0c",
+            "Auction House · 1/5   lots",
+            "Review Listing #78x   0c",
+            "Chest",
+        ] {
+            assert_eq!(title(other), None, "{other}");
+        }
+    }
+    #[test]
+    fn current_auction_lots_read_without_a_number_and_reviews_with_one() {
+        let page = live_page(1, 5, &[(40, "iron_ingot", 16, "1,500 coins", "nal3xon")]);
+        let lot = page.buttons.iter().find(|b| b.slot == 40).unwrap();
+        let text = listing_text(lot).unwrap();
+        let id = listing_number(lot).unwrap();
+        assert!(synthetic_lot(id));
+        assert_eq!(
+            text,
+            format!("#{id} 16 Iron Ingot · 1,500 coins · nal3xon · 1d 19h left")
+        );
+        assert_eq!(role(&page, lot), Role::Listing);
+        let parsed = super::super::claim_borders_economy::listing(&text, &lot.item, 0, 0).unwrap();
+        assert_eq!(
+            (parsed.id, parsed.count, parsed.cost, parsed.seller.as_str()),
+            (id, 16, 150_000, "nal3xon")
+        );
+        // The same lot keeps its number; another slot or price is another lot.
+        assert_eq!(listing_number(&lot.clone()), Some(id));
+        let mut moved = lot.clone();
+        moved.slot = 41;
+        assert_ne!(listing_number(&moved), Some(id));
+        let review = Page {
+            family: Kind::Auction,
+            fingerprint: 9,
+            buttons: vec![
+                live(4, "iron_ingot", 16, "", &[]),
+                live(
+                    22,
+                    "book",
+                    1,
+                    "Listing #787 · 16 × Iron Ingot",
+                    &[
+                        "Buy Now · 1,500 coins",
+                        "Average · 93.75c each",
+                        "Seller · nal3xon",
+                        "Ends in 1d 18h",
+                    ],
+                ),
+                live(
+                    40,
+                    "gray_concrete",
+                    1,
+                    "Buy for 1,500 coins",
+                    &["You need more coins to buy this.", "Left-click: buy now"],
+                ),
+                live(45, "arrow", 1, "Back", &["Return to Auction House"]),
+                live(53, "barrier", 1, "Close", &[]),
+            ],
+            position: None,
+            balance: Some("0".into()),
+        };
+        let roles: Vec<_> = review.buttons.iter().map(|b| role(&review, b)).collect();
+        assert_eq!(
+            roles,
+            [
+                Role::Inspect,
+                Role::Preview,
+                Role::Buy(0),
+                Role::Back,
+                Role::Close
+            ]
+        );
+        assert_eq!(
+            listing_text(&review.buttons[1]).unwrap(),
+            "#787 16 Iron Ingot · 1,500 coins · nal3xon · 1d 18h left"
+        );
+        assert!(Role::Buy(0).transaction());
+    }
+    #[test]
+    fn current_auction_controls_keep_services_and_claims_out_of_navigation() {
+        let page = live_page(2, 5, &[]);
+        let by_slot = |slot| role(&page, page.buttons.iter().find(|b| b.slot == slot).unwrap());
+        assert_eq!(by_slot(47), Role::Previous);
+        assert_eq!(by_slot(51), Role::Next);
+        assert_eq!(by_slot(53), Role::Close);
+        assert_eq!(by_slot(50), Role::Mine);
+        assert_eq!(by_slot(4), Role::Help);
+        for slot in [1, 2, 6] {
+            assert_eq!(by_slot(slot), Role::Category);
+        }
+        // "Claim Items" claims the mailbox on a left click: never a page to walk into.
+        assert_eq!(by_slot(52), Role::ClaimAll);
+        assert!(!by_slot(52).navigation());
+        assert!(!by_slot(46).navigation() && !by_slot(49).navigation());
+        assert!(unfiltered(&page));
+    }
+    #[test]
+    fn current_auction_walk_follows_next_page_and_proves_the_end_by_page_count() {
+        let pages = [
+            live_page(1, 3, &[(9, "dirt", 64, "5 coins", "Alex")]),
+            live_page(2, 3, &[(9, "stone", 64, "6 coins", "Alex")]),
+            live_page(3, 3, &[(9, "cake", 1, "30 coins", "Bob")]),
+        ];
+        let mut s = walk();
+        assert!(matches!(run(&mut s, &pages[..1]), Step::Click(51)));
+        assert!(matches!(run(&mut s, &pages[1..2]), Step::Click(51)));
+        assert!(matches!(run(&mut s, &pages[2..]), Step::Finished));
+        assert!(s.complete);
+        assert_eq!(s.lots.len(), 3);
+        // A filtered walk or one that skipped pages may not prune saved lots.
+        let mut filtered = pages.clone();
+        for p in &mut filtered {
+            p.buttons[0].lore[0] = "  All Listings".into();
+        }
+        let mut s = walk();
+        run(&mut s, &filtered);
+        assert!(!s.complete);
+        let mut s = walk();
+        assert!(matches!(run(&mut s, &pages[2..]), Step::Finished));
+        assert!(!s.complete);
+        // An empty, unfiltered auction says so in place of lots.
+        let mut empty = live_page(1, 1, &[]);
+        empty.position = None;
+        empty.buttons.push(live(
+            22,
+            "paper",
+            1,
+            "No matching listings",
+            &["Left-click: reset filters"],
+        ));
+        let mut s = walk();
+        assert!(matches!(run(&mut s, &[empty]), Step::Finished));
+        assert!(s.complete);
+    }
+    #[test]
+    fn a_numberless_lot_is_found_by_walking_to_its_page_and_never_bought() {
+        let lots = [(9, "dirt", 64, "5 coins", "Alex")];
+        let page3 = live_page(3, 5, &lots);
+        let id = listing_number(page3.buttons.iter().find(|b| b.slot == 9).unwrap()).unwrap();
+        assert_eq!(seek_step(&live_page(1, 5, &[]), id, 3), Some(51));
+        assert_eq!(seek_step(&live_page(5, 5, &[]), id, 3), Some(47));
+        assert_eq!(seek_step(&page3, id, 3), Some(9));
+        // Its page no longer holds it (sold or moved): stop instead of wandering.
+        assert_eq!(seek_step(&live_page(3, 5, &[]), id, 3), None);
+        // The step is a page arrow or the lot itself, which only opens its review page.
+        for page in [live_page(1, 5, &lots), page3.clone()] {
+            if let Some(slot) = seek_step(&page, id, 3) {
+                let b = page.buttons.iter().find(|b| b.slot == slot).unwrap();
+                assert!(matches!(
+                    role(&page, b),
+                    Role::Next | Role::Previous | Role::Listing
+                ));
+            }
+        }
+    }
     #[test]
     fn english_stop_reasons_have_no_russian_text() {
         for stop in [
@@ -591,13 +1064,17 @@ mod tests {
             buttons: vec![Button {
                 slot: 39,
                 item: "minecraft:map".into(),
+                count: 1,
                 name: "Price chart, 24 hours".into(),
                 lore: vec![],
             }],
+            position: None,
+            balance: None,
         };
         let b = |slot, item: &str, name: &str| Button {
             slot,
             item: item.into(),
+            count: 1,
             name: name.into(),
             lore: vec![],
         };
@@ -635,6 +1112,7 @@ mod tests {
         let custom = Button {
             slot: 0,
             item: "minecraft:netherrack".into(),
+            count: 1,
             name: "Незерак".into(),
             lore: vec![
                 "#1165 64 Netherrack".into(),
@@ -671,6 +1149,7 @@ mod tests {
         let button = Button {
             slot: 20,
             item: "minecraft:lime_concrete".into(),
+            count: 1,
             name: "Buy 16 for 50 coins".into(),
             lore: vec!["Exact server total".into()],
         };
@@ -678,6 +1157,8 @@ mod tests {
             family: Kind::Market,
             fingerprint: 1,
             buttons: vec![button.clone()],
+            position: None,
+            balance: None,
         };
         assert!(confirmed_button(
             &page, "window-a", "window-a", &button, 100, 101
@@ -708,9 +1189,12 @@ mod tests {
             buttons: vec![Button {
                 slot: 20,
                 item: "minecraft:lime_concrete".into(),
+                count: 1,
                 name: "Buy 64 for 100 coins".into(),
                 lore: vec![],
             }],
+            position: None,
+            balance: None,
         };
         // A page with nothing to click ends the walk only once seen unchanged again.
         assert!(matches!(s.next(&p, 1000, 500, 20), Step::Wait));
@@ -726,9 +1210,12 @@ mod tests {
             buttons: vec![Button {
                 slot: 51,
                 item: "minecraft:arrow".into(),
+                count: 1,
                 name: "Next page".into(),
                 lore: vec![],
             }],
+            position: None,
+            balance: None,
         };
         assert!(matches!(s.next(&p, 1000, 500, 20), Step::Click(51)));
         assert!(matches!(s.next(&p, 2000, 500, 20), Step::Wait));
@@ -738,6 +1225,7 @@ mod tests {
         Button {
             slot,
             item: "minecraft:diamond".into(),
+            count: 1,
             name: String::new(),
             lore: vec![
                 format!("#{id} 4 Diamond"),
@@ -751,6 +1239,7 @@ mod tests {
         Button {
             slot,
             item: "minecraft:arrow".into(),
+            count: 1,
             name: name.into(),
             lore: vec![],
         }
@@ -762,9 +1251,12 @@ mod tests {
             buttons: vec![Button {
                 slot: 10,
                 item: "minecraft:nether_star".into(),
+                count: 1,
                 name: format!("All listings ({count})"),
                 lore: vec![],
             }],
+            position: None,
+            balance: None,
         }
     }
     /// A listing page: lots from `first`, a previous arrow after page one, a next arrow unless last.
@@ -780,6 +1272,8 @@ mod tests {
             family: Kind::Auction,
             fingerprint: 100 + first,
             buttons,
+            position: None,
+            balance: None,
         }
     }
     fn blank() -> Page {
@@ -787,6 +1281,8 @@ mod tests {
             family: Kind::Auction,
             fingerprint: 7,
             buttons: vec![],
+            position: None,
+            balance: None,
         }
     }
     /// Feeds pages the way the client does, a later frame each time; returns the last step.

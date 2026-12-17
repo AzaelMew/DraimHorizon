@@ -8,7 +8,7 @@ use claim_borders_relay_client::translation::Language;
 use horizon_client::{items::ItemStack, menu::Input};
 use horizon_world::nbt::Tag;
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, HashMap, VecDeque},
     path::PathBuf,
     sync::{Mutex, OnceLock},
     time::{SystemTime, UNIX_EPOCH},
@@ -134,6 +134,8 @@ struct State {
     opening: Option<(String, u64)>,
     seen_pages: std::collections::BTreeSet<u64>,
     ah_pages: std::collections::BTreeSet<u64>,
+    /// The auction page each lot was last seen on, to find a lot without a server number.
+    lot_pages: HashMap<u64, u32>,
     /// The window token last parsed, so a changed window is read at once, not at the next tick.
     probed: String,
     /// The window whose lot stacks were last saved.
@@ -175,6 +177,7 @@ impl Default for State {
             opening: None,
             seen_pages: std::collections::BTreeSet::new(),
             ah_pages: std::collections::BTreeSet::new(),
+            lot_pages: HashMap::new(),
             probed: String::new(),
             stacked: String::new(),
             refused: std::collections::BTreeSet::new(),
@@ -561,6 +564,7 @@ fn button(slot: usize, stack: &horizon_client::items::ItemStack) -> scan::Button
     scan::Button {
         slot,
         item: stack.item.to_string(),
+        count: u32::from(stack.count),
         name: claims::strip_formatting(
             &stack
                 .custom_name()
@@ -598,13 +602,8 @@ fn menu(game: &mut Game<'_>) -> Option<(scan::Page, String)> {
     if game.screen != Screen::Inventory {
         return None;
     }
-    let title = game.remote_menu_title()?.plain();
-    let family = match title.to_ascii_lowercase().as_str() {
-        // /shop opens the same menu as /market.
-        "market" | "shop" | "рынок" | "маркет" | "магазин" => scan::Kind::Market,
-        "auction house" | "аукцион" | "аукционный дом" => scan::Kind::Auction,
-        _ => return None,
-    };
+    let title = scan::title(&game.remote_menu_title()?.plain())?;
+    let family = title.family;
     let token = window_token(game);
     let mut buttons = Vec::new();
     let valid = game.menu_session(|menu, _, _| {
@@ -640,6 +639,8 @@ fn menu(game: &mut Game<'_>) -> Option<(scan::Page, String)> {
             family,
             fingerprint,
             buttons,
+            position: title.position,
+            balance: title.balance,
         },
         token,
     ))
@@ -846,6 +847,8 @@ pub(super) fn frame(game: &mut Game<'_>) {
                             s.book.server(&b.name, now);
                         }
                     } else if b.slot < 45
+                        // A review page repeats one lot of the pages under its real number.
+                        && scan::role(page, b) != scan::Role::Preview
                         && let Some(l) = model::listing(
                             &scan::listing_text(b).unwrap_or_default(),
                             &b.item,
@@ -856,10 +859,19 @@ pub(super) fn frame(game: &mut Game<'_>) {
                         if s.book.watch.len() < 64 {
                             s.book.watch.insert(l.item.clone());
                         }
+                        if let Some((number, _)) = page.position {
+                            if s.lot_pages.len() >= 20_000 {
+                                s.lot_pages.clear();
+                            }
+                            s.lot_pages.insert(l.id, number);
+                        }
                         s.book.observe_lot(l);
                     } else if page.family == scan::Kind::Auction && b.slot == 48 {
                         s.book.server(&b.name, now);
                     }
+                }
+                if let Some(balance) = &page.balance {
+                    s.book.server(&format!("Balance: {balance} coins"), now);
                 }
                 s.dirty = true;
             }
@@ -1053,11 +1065,7 @@ pub(super) fn catalog_hold(game: &Game<'_>) -> Option<(scan::Page, String)> {
     if !game.native_on(claims::ID) || game.screen != Screen::Inventory {
         return None;
     }
-    let title = game.remote_menu_title()?.plain().to_ascii_lowercase();
-    if !matches!(
-        title.as_str(),
-        "auction house" | "аукцион" | "аукционный дом"
-    ) {
+    if scan::title(&game.remote_menu_title()?.plain())?.family != scan::Kind::Auction {
         return None;
     }
     read(|_, p, status, _| {
@@ -1126,6 +1134,10 @@ pub(super) fn start_catalog() -> bool {
     })
 }
 /// A lot the player just asked to buy leaves the catalogue at once; the next walk confirms it.
+/// The auction page a lot was last seen on.
+pub(super) fn lot_page(id: u64) -> Option<u32> {
+    state(|s| s.lot_pages.get(&id).copied())
+}
 pub(super) fn forget_listing(id: u64) {
     state(|s| {
         if s.book.forget_lot(id) {
