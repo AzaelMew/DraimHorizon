@@ -310,9 +310,16 @@ pub fn label(entry: &Entry, ui_language: Language) -> Cow<'_, str> {
     if let Some(notice) = entry.auction {
         notice.label_in(ui_language).into()
     } else if let Kind::Whisper(direction) = entry.kind {
-        format!("{} {}", direction.label_in(ui_language), entry.name).into()
+        format!(
+            "{} {}",
+            direction.label_in(ui_language),
+            entry.sender(ui_language)
+        )
+        .into()
     } else if entry.name.is_empty() {
         ui_language.text("Система", "System").into()
+    } else if entry.rank.is_some() {
+        entry.sender(ui_language).into()
     } else {
         entry.name.as_str().into()
     }
