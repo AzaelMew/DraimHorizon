@@ -127,26 +127,18 @@ fn auction_notice(line: &str) -> Option<AuctionNotice> {
             n.parse::<u32>().is_ok_and(|n| n > 0) && !item.trim().is_empty()
         })
     }
-    fn coins(s: &str) -> bool {
+    fn coins(s: &str) -> Option<super::claim_borders_economy::Coins> {
         s.strip_suffix(" coins")
             .and_then(super::claim_borders_economy::money)
-            .is_some()
     }
-    // A sale price, optionally followed by the market's "(24 coins fee, 776 coins net)" split.
-    fn sale_price(s: &str) -> bool {
-        let Some(s) = s.strip_suffix('.') else {
-            return false;
+    fn sale_price(s: &str) -> Option<()> {
+        let s = s.strip_suffix('.')?;
+        let Some((price, split)) = s.split_once(" (") else {
+            return coins(s).map(|_| ());
         };
-        match s.split_once(" (") {
-            None => coins(s),
-            Some((price, split)) => {
-                coins(price)
-                    && split
-                        .strip_suffix(" net)")
-                        .and_then(|split| split.split_once(" fee, "))
-                        .is_some_and(|(fee, net)| coins(fee) && coins(net))
-            }
-        }
+        let gross = coins(price)?;
+        let (fee, net) = split.strip_suffix(" net)")?.split_once(" fee, ")?;
+        (coins(fee)?.checked_add(coins(net)?)? == gross).then_some(())
     }
     if line.len() > 2048 {
         return None;
@@ -159,7 +151,7 @@ fn auction_notice(line: &str) -> Option<AuctionNotice> {
         let (each, hours) = rest.split_once(" each), ")?;
         return (listing_id(id)
             && goods(item)
-            && coins(price)
+            && coins(price).is_some()
             && super::claim_borders_economy::money(each).is_some()
             && hours.strip_suffix("h.").is_some_and(listing_id))
         .then_some(AuctionNotice::Listed);
@@ -170,19 +162,23 @@ fn auction_notice(line: &str) -> Option<AuctionNotice> {
             let (price, hours) = rest.split_once(", ends in ")?;
             return (listing_id(id)
                 && goods(item)
-                && coins(price)
+                && coins(price).is_some()
                 && hours.strip_suffix("h.").is_some_and(listing_id))
             .then_some(AuctionNotice::Listed);
         }
         let (id, rest) = rest.split_once(" (")?;
         let (item, rest) = rest.rsplit_once(") sold to ")?;
         let (buyer, price) = rest.split_once(" for ")?;
-        return (listing_id(id) && goods(item) && player_name(buyer) && sale_price(price))
-            .then_some(AuctionNotice::Sold);
+        return (listing_id(id)
+            && goods(item)
+            && player_name(buyer)
+            && sale_price(price).is_some())
+        .then_some(AuctionNotice::Sold);
     }
     let (buyer, rest) = line.split_once(" bought your ")?;
     let (item, price) = rest.rsplit_once(" for ")?;
-    (player_name(buyer) && goods(item) && sale_price(price)).then_some(AuctionNotice::Sold)
+    (player_name(buyer) && goods(item) && sale_price(price).is_some())
+        .then_some(AuctionNotice::Sold)
 }
 /// A server staff tag written before a player's name (`<[Admin] Name> hi`, `[Mod] Name joined the game`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1356,6 +1352,10 @@ mod tests {
                 "Auction #1 (3 emerald) sold to Steve for 400 coins (12 coins fee, 388 coins net).",
                 AuctionNotice::Sold,
             ),
+            (
+                "Steve bought your 1 book for 1,000.01 coins (24.01 coins fee, 976 coins net).",
+                AuctionNotice::Sold,
+            ),
         ];
         let mut f = Feed::default();
         for (line, kind) in samples {
@@ -1377,6 +1377,10 @@ mod tests {
             "Steve bought your 1 book for 800 coins (24 coins fee, 776 coins net)",
             "Steve bought your 1 book for 800 coins (24 coins fee).",
             "Steve bought your 1 book for 800 coins (lol coins fee, 776 coins net).",
+            "Steve bought your 1 book for 800 coins (24 coins fee, 775.99 coins net).",
+            "Auction #1 (3 emerald) sold to Steve for 400 coins (12 coins fee, 388.01 coins net).",
+            "Steve bought your 1 book for 0 coins (1,000,000,000,000 coins fee, 1,000,000,000,000 coins net).",
+            "Steve bought your 1 book for 800 coins (24 coins fee,\n776 coins net).",
             "Steve bought your 1 book for 800 coins (24 coins fee, 776 coins net). extra",
         ] {
             assert_eq!(auction_notice(line), None, "{line}");

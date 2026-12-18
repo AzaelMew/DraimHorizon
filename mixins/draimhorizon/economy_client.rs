@@ -28,6 +28,7 @@ pub enum Message {
     Cache(String),
     MenuNotOpened,
     ScanFinished,
+    ScanPartial,
     ScanStopped(scan::Stop),
     MenuNotRecognized,
     ScanHint,
@@ -65,6 +66,10 @@ impl Message {
                 Self::ScanFinished => language.text(
                     "Обход завершён: данные — снимок просмотренных страниц",
                     "Scan finished: data is a snapshot of the viewed pages",
+                ),
+                Self::ScanPartial => language.text(
+                    "Частичный обход: сохранённые лоты не удалены",
+                    "Partial scan: saved lots were retained",
                 ),
                 Self::MenuNotRecognized => language.text(
                     "Нет распознанного меню market / AH; обход остановлен",
@@ -133,9 +138,7 @@ struct State {
     last_auto: u64,
     opening: Option<(String, u64)>,
     seen_pages: std::collections::BTreeSet<u64>,
-    ah_pages: std::collections::BTreeSet<u64>,
-    /// The auction page each lot was last seen on, to find a lot without a server number.
-    lot_pages: HashMap<u64, u32>,
+    lot_locations: HashMap<u64, scan::LotLocation>,
     /// The window token last parsed, so a changed window is read at once, not at the next tick.
     probed: String,
     /// The window whose lot stacks were last saved.
@@ -176,8 +179,7 @@ impl Default for State {
             last_auto: 0,
             opening: None,
             seen_pages: std::collections::BTreeSet::new(),
-            ah_pages: std::collections::BTreeSet::new(),
-            lot_pages: HashMap::new(),
+            lot_locations: HashMap::new(),
             probed: String::new(),
             stacked: String::new(),
             refused: std::collections::BTreeSet::new(),
@@ -331,6 +333,7 @@ pub(super) fn command(command: &str) {
             s.scanner.stop();
             s.return_scan = false;
             s.status.scanning = false;
+            s.status.catalog = false;
             s.auto_cycle = false;
             s.opening = None;
             s.status.message = Message::StoppedByCommand;
@@ -577,18 +580,19 @@ fn button(slot: usize, stack: &horizon_client::items::ItemStack) -> scan::Button
 /// The auction lots of the open window with their own stacks: each number is read from the
 /// stack it belongs to, so an icon can never be paired with another lot.
 pub(super) fn lot_stacks(game: &mut Game<'_>) -> Vec<(u64, horizon_client::items::ItemStack)> {
+    let Some((page, _)) = menu(game).filter(|(page, _)| page.family == scan::Kind::Auction) else {
+        return Vec::new();
+    };
     let now = now();
     let mut out = Vec::new();
     let _ = game.menu_session(|menu, _, _| {
         if matches!(menu.kind(), horizon_client::menu::Kind::Chest(6)) {
-            for slot in 0..45 {
-                if let Some(stack) = menu.slot(slot)
-                    && let Some(l) = model::listing(
-                        &scan::listing_text(&button(slot, stack)).unwrap_or_default(),
-                        &stack.item,
-                        now,
-                        0,
-                    )
+            for b in page.buttons.iter().filter(|b| b.slot < 45) {
+                if let Some(stack) = menu.slot(b.slot)
+                    && *b == button(b.slot, stack)
+                    && scan::role(&page, b) == scan::Role::Listing
+                    && let Some(l) = scan::listing_text_at(&page, b)
+                        .and_then(|text| model::listing(&text, &stack.item, now, 0))
                 {
                     out.push((l.id, stack.clone()));
                 }
@@ -620,26 +624,14 @@ fn menu(game: &mut Game<'_>) -> Option<(scan::Page, String)> {
     if !valid {
         return None;
     }
-    let identity = buttons
-        .iter()
-        .filter(|b| b.slot < 45)
-        .map(|b| {
-            format!(
-                "{}:{}:{}",
-                b.slot,
-                b.item,
-                b.name.split('·').next().unwrap_or(&b.name)
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("|");
-    let fingerprint = crate::game::claim_borders_map_history::hash(identity.as_bytes());
+    let fingerprint = scan::page_fingerprint(family, title.position, &buttons);
     Some((
         scan::Page {
             family,
             fingerprint,
             buttons,
             position: title.position,
+            review_id: title.review_id,
             balance: title.balance,
         },
         token,
@@ -806,31 +798,21 @@ pub(super) fn frame(game: &mut Game<'_>) {
                 .buttons
                 .iter()
                 .map(|b| {
-                    (
-                        b.slot,
-                        b.item.clone(),
-                        model::listing(
-                            &scan::listing_text(b).unwrap_or_default(),
-                            &b.item,
-                            now,
-                            s.book.generation,
-                        )
-                        .map(|l| l.id),
-                    )
+                    let id = scan::listing_text_at(page, b).and_then(|text| {
+                        model::listing(&text, &b.item, now, s.book.generation).map(|l| l.id)
+                    });
+                    (b.slot, b.item.clone(), id)
                 })
                 .collect();
-            let full = format!("{token}|{:?}", page.buttons);
+            let full = format!(
+                "{token}|{:?}|{:?}|{:?}",
+                page.position, page.review_id, page.buttons
+            );
             if full != s.menu_token {
                 s.menu_token = full;
-                if s.seen_pages.len() < 5000 {
+                if page.family == scan::Kind::Market && s.seen_pages.len() < 5000 {
                     s.seen_pages.insert(page.fingerprint);
-                }
-                s.status.pages = s.seen_pages.len() as u32;
-                if page.family == scan::Kind::Auction {
-                    if s.ah_pages.len() < 5000 {
-                        s.ah_pages.insert(page.fingerprint);
-                    }
-                    s.book.observed_pages = s.ah_pages.len() as u32;
+                    s.status.pages = s.seen_pages.len() as u32;
                 }
                 for b in &page.buttons {
                     if page.family == scan::Kind::Market {
@@ -847,25 +829,23 @@ pub(super) fn frame(game: &mut Game<'_>) {
                             s.book.server(&b.name, now);
                         }
                     } else if b.slot < 45
-                        // A review page repeats one lot of the pages under its real number.
-                        && scan::role(page, b) != scan::Role::Preview
-                        && let Some(l) = model::listing(
-                            &scan::listing_text(b).unwrap_or_default(),
-                            &b.item,
-                            now,
-                            s.book.generation,
-                        )
+                        && scan::role(page, b) == scan::Role::Listing
+                        && let Some(l) = scan::listing_text_at(page, b)
+                            .and_then(|text| model::listing(&text, &b.item, now, s.book.generation))
                     {
                         if s.book.watch.len() < 64 {
                             s.book.watch.insert(l.item.clone());
                         }
-                        if let Some((number, _)) = page.position {
-                            if s.lot_pages.len() >= 20_000 {
-                                s.lot_pages.clear();
+                        let id = l.id;
+                        if s.book.observe_lot(l)
+                            && let Some(location) = scan::lot_location(page, b)
+                        {
+                            if s.lot_locations.len() >= 20_000 {
+                                let listings = &s.book.listings;
+                                s.lot_locations.retain(|id, _| listings.contains_key(id));
                             }
-                            s.lot_pages.insert(l.id, number);
+                            s.lot_locations.insert(id, location);
                         }
-                        s.book.observe_lot(l);
                     } else if page.family == scan::Kind::Auction && b.slot == 48 {
                         s.book.server(&b.name, now);
                     }
@@ -901,23 +881,45 @@ pub(super) fn frame(game: &mut Game<'_>) {
                 } else {
                     s.pref.get("scan_delay") as u64
                 };
-                match s.scanner.next(page, now, delay, s.pref.get("pages") as u32) {
+                let step = s.scanner.next(page, now, delay, s.pref.get("pages") as u32);
+                if page.family == scan::Kind::Auction {
+                    let pages = s.scanner.observed_auction_pages();
+                    s.status.pages = pages;
+                    s.book.observed_pages = pages;
+                }
+                match step {
                     scan::Step::Click(slot) => {
                         click = Some(slot);
                         s.nav_last = now;
                     }
                     scan::Step::Finished => {
-                        s.status.message = Message::ScanFinished;
                         s.status.scanning = false;
-                        if s.status.catalog {
-                            s.status.catalog = false;
-                            s.status.catalog_at = now;
-                        }
+                        let mut complete = true;
                         if page.family == scan::Kind::Auction {
-                            // Only a walk that reached the last page may drop unseen lots.
-                            let complete = s.scanner.complete;
+                            let visited = s.scanner.observed_auction_lots();
+                            complete = s.scanner.complete
+                                && visited.iter().all(|id| {
+                                    s.book.listings.get(id).is_some_and(|lot| {
+                                        lot.generation == s.book.generation && lot.expires > now
+                                    })
+                                });
+                            if complete {
+                                s.book.listings.retain(|id, _| visited.contains(id));
+                                s.lot_locations.retain(|id, _| visited.contains(id));
+                            }
                             s.book.finish_scan(complete, now);
                             s.dirty = true;
+                        }
+                        s.status.message = if complete {
+                            Message::ScanFinished
+                        } else {
+                            Message::ScanPartial
+                        };
+                        if s.status.catalog {
+                            s.status.catalog = false;
+                            if complete {
+                                s.status.catalog_at = now;
+                            }
                         }
                         finish = s.return_scan;
                         s.return_scan = false;
@@ -1129,21 +1131,12 @@ pub(super) fn start_catalog() -> bool {
         s.status.message = Message::ScanHint;
         s.seen_pages.clear();
         s.book.begin_walk();
-        s.ah_pages.clear();
+        s.menu_token.clear();
         true
     })
 }
-/// A lot the player just asked to buy leaves the catalogue at once; the next walk confirms it.
-/// The auction page a lot was last seen on.
-pub(super) fn lot_page(id: u64) -> Option<u32> {
-    state(|s| s.lot_pages.get(&id).copied())
-}
-pub(super) fn forget_listing(id: u64) {
-    state(|s| {
-        if s.book.forget_lot(id) {
-            s.dirty = true;
-        }
-    });
+pub(super) fn lot_location(id: u64) -> Option<scan::LotLocation> {
+    state(|s| s.lot_locations.get(&id).cloned())
 }
 fn start_scan(game: &mut Game<'_>, kind: scan::Kind, automatic: bool) {
     let now = now();
@@ -1160,7 +1153,7 @@ fn start_scan(game: &mut Game<'_>, kind: scan::Kind, automatic: bool) {
         s.seen_pages.clear();
         if kind == scan::Kind::Auction {
             s.book.begin_walk();
-            s.ah_pages.clear();
+            s.menu_token.clear();
         }
     });
     view::close();
@@ -1194,11 +1187,21 @@ pub(super) fn server_click(
     token: &str,
     button: &scan::Button,
     prepared_at: u64,
+    expected_review_id: Option<u64>,
+    expected_seek: Option<&scan::ReviewSeek>,
 ) -> bool {
     let Some((page, actual)) = menu(game) else {
         return false;
     };
-    if !scan::confirmed_button(&page, &actual, token, button, prepared_at, now()) {
+    if !scan::confirmed_button(
+        &page,
+        &actual,
+        token,
+        button,
+        prepared_at,
+        now(),
+        (expected_review_id, expected_seek),
+    ) {
         return false;
     }
     let allowed = read(|_, p, _, _| p.flag("enabled"));
