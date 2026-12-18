@@ -102,6 +102,7 @@ fn kind_code(kind: Kind) -> u8 {
         Kind::Notice(model::Notice::Teleport) => 8,
         Kind::Notice(model::Notice::Team) => 9,
         Kind::TeamMessage => 10,
+        Kind::Notice(model::Notice::Claims) => 11,
     }
 }
 impl<'a> Inputs<'a> {

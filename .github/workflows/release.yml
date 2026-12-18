@@ -15,7 +15,6 @@ on:
       - 'rust-toolchain.toml'
       - '.github/workflows/release.yml'
       - '.github/workflows/horizon-compatibility.yml'
-      - '.github/workflows/sunrise-compatibility.yml'
   pull_request:
   workflow_dispatch:
     inputs:
@@ -31,8 +30,6 @@ concurrency:
 jobs:
   horizon-native:
     uses: ./.github/workflows/horizon-compatibility.yml
-  sunrise-native:
-    uses: ./.github/workflows/sunrise-compatibility.yml
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -49,7 +46,7 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
       - name: Check published client pins
-        run: python3 tools/compatibility.py --strict-sunrise
+        run: python3 tools/compatibility.py
       - name: Format, lint and test runtime
         run: |
           python3 tools/version.py check
@@ -86,22 +83,16 @@ jobs:
         run: |
           python3 tools/package_flat.py horizon
           DRAIM_TARGET=horizon python3 tools/sunrise.py smod-check --fetch
-      - name: Package and validate the Sunrise package (.smod)
-        run: |
-          python3 tools/package_flat.py sunrise
-          python3 tools/sunrise.py smod-check --fetch
       - uses: actions/upload-artifact@v7
         with:
           name: claim-borders-native
           path: |
             target/draimhorizons-*.hmod
             target/draimhorizons-*.hmod.sha256
-            target/draimhorizons-*.smod
-            target/draimhorizons-*.smod.sha256
           if-no-files-found: error
   release:
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.prerelease))
-    needs: [verify, horizon-native, sunrise-native]
+    needs: [verify, horizon-native]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -124,7 +115,7 @@ jobs:
         run: |
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
           tag="v${version}"
-          title="DraimHorizon ${version} - Horizon & Sunrise"
+          title="DraimHorizon ${version} - Horizon"
           if gh release view "$tag" >/dev/null 2>&1; then
             if [ "$PRERELEASE" = "true" ]; then
               echo "Pre-release $tag already exists; refreshing its title and notes, keeping its artifacts."
@@ -134,9 +125,9 @@ jobs:
             fi
             exit 0
           fi
-          python3 tools/compatibility.py --strict-sunrise
+          python3 tools/compatibility.py
           flags=()
           if [ "$PRERELEASE" = "true" ]; then
             flags+=(--prerelease)
           fi
-          gh release create "$tag" release-assets/*.hmod release-assets/*.hmod.sha256 release-assets/*.smod release-assets/*.smod.sha256 --target "$GITHUB_SHA" --title "$title" --notes-file docs/release-notes.md "${flags[@]}"
+          gh release create "$tag" release-assets/*.hmod release-assets/*.hmod.sha256 --target "$GITHUB_SHA" --title "$title" --notes-file docs/release-notes.md "${flags[@]}"
