@@ -627,8 +627,13 @@ pub fn whisper(line: &str) -> Option<(&str, &str)> {
     (split_after(prefix, "").is_some()).then_some((prefix, text))
 }
 pub const TEAM_CHAT: &str = "/team chat ";
+pub const NEARBY_CHAT: &str = "/pc ";
 pub fn team_body(line: &str) -> Option<&str> {
     let body = line.strip_prefix(TEAM_CHAT)?.trim();
+    (!body.is_empty()).then_some(body)
+}
+pub fn nearby_body(line: &str) -> Option<&str> {
+    let body = line.strip_prefix(NEARBY_CHAT)?.trim();
     (!body.is_empty()).then_some(body)
 }
 /// `/r` and `/reply` name no recipient: it is the last whisper sender when the line is sent.
@@ -729,6 +734,14 @@ mod tests {
                 .iter()
                 .all(|line| line.starts_with(TEAM_CHAT) && line.encode_utf16().count() <= 256)
         );
+    }
+    #[test]
+    fn outgoing_nearby_translation_accepts_only_the_message_after_pc() {
+        assert_eq!(nearby_body("/pc test"), Some("test"));
+        assert_eq!(nearby_body("/pc  Привет "), Some("Привет"));
+        for line in ["/pc", "/pc  ", "/pcx hi", "/team chat hi"] {
+            assert_eq!(nearby_body(line), None);
+        }
     }
     #[test]
     fn translation_controls_have_clean_labels_and_independent_targets() {

@@ -128,6 +128,8 @@ fn queue_input(game: &mut Game<'_>, text: &str, team_tab: bool) -> bool {
         (model::TEAM_CHAT.to_owned(), text.as_str())
     } else if let Some(body) = smp.then(|| model::team_body(&text)).flatten() {
         (model::TEAM_CHAT.to_owned(), body)
+    } else if let Some(body) = smp.then(|| model::nearby_body(&text)).flatten() {
+        (model::NEARBY_CHAT.to_owned(), body)
     } else if text.starts_with('/') {
         let Some((prefix, body)) = model::whisper(&text) else {
             return false;

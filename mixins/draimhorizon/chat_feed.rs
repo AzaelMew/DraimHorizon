@@ -50,6 +50,7 @@ pub enum Notice {
     Home,
     Teleport,
     Team,
+    Claims,
 }
 impl Notice {
     pub fn label(self, language: Language) -> &'static str {
@@ -58,6 +59,7 @@ impl Notice {
             Self::Home => language.text("Дома", "Homes"),
             Self::Teleport => language.text("Телепорт", "Teleport"),
             Self::Team => language.text("Команда SMP", "SMP team"),
+            Self::Claims => language.text("Приваты", "Claims"),
         }
     }
 
@@ -73,8 +75,15 @@ impl Notice {
             || line.starts_with("Teleported to home \"")
         {
             Some(Self::Home)
-        } else if line.starts_with("Teleporting in ") && line.ends_with("s: don't move.") {
+        } else if (line.starts_with("Teleporting in ") && line.ends_with("s: don't move."))
+            || line == "Teleport Requests"
+            || ["/tpa ", "/tpahere ", "/tpaccept ", "/tpdeny "]
+                .iter()
+                .any(|command| line.starts_with(command) && line.contains(" — "))
+        {
             Some(Self::Teleport)
+        } else if line.starts_with("Chunk borders on: ") || line.starts_with("Chunk borders off") {
+            Some(Self::Claims)
         } else {
             None
         }
@@ -699,20 +708,25 @@ impl Feed {
             .char_indices()
             .nth(2048)
             .map_or(line.len(), |(index, _)| index)];
-        if let Some((name, body)) = line
-            .trim()
-            .strip_prefix("[Team] ")
-            .and_then(|line| line.split_once(": "))
-            .filter(|(name, body)| player_name(name) && !body.trim().is_empty())
-        {
-            return self.push_decoded(
-                line,
-                now,
-                preferences,
-                Some((Kind::TeamMessage, name.to_owned(), body.to_owned(), None)),
-                None,
-                Channel::Team,
-            );
+        for (prefix, kind, channel) in [
+            ("[Team] ", Kind::TeamMessage, Channel::Team),
+            ("[Nearby] ", Kind::Message, Channel::All),
+        ] {
+            if let Some((name, body)) = line
+                .trim()
+                .strip_prefix(prefix)
+                .and_then(|line| line.split_once(": "))
+                .filter(|(name, body)| player_name(name) && !body.trim().is_empty())
+            {
+                return self.push_decoded(
+                    line,
+                    now,
+                    preferences,
+                    Some((kind, name.to_owned(), body.to_owned(), None)),
+                    None,
+                    channel,
+                );
+            }
         }
         let auction = auction_notice(line);
         let channel = if auction.is_some() || trade_notice(line) {
@@ -866,6 +880,7 @@ impl Feed {
                 Kind::Notice(Notice::Home) => Some("home"),
                 Kind::Notice(Notice::Teleport) => Some("teleport"),
                 Kind::Notice(Notice::Team) => Some("team"),
+                Kind::Notice(Notice::Claims) => Some("claims"),
                 _ => None,
             },
             "channel": e.channel as u8,
@@ -906,6 +921,7 @@ impl Feed {
                     Some("home") => Kind::Notice(Notice::Home),
                     Some("teleport") => Kind::Notice(Notice::Teleport),
                     Some("team") => Kind::Notice(Notice::Team),
+                    Some("claims") => Kind::Notice(Notice::Claims),
                     _ => Kind::System,
                 },
                 _ => return Err("Invalid archived chat kind".into()),
@@ -1123,6 +1139,26 @@ mod tests {
     }
 
     #[test]
+    fn nearby_lines_are_player_messages_in_the_main_channel() {
+        let preferences = Preferences::default();
+        let mut feed = Feed::default();
+        let line = "[Nearby] LatvianGooSe: test";
+        let component = serde_json::json!({"text": line});
+        feed.push_player_component(line, &component, 1, preferences);
+        feed.push_component(line, &component, 2, preferences);
+        assert_ne!(feed.entries[0].name, "LatvianGooSe");
+        let entry = &feed.entries[1];
+        assert_eq!(entry.kind, Kind::Message);
+        assert_eq!(entry.name, "LatvianGooSe");
+        assert_eq!(entry.original, "test");
+        assert_eq!(entry.channel, Channel::All);
+        for line in ["Usage: /pc <message>", "[Nearby] Not a name!: hi"] {
+            feed.push_component(line, &serde_json::json!({"text": line}), 3, preferences);
+            assert_eq!(feed.entries.back().unwrap().kind, Kind::System);
+        }
+    }
+
+    #[test]
     fn server_notices_preserve_the_complete_multiline_reply_and_ignore_player_lookalikes() {
         let preferences = Preferences::default();
         let mut feed = Feed::default();
@@ -1142,6 +1178,19 @@ mod tests {
                 Notice::Team,
             ),
             ("Team Team (PvP between members: off)", Notice::Team),
+            ("Teleport Requests", Notice::Teleport),
+            (
+                "/tpahere <player> — Ask a player to teleport to you.",
+                Notice::Teleport,
+            ),
+            (
+                "/tpdeny [player] — Decline an incoming request.",
+                Notice::Teleport,
+            ),
+            (
+                "Chunk borders on: green banners are yours, red someone else's, white free. /claim show turns them off.",
+                Notice::Claims,
+            ),
         ] {
             feed.push_component(line, &serde_json::json!({"text": line}), 3, preferences);
             let entry = feed.entries.back().unwrap();
