@@ -79,14 +79,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "claim-borders"
-version = "0.46.0"
-dependencies = [
- "claim-borders-relay-client",
- "serde_json",
-]
-
-[[package]]
 name = "claim-borders-relay-client"
 version = "0.1.0"
 dependencies = [
@@ -169,6 +161,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "draimhorizon"
+version = "1.4.2"
+dependencies = [
+ "claim-borders-relay-client",
+ "serde_json",
 ]
 
 [[package]]

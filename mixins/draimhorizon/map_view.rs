@@ -109,6 +109,7 @@ pub(super) fn configure(game: &Game<'_>, preferences: model::Preferences) {
     });
 }
 pub(super) fn reset() {
+    crate::game::claim_borders_seed_world::reset();
     crate::game::claim_borders_seed_view::reset();
     crate::game::extras::claim_borders_map_backend::flush();
     state(|s| {
@@ -1655,7 +1656,7 @@ pub(super) fn scroll(
     });
     true
 }
-pub(super) fn key(game: &Game<'_>, key: &str, canceled: &mut bool) -> bool {
+pub(super) fn key(game: &Game<'_>, key: &str, modifiers: u32, canceled: &mut bool) -> bool {
     if !visible() || game.native_mod_screen() != Some(claims::ID) {
         return false;
     }
@@ -1664,7 +1665,7 @@ pub(super) fn key(game: &Game<'_>, key: &str, canceled: &mut bool) -> bool {
         state(|s| s.mob_filter = false);
         return true;
     }
-    if crate::game::claim_borders_seed_view::key(game, key) {
+    if crate::game::claim_borders_seed_view::key(game, key, modifiers) {
         return true;
     }
     if key == game.native_mod_key(claims::ID, "map", "key.keyboard.m") {
@@ -1698,6 +1699,7 @@ pub(super) fn seed_close(game: &Game<'_>) {
 }
 pub(super) fn seed_settings(game: &Game<'_>) {
     crate::game::claim_borders_seed_view::reset();
+    remember(game, |selection| selection.seed = false);
     operate(game, Button::Settings);
 }
 pub(super) fn seed_patch(game: &Game<'_>, rect: horizon_client::hud::Rect, rgba: Vec<u8>) {

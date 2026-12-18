@@ -1,0 +1,20 @@
+# The server cards, custom Tab list and tick rate on the public Sunrise path (public_server_ui):
+# client_packet pairs each set_time with the clock the game sets from it, the Tab list replaces the
+# tab_list GUI layer, and input_key turns its pages.
+[module_override.server-tps]
+to_crate = true
+reason = "public_server_ui samples the tick rate with the same estimator"
+
+[[module]]
+id = "public-server-tps"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_server_tps"
+source = "public_state/server_tps.rs"
+
+[injection.server-tps-packets]
+drop = true
+reason = "public_server_ui samples set_time through client_packet and the public clock"
+
+[injection.custom-tab]
+drop = true
+reason = "public_server_ui draws the custom Tab list in the tab_list GUI layer"

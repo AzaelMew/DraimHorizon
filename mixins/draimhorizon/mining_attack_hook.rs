@@ -1,3 +1,0 @@
-fn claim_borders_mining_attack(game: &mut crate::game::Game<'_>) {
-    crate::game::claim_borders_navigation_view::mining_attack_begin(game);
-}

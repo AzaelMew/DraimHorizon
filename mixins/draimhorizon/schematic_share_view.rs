@@ -7,8 +7,8 @@
 // Files are read and written on threads of their own, never on the game thread.
 use crate::game::{
     Game, claim_borders as claims, claim_borders_client as client,
-    claim_borders_schematic_places as places, claim_borders_schematic_share as model,
-    claim_borders_schematic_view as view, claim_borders_workshop_view as workshop,
+    claim_borders_schematic_library as workshop, claim_borders_schematic_places as places,
+    claim_borders_schematic_share as model, claim_borders_schematic_view as view,
 };
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
@@ -57,8 +57,7 @@ fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
 }
 const HIDDEN: &str = "schematic_friend_hidden";
 pub(super) fn shared_folder(game: &Game<'_>) -> PathBuf {
-    game.native_data_dir(claims::SETTINGS_ID)
-        .join("shared-schematics")
+    game.draim_data_dir().join("shared-schematics")
 }
 fn hidden_key(owner: u128, id: u32) -> String {
     format!("{owner:032x}:{id}")

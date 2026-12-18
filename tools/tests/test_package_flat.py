@@ -20,9 +20,8 @@ spec.loader.exec_module(package_flat)
 ROOT = package_flat.ROOT
 ENTRY = {"horizon": "horizon_mod", "sunrise": "sunrise_mod"}
 EXTENSION = {"horizon": "hmod", "sunrise": "smod"}
-# The launchers refuse these as registry dependencies of a mod crate.
-REFUSED_DEPENDENCIES = ("ring", "rustls", "ureq")
-
+# Horizon keeps networking game-side; Sunrise has an independently checked public registry route.
+NETWORK_DEPENDENCIES = ("ring", "rustls", "ureq")
 
 def load_sunrise(platform):
     """tools/sunrise.py selects its product when it is imported, so load a copy per platform."""
@@ -38,7 +37,6 @@ def load_sunrise(platform):
         else:
             os.environ["DRAIM_TARGET"] = saved
     return module
-
 
 class FlatPackageTests(unittest.TestCase):
     """Generate each platform's project into a scratch tree: the real target/ may be in use by a launcher build."""
@@ -80,7 +78,7 @@ class FlatPackageTests(unittest.TestCase):
                 yield platform, package
 
     def test_the_old_layout_is_not_produced(self):
-        for _, package in self.each():
+        for platform, package in self.each():
             names = {p.name for p in package["project"].rglob("*")}
             self.assertNotIn("horizon-mixin.toml", names)
             self.assertNotIn("horizon-native.json", names)
@@ -108,7 +106,12 @@ class FlatPackageTests(unittest.TestCase):
             skipped = set(sunrise.load_platform().get("smod", {}).get("skip", {}))
             carried = {row["id"] for row in package["manifest"]["native"]["mixin"]}
             shared = {row["id"] for row in self.bundle["injection"]}
-            self.assertEqual(shared - carried - dropped - skipped, set())
+            if platform == "sunrise":
+                selected = tomllib.loads((ROOT / "platforms/sunrise/preview.toml").read_text(encoding="utf-8"))
+                self.assertEqual(carried, set(selected["mixins"]))
+                self.assertEqual({row["id"] for row in package["manifest"]["native"]["module"]}, set(selected["modules"]))
+            else:
+                self.assertEqual(shared - carried - dropped - skipped, set())
             self.assertFalse(dropped - shared)
 
     def test_identity_and_pins_come_from_the_repository(self):
@@ -132,8 +135,19 @@ class FlatPackageTests(unittest.TestCase):
             cargo = tomllib.loads((package["project"] / "Cargo.toml").read_text(encoding="utf-8"))
             self.assertEqual(cargo["package"]["name"], "mod-draimhorizon")
             self.assertIn(f"{platform}-mod-api", cargo["dependencies"])
-            for refused in REFUSED_DEPENDENCIES:
-                self.assertNotIn(refused, cargo["dependencies"])
+            if platform == "horizon":
+                for name in NETWORK_DEPENDENCIES:
+                    self.assertNotIn(name, cargo["dependencies"])
+            else:
+                self.assertEqual(cargo["dependencies"]["ring"], "=0.17.14")
+                self.assertEqual(cargo["dependencies"]["rustls"]["version"], "=0.23.46")
+                self.assertEqual(cargo["dependencies"]["ureq"]["version"], "=2.12.1")
+                self.assertFalse(cargo["dependencies"]["rustls"]["default-features"])
+                self.assertFalse(cargo["dependencies"]["ureq"]["default-features"])
+                self.assertIn("pub mod relay_transport;", lib)
+                transport = (package["project"] / "src" / "relay_transport.rs").read_text(encoding="utf-8")
+                self.assertNotIn("crate::game::", transport)
+                self.assertNotIn("mod_draimhorizon::", transport)
 
     def test_licence_texts_travel_as_root_files_and_the_package_fits_the_limits(self):
         for _, package in self.each():
@@ -141,6 +155,118 @@ class FlatPackageTests(unittest.TestCase):
                 self.assertTrue((package["project"] / name).is_file(), name)
                 self.assertTrue(name.startswith(("LICENSE", "COPYING", "NOTICE")))
             self.assertLessEqual(len(package_flat.package_files(package["project"])), package_flat.MAX_FILES)
+
+    def test_packages_keep_qol_and_manual_schematics_without_bot_entry_points(self):
+        for platform, package in self.each():
+            native = package["manifest"]["native"]
+            hooks = {row["id"] for row in native.get("mixin", [])}
+            modules = {row["id"] for row in native.get("module", [])}
+            for module in ("qol-input", "schematic-library", "schematic-view"):
+                self.assertEqual(module in modules, platform == "horizon")
+            self.assertEqual("qol-input-before" in hooks, platform == "horizon")
+            self.assertEqual("qol-input-after" in hooks, platform == "horizon")
+            self.assertIn("chat-nickname-suggestions", hooks)
+            self.assertFalse(any(id.startswith(("bar-", "baritone-")) for id in hooks | modules))
+            self.assertNotIn("mining-ack", hooks)
+            self.assertNotIn("navigation-input", hooks)
+            project = package["project"]
+            self.assertFalse(any("baritone" in str(p.relative_to(project)).lower()
+                                 for p in project.rglob("*") if p.is_file()))
+
+    def test_nickname_completion_targets_each_clients_render_crate(self):
+        for platform, package in self.each():
+            hook = next(row for row in package["manifest"]["native"]["mixin"]
+                        if row["id"] == "chat-nickname-suggestions")
+            self.assertEqual(hook["target"],
+                             f"{platform}_client_render::chat::ChatScreen::update_command_info")
+            self.assertEqual(hook["kind"], "HEAD")
+            self.assertTrue(hook["cancellable"])
+            self.assertEqual([(b["name"], b["value"]) for b in hook["bindings"]],
+                             [("screen", "&mut *self"), ("m", "m")])
+
+    def test_inventory_search_keeps_the_native_acceptance_row_until_full_item_coverage(self):
+        for platform, package in self.each():
+            native = package["manifest"]["native"]
+            hooks = {row["id"] for row in native["mixin"]}
+            modules = {row["id"] for row in native["module"]}
+            if platform == "horizon":
+                self.assertIn("inventory-search-highlight", hooks)
+                self.assertIn("inventory-search", modules)
+                continue
+            for hook in ("inventory-search-highlight", "inventory-tools-below-items", "inventory-open", "inventory-entity", "inventory-block"):
+                self.assertNotIn(hook, hooks)
+            for row in native["mixin"]:
+                if "helper" in row:
+                    source = (package["project"] / row["helper"]).read_text(encoding="utf-8")
+                    self.assertNotIn("claim_borders_inventory_search_view::", source, row["id"])
+                    self.assertNotIn("claim_borders_inventory_sort_view::", source, row["id"])
+
+    def test_public_chat_drawing_keeps_capture_and_input_native_until_they_are_ported(self):
+        for platform, package in self.each():
+            hooks = {row["id"] for row in package["manifest"]["native"]["mixin"]}
+            self.assertEqual("chat-cards" in hooks, platform == "horizon")
+            self.assertEqual("chat-nickname-completion" in hooks, platform == "horizon")
+            self.assertEqual("chat-input-layout" in hooks, platform == "horizon")
+            self.assertEqual("chat-capture" in hooks, platform == "horizon")
+
+    def test_invisible_entity_removal_is_sunrise_only_and_does_not_touch_saved_preferences(self):
+        for platform, package in self.each():
+            native = package["manifest"]["native"]
+            hooks = {row["id"] for row in native["mixin"]}
+            modules = {row["id"]: row for row in native["module"]}
+            self.assertEqual("visibility-models" in hooks, platform == "horizon")
+            for name in ("visibility", "visibility-view", "visibility-model"):
+                self.assertEqual(name in modules, platform == "horizon")
+            if platform == "horizon":
+                menu = (package["project"] / modules["menu"]["source"]).read_text(encoding="utf-8")
+                client = (package["project"] / modules["client"]["source"]).read_text(encoding="utf-8")
+                self.assertIn("Show invisible entities (ban risk)", menu)
+                self.assertIn('"show_invisible_entities"', client)
+
+    def test_public_inventory_helpers_do_not_run_twice_or_remove_input_gates(self):
+        for platform, package in self.each():
+            native = package["manifest"]["native"]
+            modules = {row["id"]: row for row in native["module"]}
+            hooks = {row["id"] for row in native["mixin"]}
+            for hook in ("qol-input-before", "qol-input-after"):
+                self.assertEqual(hook in hooks, platform == "horizon")
+            if platform == "horizon":
+                helper = (package["project"] / modules["helpers"]["source"]).read_text(encoding="utf-8")
+                self.assertIn("static WATCH", helper)
+                self.assertIn("Helper::Totem", helper)
+                self.assertIn("Helper::Fill", helper)
+            else:
+                self.assertNotIn("helpers", modules)
+                self.assertNotIn("qol-input", modules)
+                entry = (package["project"] / "src/lib.rs").read_text(encoding="utf-8")
+                self.assertEqual(entry.count("public_inventory_helpers::tick(host)"), 1)
+                self.assertEqual(entry.count("public_player_helpers::tick(host)"), 1)
+                self.assertIn("public_player_helpers::pick(host, event)", entry)
+                self.assertIn("public_schematic_keys::tick(host)", entry)
+                self.assertIn("public_click::tick(host)", entry)
+                self.assertIn("public_inventory_helpers::reset()", entry)
+                screen_init = entry.split("fn screen_init_post(", 1)[1].split("fn screen_closing(", 1)[0]
+                self.assertIn("public_inventory_helpers::reset()", screen_init)
+
+    def test_public_vine_protection_preserves_horizon_and_retains_clickthrough_gates(self):
+        for platform, package in self.each():
+            native = package["manifest"]["native"]
+            modules = {row["id"]: row for row in native["module"]}
+            hooks = {row["id"]: row for row in native["mixin"]}
+            for name in ("clickthrough-remote", "clickthrough-local"):
+                self.assertEqual(name in hooks, platform == "horizon")
+            if platform == "horizon":
+                view = (package["project"] / modules["clickthrough-view"]["source"]).read_text(encoding="utf-8")
+                hook = (package["project"] / hooks["clickthrough-remote"]["helper"]).read_text(encoding="utf-8")
+                self.assertIn("fn protect_vines(", view)
+                self.assertIn("clickthrough-model", modules)
+                self.assertIn("::protect_vines(", hook)
+            else:
+                self.assertNotIn("clickthrough-view", modules)
+                self.assertNotIn("clickthrough-model", modules)
+                self.assertTrue((package["project"] / "src/block_protection.rs").is_file())
+                entry = (package["project"] / "src/lib.rs").read_text(encoding="utf-8")
+                self.assertEqual(entry.count("public_block_protection::interaction(&*host, event)"), 1)
 
     def test_the_packed_file_is_named_and_laid_out_for_its_launcher(self):
         for platform, package in self.each():
@@ -176,6 +302,13 @@ class FlatPackageTests(unittest.TestCase):
             if row["file"] == "crates/horizon-client/src/game.rs":
                 self.assertNotIn(row["name"], game_modules)
 
+    def test_horizon_ghost_frame_preserves_the_render_environment(self):
+        horizon = self.packages["horizon"]
+        hook = next(row for row in horizon["manifest"]["native"]["mixin"] if row["id"] == "ghost-world-drawn")
+        source = (horizon["project"] / hook["helper"]).read_text(encoding="utf-8")
+        self.assertIn("look: world.look,", source)
+        self.assertNotIn("WorldLook::default", source)
+
     def test_horizon_map_images_use_the_mod_atlas_and_reupload_after_a_reset(self):
         horizon = self.packages["horizon"]
         native = horizon["manifest"]["native"]
@@ -192,17 +325,22 @@ class FlatPackageTests(unittest.TestCase):
         self.assertIn("batch.patches.push(crate::game::claim_borders_map_images::seed_patch(", seed_view)
         self.assertNotIn("terrain::seed_patch(", seed_view)
 
-    def test_only_horizon_source_stage_exposes_engine_minimap_tiles(self):
+    def test_only_horizon_source_stage_exposes_minimap_and_map_palette(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp)
             horizon_lib = source / "crates/horizon-client/src/lib.rs"
             sunrise_lib = source / "crates/sunrise-client/src/lib.rs"
             minimap = source / "crates/horizon-client-render/src/minimap.rs"
+            maps = source / "crates/horizon-client/src/game/blocks/maps/mod.rs"
+            maps.parent.mkdir(parents=True)
+            palette = "fn packed_rgba(packed: u8) -> [u8; 4] { [packed; 4] }\n"
+            maps.write_text(palette, encoding="utf-8")
             for lib in (horizon_lib, sunrise_lib):
-                lib.parent.mkdir(parents=True)
+                lib.parent.mkdir(parents=True, exist_ok=True)
                 lib.write_text("#![forbid(unsafe_code)]\n", encoding="utf-8")
             load_sunrise("sunrise").relax_for_launcher_access(source)
             self.assertFalse(minimap.exists())
+            self.assertEqual(maps.read_text(encoding="utf-8"), palette)
             minimap.parent.mkdir(parents=True)
             minimap.write_text(
                 "struct Tile {\n    color: u8,\n}\n"
@@ -214,7 +352,7 @@ class FlatPackageTests(unittest.TestCase):
             self.assertIn("pub struct Tile", text)
             self.assertIn("pub color:", text)
             self.assertIn("pub tiles:", text)
-
+            self.assertIn("pub(crate) fn packed_rgba(", maps.read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
     unittest.main()

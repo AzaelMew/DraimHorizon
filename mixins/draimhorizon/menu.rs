@@ -212,6 +212,7 @@ pub enum BorderOption {
 }
 #[derive(Clone, Debug, Default)]
 pub struct ViewModel {
+    pub on_horizon_smp: bool,
     pub map_art: super::claim_borders_map_art::View,
     /// The contents of a shulker box in its tooltip (on by default).
     pub shulker_peek: bool,
@@ -225,9 +226,6 @@ pub struct ViewModel {
     pub auto_tools_only_holding: bool,
     /// Auto Tools may also take a tool from the main inventory (off by default).
     pub auto_tools_from_inventory: bool,
-    /// The Baritone port is switched on (the tab's switch).
-    pub baritone_enabled: bool,
-    pub baritone: BaritoneView,
     /// Every block of the game that can be mined, for the Mining section's picker.
     pub blocks: std::sync::Arc<Vec<String>>,
     /// Explicit item ids allowed for Auto Eat; empty means nothing may be eaten.
@@ -240,17 +238,11 @@ pub struct ViewModel {
     pub protect_glow_berries: bool,
     pub show_invisible_entities: bool,
     /// The helpers of the Helpers tab, by `Helper::index` (all off by default).
-    pub helpers: [bool; 6],
+    pub helpers: [bool; 4],
     /// The auto-clicker presses the right button (the left one when false).
     pub click_right: bool,
     /// The auto-clicker's pace: an index into `autoclick::RATES`.
     pub click_rate: u8,
-    /// The farm's storage container, when one is set.
-    pub farm_storage: [Option<[i32; 3]>; 3],
-    /// The safe point the farm waits at, when one is set.
-    pub farm_safe: Option<[i32; 3]>,
-    /// The composter found by the running farm's field, if any.
-    pub farm_composter: Option<[i32; 3]>,
     /// The schematic previews placed in this world: (index, label, shown, selected).
     pub schematic_places: Vec<(usize, String, bool, bool)>,
     /// Friends' shared previews of this world: label (file, friend, place) and shown here.
@@ -261,24 +253,13 @@ pub struct ViewModel {
     pub schematic_verify: Option<String>,
     /// The area selection's size and regions, or what the save is doing.
     pub schematic_selection: String,
-    /// The marked farm plots of this world: index, label (name and size), farmed, shown.
-    pub farm_plots: Vec<(usize, String, bool, bool)>,
-    /// The storage sorter of this world.
-    pub sorter: SorterInfo,
-    pub navigation_players: Vec<(u128, String)>,
-    pub navigation_status: String,
     pub schematic_files: Vec<String>,
-    /// Display names of the Baritone action keys, in `Hotkey::ALL` order; empty = unassigned.
-    pub hotkeys: [String; 4],
-    pub navigation_waypoints: Vec<WaypointRow>,
     pub auto_reconnect: bool,
     pub experiments_accepted: bool,
     pub language: Language,
     pub waypoints: Vec<WaypointRow>,
     pub party: Vec<PartyRow>,
     pub relay: String,
-    pub relay_url: String,
-    pub relay_token_present: bool,
     pub relay_connected: bool,
     pub relay_auto: bool,
     pub auto_trust: bool,
@@ -387,8 +368,6 @@ pub enum SchematicEdit {
     Toggle,
     /// Forget it.
     Remove,
-    /// Build it (as the Start key does).
-    Build,
     /// Turn the camera to it.
     Look,
 }
@@ -398,41 +377,6 @@ pub enum Action {
     SetAutoEatToHeal(bool),
     SetAutoToolsOnlyHolding(bool),
     SetAutoToolsFromInventory(bool),
-    SetBaritone(bool),
-    /// A Baritone command line (without the prefix) to run, built by a Baritone tab button.
-    Baritone(String),
-    /// Walk to the saved waypoint with this id (resolved where the waypoints are kept).
-    BaritoneWaypoint(u64),
-    /// Build the schematic file (a name in the schematics folder), at `origin` or at the player.
-    BaritoneBuild {
-        file: String,
-        origin: Option<[i32; 3]>,
-    },
-    /// Set entry `.0` of the port settings list to `.1`.
-    BaritoneSetting(usize, i32),
-    SetBaritoneProfile(bool),
-    /// The blocks chosen in the Mining section are now these.
-    BaritoneMineSet(Vec<String>),
-    /// A tunnel the way the player looks, built by the port's builder.
-    BaritoneTunnel {
-        length: u16,
-        width: u8,
-        height: u8,
-        floor: bool,
-    },
-    /// A bridge (a floor) the way the player looks.
-    BaritoneBridge {
-        length: u16,
-        width: u8,
-    },
-    /// Fly to these coordinates with the elytra (the port's `elytra` to a goal).
-    BaritoneElytra([i32; 3]),
-    /// Fly to the saved waypoint with this id.
-    BaritoneElytraWaypoint(u64),
-    /// A pond filled in the chosen pattern.
-    BaritoneDrain(super::claim_borders_draining::Config),
-    /// Mine these blocks with the port (and unload when the inventory is full).
-    BaritoneMine(Vec<String>),
     SetAutoEatFood(String, bool),
     SetPatPolicy(super::claim_borders_patting::Policy),
     SetPatNotify(bool),
@@ -445,12 +389,6 @@ pub enum Action {
     SetAutoClickRate(u8),
     SetShulkerPeek(bool),
     SetHideClaimInfo(bool),
-    /// Take the container under the crosshair as the farm's storage, or clear it.
-    FarmStorage(super::claim_borders_farm_storage::Role),
-    /// A button of the storage sorter.
-    Sorter(SorterControl),
-    /// The safe point of the farm: set to where the player stands, or cleared.
-    FarmSafe,
     /// The block under the crosshair goes into the "own block" mining target, or out of it.
     /// The schematic editor acting on the selected preview.
     SchematicEdit(SchematicEdit),
@@ -468,12 +406,6 @@ pub enum Action {
     SchematicPlaceRemove(usize),
     /// Shows or hides a friend's shared preview on this screen.
     SchematicFriendShow(usize),
-    /// Turns the farm on a marked plot on or off.
-    FarmPlotFarm(usize),
-    /// Shows or hides a marked plot.
-    FarmPlotShow(usize),
-    /// Forgets a marked plot.
-    FarmPlotRemove(usize),
     MapArtGenerate(Box<super::claim_borders_map_art::Request>),
     MapArtPlace(Box<super::claim_borders_map_art::Request>),
     MapArtFolder,
@@ -488,19 +420,6 @@ pub enum Action {
     SchematicSelection(SelectionEdit),
     /// Keeps this player's choice of preview layers (mode and layer).
     SchematicLayers(super::claim_borders_schematic_places::LayerMode, i32),
-    LoadSchematic {
-        filename: String,
-        origin: [i32; 3],
-        rotation: u8,
-        running: bool,
-    },
-    Navigate {
-        goal: super::claim_borders_navigation::Goal,
-        running: bool,
-    },
-    /// An action key pressed while the menu is open: the game itself does not pass
-    /// keys to the mod while a screen is shown.
-    BaritoneKey(super::claim_borders_navigation::Hotkey),
     /// Create and open the schematic folder in the system file manager, then list it.
     OpenSchematicFolder,
     ToggleReconnect,
@@ -547,13 +466,9 @@ pub enum Action {
     RelayOff,
     RelayConnect,
     ToggleAutoRelay,
-    ConfigureRelay {
-        url: String,
-        access_token: Option<String>,
-    },
-    ClearRelayToken,
     CopyText(String),
     OpenMap,
+    TeamDraft(&'static str),
     FocusClaim {
         dimension: String,
         x: i32,
@@ -574,15 +489,6 @@ pub enum Action {
 impl std::fmt::Debug for Action {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Navigate { goal, running } => f
-                .debug_struct("Navigate")
-                .field("goal", goal)
-                .field("running", running)
-                .finish(),
-            Self::BaritoneKey(key) => f.debug_tuple("BaritoneKey").field(key).finish(),
-            Self::FarmStorage(role) => f.debug_tuple("FarmStorage").field(role).finish(),
-            Self::Sorter(c) => f.debug_tuple("Sorter").field(c).finish(),
-            Self::FarmSafe => f.write_str("FarmSafe"),
             Self::SchematicPlace(i) => f.debug_tuple("SchematicPlace").field(i).finish(),
             Self::SchematicEdit(e) => f.debug_tuple("SchematicEdit").field(e).finish(),
             Self::SchematicPreview { file, .. } => {
@@ -593,9 +499,7 @@ impl std::fmt::Debug for Action {
                 f.debug_tuple("SchematicPlaceRemove").field(i).finish()
             }
             Self::SchematicFriendShow(i) => f.debug_tuple("SchematicFriendShow").field(i).finish(),
-            Self::FarmPlotFarm(i) => f.debug_tuple("FarmPlotFarm").field(i).finish(),
-            Self::FarmPlotShow(i) => f.debug_tuple("FarmPlotShow").field(i).finish(),
-            Self::FarmPlotRemove(i) => f.debug_tuple("FarmPlotRemove").field(i).finish(),
+
             Self::SetAutoEat(on) => f.debug_tuple("SetAutoEat").field(on).finish(),
             Self::SetAutoToolsFromInventory(on) => f
                 .debug_tuple("SetAutoToolsFromInventory")
@@ -605,44 +509,7 @@ impl std::fmt::Debug for Action {
             Self::SetAutoToolsOnlyHolding(on) => {
                 f.debug_tuple("SetAutoToolsOnlyHolding").field(on).finish()
             }
-            Self::SetBaritone(on) => f.debug_tuple("SetBaritone").field(on).finish(),
-            Self::Baritone(line) => f.debug_tuple("Baritone").field(line).finish(),
-            Self::BaritoneWaypoint(id) => f.debug_tuple("BaritoneWaypoint").field(id).finish(),
-            Self::BaritoneBuild { file, origin } => f
-                .debug_struct("BaritoneBuild")
-                .field("file", file)
-                .field("origin", origin)
-                .finish(),
-            Self::BaritoneSetting(i, v) => {
-                f.debug_tuple("BaritoneSetting").field(i).field(v).finish()
-            }
-            Self::SetBaritoneProfile(on) => f.debug_tuple("SetBaritoneProfile").field(on).finish(),
-            Self::BaritoneMineSet(list) => {
-                f.debug_tuple("BaritoneMineSet").field(&list.len()).finish()
-            }
-            Self::BaritoneMine(list) => f.debug_tuple("BaritoneMine").field(&list.len()).finish(),
-            Self::BaritoneTunnel {
-                length,
-                width,
-                height,
-                floor,
-            } => f
-                .debug_struct("BaritoneTunnel")
-                .field("length", length)
-                .field("width", width)
-                .field("height", height)
-                .field("floor", floor)
-                .finish(),
-            Self::BaritoneBridge { length, width } => f
-                .debug_struct("BaritoneBridge")
-                .field("length", length)
-                .field("width", width)
-                .finish(),
-            Self::BaritoneDrain(config) => f.debug_tuple("BaritoneDrain").field(config).finish(),
-            Self::BaritoneElytra(at) => f.debug_tuple("BaritoneElytra").field(at).finish(),
-            Self::BaritoneElytraWaypoint(id) => {
-                f.debug_tuple("BaritoneElytraWaypoint").field(id).finish()
-            }
+
             Self::SetAutoEatFood(item, on) => f
                 .debug_tuple("SetAutoEatFood")
                 .field(item)
@@ -681,18 +548,7 @@ impl std::fmt::Debug for Action {
                 .field(mode)
                 .field(layer)
                 .finish(),
-            Self::LoadSchematic {
-                filename,
-                origin,
-                rotation,
-                running,
-            } => f
-                .debug_tuple("LoadSchematic")
-                .field(filename)
-                .field(origin)
-                .field(rotation)
-                .field(running)
-                .finish(),
+
             Self::SetDeepLKey(_) => f.write_str("SetDeepLKey([redacted])"),
             Self::SetLanguage(language) => f.debug_tuple("SetLanguage").field(language).finish(),
             Self::PlayerRequest { kind, uuid, name } => f
@@ -704,6 +560,7 @@ impl std::fmt::Debug for Action {
             Self::Decline { uuid } => f.debug_tuple("Decline").field(uuid).finish(),
             Self::ToggleAutoRelay => f.write_str("ToggleAutoRelay"),
             Self::OpenMap => f.write_str("OpenMap"),
+            Self::TeamDraft(_) => f.write_str("TeamDraft"),
             Self::FocusClaim { dimension, x, z } => f
                 .debug_tuple("FocusClaim")
                 .field(dimension)
@@ -721,11 +578,6 @@ impl std::fmt::Debug for Action {
             Self::ToggleChat => f.write_str("ToggleChat"),
             Self::ToggleTranslation => f.write_str("ToggleTranslation"),
             Self::CopyText(_) => f.write_str("CopyText"),
-            Self::ConfigureRelay { url, access_token } => f
-                .debug_struct("ConfigureRelay")
-                .field("url", url)
-                .field("access_token", &access_token.as_ref().map(|_| "[REDACTED]"))
-                .finish(),
             Self::AddWaypoint { name, color } => f
                 .debug_struct("AddWaypoint")
                 .field("name", name)
@@ -761,7 +613,6 @@ impl std::fmt::Debug for Action {
             Self::RefreshClaims => f.write_str("RefreshClaims"),
             Self::RelayOff => f.write_str("RelayOff"),
             Self::RelayConnect => f.write_str("RelayConnect"),
-            Self::ClearRelayToken => f.write_str("ClearRelayToken"),
             Self::PasteFromClipboard => f.write_str("PasteFromClipboard"),
             Self::Close => f.write_str("Close"),
         }
@@ -784,13 +635,12 @@ enum HelperRow {
 pub enum Tab {
     Waypoints,
     Party,
+    Teams,
     Claims,
     Chat,
     Helpers,
     Experimental,
-    /// The Baritone navigation port (LGPL), a tab of its own under Experiments.
-    Baritone,
-    /// Schematics (Litematica-style), a tab of its own under Baritone.
+    /// Manual schematic previews and their editing tools.
     Schematics,
     Trading,
     Settings,
@@ -800,11 +650,12 @@ impl Tab {
         match self {
             Self::Waypoints => language.text("Метки", "Waypoints"),
             Self::Party => language.text("Друзья", "Friends"),
+            Self::Teams => language.text("Команды SMP", "SMP Teams"),
             Self::Claims => language.text("Карта и приваты", "Map and claims"),
             Self::Chat => language.text("Чат", "Chat"),
             Self::Helpers => language.text("Помощники", "QOL"),
             Self::Experimental => language.text("Эксперименты", "Experiments"),
-            Self::Baritone => "Baritone",
+
             Self::Schematics => language.text("Схемы", "Schematics"),
             Self::Trading => language.text("Торговля", "Trading"),
             Self::Settings => language.text("Настройки", "Settings"),
@@ -818,16 +669,9 @@ pub enum Field {
     MapArtFloor,
     MapArtBackground,
     SchematicOrigin,
-    NavigationX,
-    NavigationY,
-    NavigationZ,
-    /// Block name(s) for the Baritone tab's Mine button.
-    BaritoneBlock,
     Name,
     Color,
     PeerCode,
-    RelayUrl,
-    RelayToken,
     DeepLKey,
     OwnClaimColor,
     FriendClaimColor,
@@ -861,7 +705,7 @@ pub const PAGE_DOWN_KEY: &str = "key.keyboard.page.down";
 pub const RAIL_WIDTH: f32 = 128.0;
 /// A labelled rail must leave enough room for the editors, not just fit beside them.
 pub const RAIL_BREAKPOINT: f32 = 520.0;
-/// Nine destinations above Settings keep every rail target at least 18 high (the readable
+/// Eight destinations above Settings keep every rail target at least 18 high (the readable
 /// minimum the other controls keep); shorter panels use the compact two-column menu instead.
 pub const RAIL_MIN_HEIGHT: f32 = 302.0;
 pub fn rail_width(panel_width: f32, panel_height: f32) -> f32 {
@@ -871,31 +715,11 @@ pub fn rail_width(panel_width: f32, panel_height: f32) -> f32 {
         0.0
     }
 }
-/// The pages of the Farm mode of Automation.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FarmSection {
-    #[default]
-    Crops,
-    Options,
-    Chests,
-    Plots,
-}
-impl FarmSection {
-    pub const ALL: [Self; 4] = [Self::Crops, Self::Options, Self::Chests, Self::Plots];
-    pub fn label(self, language: Language) -> &'static str {
-        match self {
-            Self::Crops => language.text("Культуры", "Crops"),
-            Self::Options => language.text("Опции", "Options"),
-            Self::Chests => language.text("Сундуки", "Chests"),
-            Self::Plots => language.text("Участки", "Plots"),
-        }
-    }
-}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum ExperimentalSection {
     #[default]
     Ores,
-    Baritone,
 }
 /// The task groups of the Helpers tab, in the order they are offered.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -905,17 +729,16 @@ pub enum HelperCategory {
     Survival,
     /// Keeping the hands equipped: hotbar refill and tool choice.
     Gear,
-    /// The helpers that steer the bot and the mouse, and rejoining after a lost connection.
-    /// Not the Experiments → Automation section (Farm and Drain), which is separate.
-    Controls,
+    /// Repeated mouse clicks during manual play.
+    AutoClick,
 }
 impl HelperCategory {
-    pub const ALL: [HelperCategory; 3] = [Self::Survival, Self::Gear, Self::Controls];
+    pub const ALL: [HelperCategory; 3] = [Self::Survival, Self::Gear, Self::AutoClick];
     pub fn label(self, language: Language) -> &'static str {
         match self {
             Self::Survival => language.text("Выживание", "Survival"),
             Self::Gear => language.text("Снаряжение", "Gear"),
-            Self::Controls => language.text("Управление", "Controls"),
+            Self::AutoClick => language.text("Авто-клик", "Auto Click"),
         }
     }
     pub fn next(self, forward: bool) -> Self {
@@ -934,21 +757,13 @@ pub enum Helper {
     Tools,
     /// A mouse button is pressed again and again at a chosen pace.
     AutoClick,
-    /// A bot task picks itself up after the server restarts and the client reconnects (on by
-    /// default, unlike the others).
-    Resume,
-    /// A walking bot turns its head toward where it goes, as a person does (on by default);
-    /// moving the mouse lends the camera back for a while without stopping the task.
-    HumanLook,
 }
 impl Helper {
-    pub const ALL: [Helper; 6] = [
+    pub const ALL: [Helper; 4] = [
         Helper::Totem,
         Helper::Fill,
         Helper::Tools,
         Helper::AutoClick,
-        Helper::Resume,
-        Helper::HumanLook,
     ];
     pub fn index(self) -> usize {
         match self {
@@ -956,8 +771,6 @@ impl Helper {
             Self::Fill => 1,
             Self::Tools => 2,
             Self::AutoClick => 3,
-            Self::Resume => 4,
-            Self::HumanLook => 5,
         }
     }
     /// The settings key the choice is kept under.
@@ -967,128 +780,10 @@ impl Helper {
             Self::Fill => "auto_fill",
             Self::Tools => "auto_tools",
             Self::AutoClick => "auto_click",
-            Self::Resume => "auto_resume",
-            Self::HumanLook => "human_look",
         }
     }
 }
-/// The sections of the Baritone tab.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum BaritoneSection {
-    #[default]
-    Tasks,
-    Navigation,
-    Mining,
-    Tunnel,
-    Bridge,
-    Build,
-    Settings,
-}
-impl BaritoneSection {
-    pub const ALL: [Self; 7] = [
-        Self::Tasks,
-        Self::Navigation,
-        Self::Mining,
-        Self::Tunnel,
-        Self::Bridge,
-        Self::Build,
-        Self::Settings,
-    ];
-    /// How many section buttons the selector shows at once.
-    pub const PER_PAGE: usize = 4;
-    pub fn label(self, language: Language) -> &'static str {
-        match self {
-            Self::Tasks => language.text("Задачи", "Tasks"),
-            Self::Navigation => language.text("Навигация", "Navigation"),
-            Self::Mining => language.text("Добыча", "Mining"),
-            Self::Tunnel => language.text("Тоннель", "Tunnel"),
-            Self::Bridge => language.text("Мост", "Bridge"),
-            Self::Build => language.text("Строить", "Build"),
-            Self::Settings => language.text("Настройки", "Settings"),
-        }
-    }
-    /// The page of the selector the section is on.
-    pub fn page(self) -> usize {
-        Self::ALL.iter().position(|s| *s == self).unwrap_or(0) / Self::PER_PAGE
-    }
-    pub const PAGES: usize = Self::ALL.len().div_ceil(Self::PER_PAGE);
-}
-/// What the port is doing and how it is set, as last read from it (empty while it is off).
-#[derive(Clone, Debug, Default)]
-pub struct BaritoneView {
-    pub process: Option<String>,
-    pub segment: Option<f64>,
-    pub goal: Option<f64>,
-    /// One value per `claim_borders_baritone_walk::SETTINGS` entry (a flag is 0 or 1).
-    pub values: Vec<i32>,
-    /// The port writes what its work costs to `profile.txt` once a second.
-    pub profile: bool,
-    /// The blocks chosen in Mining (ids).
-    pub mine: Vec<String>,
-}
-/// What the buttons of the Baritone tab ask the port to do.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum BaritoneCmd {
-    Build,
-    Tunnel,
-    Bridge,
-    Elytra,
-    Goto,
-    Mine,
-    Farm,
-    Explore,
-    Follow,
-    Come,
-    Pause,
-    Resume,
-    Cancel,
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum BaritoneMode {
-    #[default]
-    Farm,
-    Drain,
-    /// The storage sorter: carries items from input containers to the ones meant for them.
-    Sort,
-}
-/// The buttons of the storage sorter (also its `/dsort` words).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SorterControl {
-    /// The container aimed at becomes an input, or stops being one.
-    Input,
-    /// The container aimed at becomes the overflow; aiming elsewhere clears it.
-    Overflow,
-    /// A corner of the storage zone where the player stands.
-    Pos1,
-    Pos2,
-    /// Empty the inputs once.
-    Sort,
-    /// Empty the inputs, then look again every half minute.
-    Watch,
-    /// Open every container not seen yet, to learn what it holds.
-    Survey,
-    Stop,
-    /// Whether an empty container without a frame may become an item's.
-    FillEmpty,
-    /// Forget this world's storage.
-    Clear,
-}
-/// What the Sort mode shows.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct SorterInfo {
-    pub inputs: usize,
-    pub overflow: Option<[i32; 3]>,
-    /// The zone's size, when it is set.
-    pub zone: Option<String>,
-    pub chests: usize,
-    pub labeled: usize,
-    pub seen: usize,
-    pub fill_empty: bool,
-    /// The run under way: 0 once, 1 watching, 2 survey.
-    pub running: Option<u8>,
-    pub moved: u32,
-    pub status: String,
-}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ChatOption {
     Width,
@@ -1103,21 +798,10 @@ pub enum ChatOption {
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Control {
+    TeamDraft(&'static str),
     NavigationMenu,
     /// Absolute page for an editor that would otherwise shrink its controls to fit.
     SettingsContentPage(usize),
-    /// Sets (or, aiming elsewhere, clears) the farm's storage container.
-    FarmStorage(super::claim_borders_farm_storage::Role),
-    /// A button of the storage sorter.
-    Sorter(SorterControl),
-    /// Takes the cell the player stands on as the farm's safe point (or clears it).
-    FarmSafe,
-    /// Bone meal on the crops that are still growing, on or off.
-    FarmBonemeal,
-    /// Sells the harvest with `/sell hand` once the harvest container is full, on or off.
-    FarmAutoSell,
-    /// Cycles the field between flat and several levels (`farming::LEVELS`).
-    FarmLevels,
     /// Switches eating on its own.
     AutoEat,
     /// Switches eating to recover health even when the food overfills the bar.
@@ -1126,26 +810,6 @@ pub enum Control {
     AutoToolsOnlyHolding,
     /// Switches the inventory sourcing of Auto Tools.
     AutoToolsFromInventory,
-    /// The switch on the Baritone tab.
-    BaritoneEnable,
-    /// A command button on the Baritone tab.
-    BaritoneCmd(BaritoneCmd),
-    BaritoneSection(BaritoneSection),
-    /// The previous (false) or next (true) page of the section selector.
-    BaritoneSectionPage(bool),
-    /// A port setting: `.1` is the direction of a stepper (a flag toggles whichever it is).
-    BaritoneSetting(usize, bool),
-    BaritoneProfile,
-    /// A page of the Farm mode.
-    FarmSection(FarmSection),
-    /// A row of the Mining picker (index into the filtered rows).
-    BaritoneMineRow(usize),
-    /// The previous (false) or next (true) page of the Mining picker.
-    BaritoneMinePage(bool),
-    /// Empties the Mining choice.
-    BaritoneMineClear,
-    /// The previous (false) or next (true) schematic file of the Build section.
-    BaritoneFile(bool),
     AutoEatFoods,
     AutoEatFood(usize),
     AutoEatFoodPage(usize),
@@ -1165,19 +829,6 @@ pub enum Control {
     PatNotify,
     ProtectGlowBerries,
     ShowInvisibleEntities,
-    /// Cycles what Drain builds: a fill, lines or a grid.
-    DrainPattern,
-    /// Cycles the distance between the lines of a pattern.
-    DrainSpacing,
-    /// An icon tile that picks the crop to farm.
-    FarmCropPick(super::claim_borders_farming::Crop),
-    FarmRadius,
-    FarmReplant,
-    /// Turns the farm on a marked plot on or off, shows or hides it, forgets it.
-    FarmPlotFarm(usize),
-    FarmPlotShow(usize),
-    FarmPlotRemove(usize),
-    DrainRadius,
     MapArtOpen,
     MapArtPage(u8),
     MapArtAdjust(u8),
@@ -1194,12 +845,6 @@ pub enum Control {
     SchematicVerifyReport,
     SchematicSelect(SelectionEdit),
     SchematicFolder,
-    ConstructDirection,
-    ConstructLength,
-    ConstructWidth,
-    ConstructHeight,
-    ConstructFloor,
-    BaritoneMode(BaritoneMode),
     /// The schematic editor's buttons (on the selected preview).
     SchematicEdit(SchematicEdit),
     /// Places the chosen file as a preview (at XYZ, or where the player stands).
@@ -1209,18 +854,11 @@ pub enum Control {
     SchematicLayer(i8),
     /// Pages through the previews of this world (own and friends').
     SchematicPlacePage(i8),
-    /// Pages through the marked farm plots.
-    FarmPlotPage(i8),
     /// A placed schematic preview: select it, show or hide it, forget it.
     SchematicPlace(usize),
     SchematicPlaceShow(usize),
     SchematicPlaceRemove(usize),
     SchematicFriendShow(usize),
-    NavigationPlayer,
-    NavigationWaypoint,
-    NavigationPlayerChoice(usize),
-    NavigationWaypointChoice(usize),
-    NavigationChoicesPage(i8),
     SchematicChoice(usize),
     ExperimentalTab(ExperimentalSection),
     HelperCategory(HelperCategory),
@@ -1328,10 +966,8 @@ pub enum Control {
     Refresh,
     RelayOff,
     RelaySetup,
-    RelaySave,
     RelayConnect,
     RelayBack,
-    ClearRelayToken,
     BordersEnabled,
     OwnVisible,
     FriendsVisible,
@@ -1351,57 +987,16 @@ pub struct Widget {
 }
 #[derive(Clone)]
 pub struct Menu {
-    /// Selected crops, one bit each (`Crop::bit`).
-    pub farm_crops: u8,
-    pub farm_radius: u8,
-    pub farm_replant: bool,
-    pub farm_bonemeal: bool,
-    pub farm_autosell: bool,
-    pub farm_levels: u8,
-    pub drain_radius: u8,
-    pub drain_pattern: super::claim_borders_draining::Pattern,
-    pub drain_spacing: u8,
     pub schematic_file: Option<String>,
     pub schematic_origin: String,
     pub schematic_rotation: u8,
     pub map_art_open: bool,
     pub map_art_page: u8,
     pub map_art: super::claim_borders_map_art::Request,
-    pub construct_direction: super::claim_borders_construction::Direction,
-    pub construct_length: u16,
-    pub construct_width: u8,
-    pub construct_height: u8,
-    pub construct_floor: bool,
-    pub baritone_mode: BaritoneMode,
-    /// Selected mining targets, one bit per `mining::target` index.
-    pub navigation_player: Option<u128>,
-    pub navigation_x: String,
-    pub navigation_y: String,
-    pub navigation_z: String,
-    pub baritone_block: String,
-    pub baritone_mine_page: usize,
-    /// Navigation flies (the elytra) instead of walking: Go and the Start key then fly.
-    pub navigation_elytra: bool,
-    pub farm_section: FarmSection,
-    /// The blocks chosen in Mining as of the last snapshot (the action keys use them, menu closed).
-    pub baritone_mine_cache: Vec<String>,
-    /// The schematic files as of the last snapshot (Start in Build, with the menu closed).
-    pub baritone_files_cache: Vec<String>,
-    /// The player chosen in Navigation (its name, for `follow player`).
-    pub navigation_player_name: Option<String>,
-    /// The action keys act on the Baritone tab (the last of it and Automation on screen).
-    pub keys_for_baritone_tab: bool,
-    pub baritone_section: BaritoneSection,
-    pub baritone_section_page: usize,
-    pub baritone_file: usize,
-    pub navigation_waypoint: Option<u64>,
-    pub navigation_choices: Option<bool>, // false: waypoints, true: players
-    pub navigation_choices_page: usize,
     /// The schematic file list is open under the file button.
     /// The page of the schematics folder shown on the tab.
     pub schematic_catalog_page: usize,
     pub schematic_place_page: usize,
-    pub farm_plot_page: usize,
     pub experiments_prompt: bool,
     pub experimental_section: ExperimentalSection,
     pub helper_category: HelperCategory,
@@ -1437,8 +1032,6 @@ pub struct Menu {
     pub priority_picker: Option<Picker>,
     pub peer_code: String,
     pub relay_setup: bool,
-    pub relay_url: String,
-    pub access_token: String,
     pub notice: String,
     pub caret: usize,
     pub anchor: Option<usize>,
@@ -1446,15 +1039,6 @@ pub struct Menu {
 impl Default for Menu {
     fn default() -> Self {
         Self {
-            farm_crops: super::claim_borders_farming::Crop::Wheat.bit(),
-            farm_radius: 6,
-            farm_replant: true,
-            farm_bonemeal: true,
-            farm_autosell: false,
-            farm_levels: 0,
-            drain_radius: 6,
-            drain_pattern: super::claim_borders_draining::Pattern::Fill,
-            drain_spacing: 4,
             schematic_file: None,
             schematic_origin: String::new(),
             schematic_rotation: 0,
@@ -1462,33 +1046,8 @@ impl Default for Menu {
             map_art_page: 0,
             map_art: Default::default(),
             experiments_prompt: false,
-            navigation_x: String::new(),
-            navigation_y: String::new(),
-            navigation_z: String::new(),
-            baritone_block: String::new(),
-            baritone_mine_page: 0,
-            navigation_elytra: false,
-            farm_section: FarmSection::Crops,
-            baritone_mine_cache: Vec::new(),
-            baritone_files_cache: Vec::new(),
-            navigation_player_name: None,
-            keys_for_baritone_tab: false,
-            baritone_section: BaritoneSection::Tasks,
-            baritone_section_page: 0,
-            baritone_file: 0,
-            navigation_waypoint: None,
-            navigation_choices: None,
-            navigation_choices_page: 0,
             schematic_catalog_page: 0,
             schematic_place_page: 0,
-            farm_plot_page: 0,
-            navigation_player: None,
-            baritone_mode: BaritoneMode::Farm,
-            construct_direction: super::claim_borders_construction::Direction::North,
-            construct_length: 16,
-            construct_width: 1,
-            construct_height: 2,
-            construct_floor: true,
             experimental_section: ExperimentalSection::default(),
             helper_category: HelperCategory::default(),
             helper_page: 0,
@@ -1521,8 +1080,6 @@ impl Default for Menu {
             priority_picker: None,
             peer_code: String::new(),
             relay_setup: false,
-            relay_url: String::new(),
-            access_token: String::new(),
             notice: String::new(),
             caret: usize::MAX,
             anchor: None,
@@ -1619,69 +1176,34 @@ fn merge_steppers(widgets: Vec<Widget>) -> Vec<Widget> {
 fn contains(r: [f32; 4], p: [f32; 2]) -> bool {
     p[0] >= r[0] && p[1] >= r[1] && p[0] < r[0] + r[2] && p[1] < r[1] + r[3]
 }
-#[cfg(test)]
-impl Menu {
-    /// A copy of the menu showing `section` of the Baritone tab (for tests of the action keys).
-    fn clone_for(&self, section: BaritoneSection) -> Menu {
-        let mut menu = Menu::default();
-        menu.keep_baritone(self);
-        menu.tab = Tab::Baritone;
-        menu.baritone_section = section;
-        menu
-    }
-}
 /// What the J menu shows, kept between openings and between sessions: the tab and the page of each
-/// tab that has pages, as `tab=baritone;bs=mining;...`. Unknown or missing keys are ignored.
+/// tab that has pages, as `tab=schematics;...`. Unknown or missing keys are ignored.
 impl Menu {
     pub fn view_state(&self) -> String {
         let tab = match self.tab {
             Tab::Waypoints => "waypoints",
             Tab::Party => "party",
+            Tab::Teams => "teams",
             Tab::Claims => "claims",
             Tab::Chat => "chat",
             Tab::Helpers => "helpers",
             Tab::Experimental => "experimental",
-            Tab::Baritone => "baritone",
             Tab::Schematics => "schematics",
             Tab::Trading => "trading",
             Tab::Settings => "settings",
         };
-        let exp = match self.experimental_section {
-            ExperimentalSection::Ores => "ores",
-            ExperimentalSection::Baritone => "automation",
-        };
         let hc = match self.helper_category {
             HelperCategory::Survival => "survival",
             HelperCategory::Gear => "gear",
-            HelperCategory::Controls => "controls",
-        };
-        let bs = match self.baritone_section {
-            BaritoneSection::Tasks => "tasks",
-            BaritoneSection::Navigation => "navigation",
-            BaritoneSection::Mining => "mining",
-            BaritoneSection::Tunnel => "tunnel",
-            BaritoneSection::Bridge => "bridge",
-            BaritoneSection::Build => "build",
-            BaritoneSection::Settings => "settings",
-        };
-        let bm = match self.baritone_mode {
-            BaritoneMode::Farm => "farm",
-            BaritoneMode::Drain => "drain",
-            BaritoneMode::Sort => "sort",
-        };
-        let fs = match self.farm_section {
-            FarmSection::Crops => "crops",
-            FarmSection::Options => "options",
-            FarmSection::Chests => "chests",
-            FarmSection::Plots => "plots",
+            HelperCategory::AutoClick => "autoclick",
         };
         format!(
-            "tab={tab};exp={exp};hc={hc};bs={bs};bm={bm};fs={fs};set={};chat={};claims={};party={};trade={}",
+            "tab={tab};exp=ores;hc={hc};set={};chat={};claims={};party={};trade={}",
             self.settings_section,
             self.chat_section as u8,
             self.claims_section as u8,
             self.party_filter as u8,
-            self.trading_group,
+            self.trading_group
         )
     }
     /// Puts back what `view_state` kept.
@@ -1696,26 +1218,22 @@ impl Menu {
                     self.tab = match value {
                         "waypoints" => Tab::Waypoints,
                         "party" => Tab::Party,
+                        "teams" => Tab::Teams,
                         "claims" => Tab::Claims,
                         "chat" => Tab::Chat,
                         "helpers" => Tab::Helpers,
                         "experimental" => Tab::Experimental,
-                        "baritone" => Tab::Baritone,
+                        "baritone" => Tab::Party,
                         "schematics" => Tab::Schematics,
                         "trading" => Tab::Trading,
                         "settings" => Tab::Settings,
                         _ => self.tab,
                     };
-                    self.keys_for_baritone_tab = match self.tab {
-                        Tab::Baritone => true,
-                        Tab::Experimental | Tab::Schematics => false,
-                        _ => self.keys_for_baritone_tab,
-                    };
                 }
                 "exp" => {
                     self.experimental_section = match value {
                         "ores" => ExperimentalSection::Ores,
-                        "automation" => ExperimentalSection::Baritone,
+                        "automation" => ExperimentalSection::Ores,
                         // Older saves kept the helpers as a section of Experiments: that
                         // view is now the QOL tab.
                         "helpers" => {
@@ -1731,33 +1249,8 @@ impl Menu {
                     self.helper_category = match value {
                         "survival" => HelperCategory::Survival,
                         "gear" => HelperCategory::Gear,
-                        "controls" => HelperCategory::Controls,
+                        "autoclick" | "controls" => HelperCategory::AutoClick,
                         _ => self.helper_category,
-                    }
-                }
-                "bs" => {
-                    if let Some(section) = BaritoneSection::ALL
-                        .into_iter()
-                        .find(|s| format!("{s:?}").eq_ignore_ascii_case(value))
-                    {
-                        self.baritone_section = section;
-                        self.baritone_section_page = section.page();
-                    }
-                }
-                "bm" => {
-                    self.baritone_mode = match value {
-                        "farm" => BaritoneMode::Farm,
-                        "drain" => BaritoneMode::Drain,
-                        "sort" => BaritoneMode::Sort,
-                        _ => self.baritone_mode,
-                    }
-                }
-                "fs" => {
-                    if let Some(section) = FarmSection::ALL
-                        .into_iter()
-                        .find(|s| format!("{s:?}").eq_ignore_ascii_case(value))
-                    {
-                        self.farm_section = section;
                     }
                 }
                 "set" => {
@@ -1803,299 +1296,40 @@ impl Menu {
             }
         }
     }
-    /// Carries the tab and its pages over to a fresh menu, as `keep_baritone` does the settings.
+    /// Carries the tab and its pages over to a fresh menu, as `keep_schematics` does the preview settings.
     pub fn keep_view(&mut self, from: &Menu) {
         self.restore_view(&from.view_state());
     }
 }
 impl Menu {
-    pub fn clear_navigation_coordinates(&mut self) {
-        self.navigation_x.clear();
-        self.navigation_y.clear();
-        self.navigation_z.clear();
-    }
-    /// Typed X/Y/Z of the navigation tab, parsed as one position. Any empty or
-    /// malformed field makes the whole destination invalid.
-    pub fn navigation_position(&self) -> Option<[f64; 3]> {
-        super::claim_borders_waypoints::parse_coordinates([
-            self.navigation_x.trim(),
-            self.navigation_y.trim(),
-            self.navigation_z.trim(),
-        ])
-        .ok()
-    }
-    /// Carry the Baritone settings over to a fresh menu: the action keys run the
-    /// last settings shown here, so reopening or resetting the menu must not lose them.
-    pub fn keep_baritone(&mut self, from: &Menu) {
-        self.map_art = from.map_art.clone();
-        self.map_art_open = from.map_art_open;
-        self.map_art_page = from.map_art_page;
-        self.farm_crops = from.farm_crops;
-        self.farm_radius = from.farm_radius;
-        self.farm_replant = from.farm_replant;
-        self.farm_bonemeal = from.farm_bonemeal;
-        self.farm_autosell = from.farm_autosell;
-        self.farm_levels = from.farm_levels;
-        self.drain_radius = from.drain_radius;
-        self.drain_pattern = from.drain_pattern;
-        self.drain_spacing = from.drain_spacing;
+    pub fn keep_schematics(&mut self, from: &Menu) {
         self.schematic_file = from.schematic_file.clone();
         self.schematic_origin = from.schematic_origin.clone();
         self.schematic_rotation = from.schematic_rotation;
-        self.construct_direction = from.construct_direction;
-        self.construct_length = from.construct_length;
-        self.construct_width = from.construct_width;
-        self.construct_height = from.construct_height;
-        self.construct_floor = from.construct_floor;
-        self.baritone_mode = from.baritone_mode;
-        self.navigation_player = from.navigation_player;
-        self.navigation_waypoint = from.navigation_waypoint;
-        self.navigation_x = from.navigation_x.clone();
-        self.navigation_y = from.navigation_y.clone();
-        self.navigation_z = from.navigation_z.clone();
-        self.baritone_block = from.baritone_block.clone();
-        self.baritone_mine_page = from.baritone_mine_page;
-        self.farm_section = from.farm_section;
-        self.baritone_mine_cache = from.baritone_mine_cache.clone();
-        self.baritone_files_cache = from.baritone_files_cache.clone();
-        self.navigation_player_name = from.navigation_player_name.clone();
-        self.keys_for_baritone_tab = from.keys_for_baritone_tab;
-        self.baritone_section = from.baritone_section;
-        self.baritone_section_page = from.baritone_section_page;
-        self.baritone_file = from.baritone_file;
-        self.keep_view(from);
+        self.schematic_catalog_page = from.schematic_catalog_page;
+        self.schematic_place_page = from.schematic_place_page;
+        self.map_art_open = from.map_art_open;
+        self.map_art_page = from.map_art_page;
+        self.map_art = from.map_art.clone();
     }
-    /// Footer line of the Baritone tabs: what each action key is bound to.
-    /// Whether the Baritone tab is on screen with no text field taking the keys.
-    pub fn baritone_keys_active(&self) -> bool {
-        (matches!(self.tab, Tab::Baritone | Tab::Schematics)
-            || (self.tab == Tab::Experimental
-                && self.experimental_section == ExperimentalSection::Baritone))
-            && self.focus.is_none()
-            && self.navigation_choices.is_none()
-            && !self.experiments_prompt
+
+    fn hotkey_hint(&self, _model: &ViewModel) -> String {
+        self.language
+            .text(
+                "Предпросмотр: перемещение, поворот и слои",
+                "Preview: movement, rotation and layers",
+            )
+            .into()
     }
-    fn hotkey_hint(&self, model: &ViewModel) -> String {
-        if model.hotkeys.iter().all(String::is_empty) {
-            return self
-                .language
-                .text(
-                    "Клавиши не назначены: Параметры → Моды → DraimHorizon",
-                    "No keys assigned: Options → Mods → DraimHorizon",
-                )
-                .into();
-        }
-        [
-            self.language.text("Просмотр", "Preview"),
-            self.language.text("Старт", "Start"),
-            self.language.text("Пауза", "Pause"),
-            self.language.text("Стоп", "Stop"),
-        ]
-        .into_iter()
-        .zip(&model.hotkeys)
-        .map(|(name, key)| format!("{name} {}", if key.is_empty() { "—" } else { key }))
-        .collect::<Vec<_>>()
-        .join(" · ")
-    }
-    /// Whether the action keys act on the Baritone tab (the last of it and Automation on screen).
-    pub fn keys_scope_is_baritone_tab(&self) -> bool {
-        self.tab == Tab::Baritone || (self.tab != Tab::Experimental && self.keys_for_baritone_tab)
-    }
-    /// What Start does on the Baritone tab: the section on screen runs its own task. Preview does
-    /// nothing there (the port draws its path itself, see Settings).
-    fn baritone_tab_request(&self, running: bool) -> Result<Action, String> {
-        let language = self.language;
-        if !running {
-            return Err(language
-                .text(
-                    "Предпросмотра нет: Baritone рисует путь сам (Настройки → Рисовать путь)",
-                    "No preview: Baritone draws its path itself (Settings → Draw the path)",
-                )
-                .into());
-        }
-        let missing = || {
-            language
-                .text(
-                    "Заполните раздел или нажмите его кнопку",
-                    "Fill in the section or press its button",
-                )
-                .to_owned()
-        };
-        match self.baritone_section {
-            BaritoneSection::Navigation => self.baritone_goto().ok_or_else(|| {
-                language
-                    .text(
-                        "Введите X, Y, Z или выберите метку или игрока",
-                        "Enter X, Y, Z or choose a waypoint or a player",
-                    )
-                    .to_owned()
-            }),
-            BaritoneSection::Mining => {
-                if self.baritone_mine_cache.is_empty() {
-                    Err(language
-                        .text("Выберите, что добывать", "Choose what to mine")
-                        .to_owned())
-                } else {
-                    Ok(Action::BaritoneMine(self.baritone_mine_cache.clone()))
-                }
-            }
-            BaritoneSection::Tunnel => Ok(self.baritone_tunnel()),
-            BaritoneSection::Bridge => Ok(self.baritone_bridge()),
-            // Start in Build builds the chosen file (at the typed X/Y/Z, or where you stand).
-            BaritoneSection::Build => self
-                .baritone_build_from(&self.baritone_files_cache)
-                .ok_or_else(|| {
-                    language
-                        .text(
-                            "Выберите схему (имя без пробелов) и укажите X Y Z целиком или оставьте пустыми",
-                            "Choose a schematic (a name without spaces) and give X Y Z whole or leave them empty",
-                        )
-                        .to_owned()
-                }),
-            // Start on the home page takes up what Pause held.
-            BaritoneSection::Tasks => Ok(Action::Baritone("resume".into())),
-            BaritoneSection::Settings => Err(missing()),
-        }
-    }
-    /// The Elytra button of Navigation: fly to the chosen waypoint or the typed X/Y/Z (a player
-    /// is followed on foot, not flown to).
-    fn baritone_elytra(&self) -> Option<Action> {
-        if self.navigation_player.is_some() {
-            return None;
-        }
-        if let Some(id) = self.navigation_waypoint {
-            return Some(Action::BaritoneElytraWaypoint(id));
-        }
-        let [x, y, z] = self.navigation_position()?;
-        Some(Action::BaritoneElytra([
-            x.floor() as i32,
-            y.floor() as i32,
-            z.floor() as i32,
-        ]))
-    }
-    /// The Tunnel button: the sizes chosen in the section.
-    fn baritone_tunnel(&self) -> Action {
-        Action::BaritoneTunnel {
-            length: self.construct_length,
-            width: self.construct_width,
-            height: self.construct_height,
-            floor: self.construct_floor,
-        }
-    }
-    /// The Bridge button.
-    fn baritone_bridge(&self) -> Action {
-        Action::BaritoneBridge {
-            length: self.construct_length,
-            width: self.construct_width,
-        }
-    }
-    /// The Go button of Navigation: a chosen player is followed, a chosen waypoint is walked to,
-    /// otherwise the typed X/Y/Z.
-    fn baritone_goto(&self) -> Option<Action> {
-        if self.navigation_player.is_some() {
-            let name = self.navigation_player_name.as_ref()?;
-            return Some(Action::Baritone(format!("follow player {name}")));
-        }
-        if self.navigation_elytra {
-            return self.baritone_elytra();
-        }
-        if let Some(id) = self.navigation_waypoint {
-            return Some(Action::BaritoneWaypoint(id));
-        }
-        self.baritone_line(BaritoneCmd::Goto).map(Action::Baritone)
-    }
-    /// The task the Baritone tab on screen describes, built from its current
-    /// settings. The action keys call this, so they work with the menu closed;
-    /// the consent, world and tool checks stay in the drivers that run it.
-    pub fn baritone_request(&self, running: bool) -> Result<Action, String> {
-        use super::claim_borders_navigation::Goal;
-        let language = self.language;
-        if self.tab == Tab::Schematics {
-            if self.map_art_open {
-                return Err(self
-                    .language
-                    .text("Используйте кнопки генератора", "Use the generator buttons")
-                    .into());
-            }
-            return self.schematic_request(running);
-        }
-        if self.keys_scope_is_baritone_tab() {
-            return self.baritone_tab_request(running);
-        }
-        match self.baritone_mode {
-            BaritoneMode::Farm => Ok(Action::Navigate {
-                goal: Goal::Farm(super::claim_borders_farming::Config {
-                    crops: self.farm_crops,
-                    radius: self.farm_radius,
-                    // No limit: the farm works until it is stopped.
-                    limit: 0,
-                    replant: self.farm_replant,
-                    bonemeal: self.farm_bonemeal,
-                    autosell: self.farm_autosell,
-                    levels: self.farm_levels,
-                }),
-                running,
-            }),
-            // Drain is built by the port; it has no preview.
-            BaritoneMode::Drain if !running => Err(language
-                .text(
-                    "Предпросмотра нет: Baritone рисует путь сам",
-                    "No preview: Baritone draws its path itself",
-                )
-                .to_owned()),
-            BaritoneMode::Drain => Ok(Action::BaritoneDrain(
-                super::claim_borders_draining::Config {
-                    radius: self.drain_radius,
-                    pattern: self.drain_pattern,
-                    spacing: self.drain_spacing,
-                },
-            )),
-            // The sorter walks its own rounds; it has no preview.
-            BaritoneMode::Sort if !running => Err(language
-                .text(
-                    "Предпросмотра нет: зона и сундуки подсвечены в мире",
-                    "No preview: the zone and containers are drawn in the world",
-                )
-                .to_owned()),
-            BaritoneMode::Sort => Ok(Action::Sorter(SorterControl::Sort)),
-        }
-    }
-    /// Start on the Schematics tab: build the chosen file at the typed place.
-    fn schematic_request(&self, running: bool) -> Result<Action, String> {
-        let language = self.language;
-        let filename = self.schematic_file.clone().ok_or_else(|| {
-            language
-                .text("Сначала выберите файл", "Select a file first")
-                .to_owned()
-        })?;
-        let values = self.schematic_origin.split_whitespace().collect::<Vec<_>>();
-        let origin = <[&str; 3]>::try_from(values.as_slice())
-            .ok()
-            .and_then(|v| super::claim_borders_waypoints::parse_coordinates(v).ok())
-            .filter(|p| p.iter().all(|v| v.fract() == 0.0))
-            .map(|p| p.map(|v| v as i32))
-            .ok_or_else(|| language.text("Введите X Y Z", "Enter X Y Z").to_owned())?;
-        Ok(Action::LoadSchematic {
-            filename,
-            origin,
-            rotation: self.schematic_rotation,
-            running,
-        })
-    }
+
     /// Keep a selection attached to its identity while snapshots reorder or remove rows.
     pub fn reconcile(&mut self, previous: &ViewModel, next: &ViewModel, height: f32) {
         self.language = next.language;
         // A restored tab that needs the experiments consent is not shown without it.
-        if matches!(
-            self.tab,
-            Tab::Experimental | Tab::Baritone | Tab::Schematics
-        ) && !next.experiments_accepted
-        {
+        if matches!(self.tab, Tab::Experimental | Tab::Schematics) && !next.experiments_accepted {
             self.tab = Tab::Waypoints;
-            self.keys_for_baritone_tab = false;
         }
-        self.baritone_mine_cache.clone_from(&next.baritone.mine);
-        self.baritone_files_cache.clone_from(&next.schematic_files);
+
         self.selected = self.selected.and_then(|index| match self.tab {
             Tab::Waypoints => previous
                 .waypoints
@@ -2110,11 +1344,11 @@ impl Menu {
                     }
                 })
             }),
-            Tab::Claims
+            Tab::Teams
+            | Tab::Claims
             | Tab::Chat
             | Tab::Helpers
             | Tab::Experimental
-            | Tab::Baritone
             | Tab::Schematics
             | Tab::Trading
             | Tab::Settings => None,
@@ -2125,48 +1359,6 @@ impl Menu {
                 .is_some_and(|i| !self.party_indices(next).contains(&i))
         {
             self.selected = None;
-        }
-        // Navigation targets are identified by stable IDs, not snapshot indices.
-        // A vanished player/waypoint must not leave an invisible stale destination.
-        let mut target_missing = false;
-        if self
-            .navigation_player
-            .is_some_and(|id| !next.navigation_players.iter().any(|(uuid, _)| *uuid == id))
-        {
-            self.navigation_player = None;
-            self.navigation_player_name = None;
-            target_missing = true;
-        }
-        if self
-            .navigation_waypoint
-            .is_some_and(|id| !next.navigation_waypoints.iter().any(|row| row.id == id))
-        {
-            self.navigation_waypoint = None;
-            target_missing = true;
-        }
-        if target_missing {
-            // Coordinates typed before selecting a target are not an authorized fallback.
-            self.clear_navigation_coordinates();
-            self.notice = self
-                .language
-                .text(
-                    "Цель недоступна; выберите новую цель",
-                    "Target unavailable; select a new destination",
-                )
-                .into();
-        }
-        if let Some(players) = self.navigation_choices {
-            let count = if players {
-                next.navigation_players.len()
-            } else {
-                next.navigation_waypoints.len()
-            };
-            if count == 0 {
-                self.navigation_choices_page = 0;
-            } else {
-                self.navigation_choices_page =
-                    self.navigation_choices_page.min(count.div_ceil(8) - 1);
-            }
         }
         self.clamp_page(next, height);
     }
@@ -2202,11 +1394,11 @@ impl Menu {
                 self.important_names(model).len()
             }
             Tab::Party => self.party_indices(model).len(),
-            Tab::Claims
+            Tab::Teams
+            | Tab::Claims
             | Tab::Chat
             | Tab::Helpers
             | Tab::Experimental
-            | Tab::Baritone
             | Tab::Schematics
             | Tab::Trading
             | Tab::Settings => 0,
@@ -2240,16 +1432,6 @@ impl Menu {
         let y = (height - panel_h) * 0.5;
         let mut widgets = self.legacy_layout(model, panel_w - sidebar, panel_h);
         for widget in &mut widgets {
-            if sidebar > 0.0
-                && (matches!(self.tab, Tab::Baritone | Tab::Schematics)
-                    || (self.tab == Tab::Experimental
-                        && self.experimental_section == ExperimentalSection::Baritone))
-                && widget.control.is_none()
-                && widget.rect[1] == panel_h - 24.0
-            {
-                // Settings and language moved into the rail, so the key hint may use the full row.
-                widget.rect[2] += 100.0;
-            }
             widget.rect[0] += x + sidebar;
             widget.rect[1] += y;
 
@@ -2267,8 +1449,9 @@ impl Menu {
                     Tab::Trading => 4,
                     Tab::Helpers => 5,
                     Tab::Experimental => 6,
-                    Tab::Baritone => 7,
-                    Tab::Schematics => 8,
+
+                    Tab::Schematics => 7,
+                    Tab::Teams => 8,
                     Tab::Settings => 9,
                 };
                 widget.rect = [
@@ -2302,7 +1485,7 @@ impl Menu {
                     .count()
                     .div_ceil(2)
                     .max(1);
-                let row_step = ((panel_h - 64.0) / rows as f32).floor().min(30.0);
+                let row_step = ((panel_h - 84.0) / rows as f32).floor().min(30.0);
                 widgets.retain_mut(|widget| {
                     if navigation(widget.control) {
                         widget.rect = [
@@ -2337,88 +1520,7 @@ impl Menu {
                 return widgets;
             }
         }
-        if self.tab == Tab::Baritone
-            && self.baritone_section == BaritoneSection::Navigation
-            && let Some(players) = self.navigation_choices
-        {
-            let anchor = widgets.iter().find(|w| {
-                w.control
-                    == Some(if players {
-                        Control::NavigationPlayer
-                    } else {
-                        Control::NavigationWaypoint
-                    })
-            });
-            if let Some(anchor) = anchor {
-                let rect = anchor.rect;
-                let entries = if players {
-                    model
-                        .navigation_players
-                        .iter()
-                        .map(|(_, name)| name.as_str())
-                        .collect::<Vec<_>>()
-                } else {
-                    model
-                        .navigation_waypoints
-                        .iter()
-                        .map(|w| w.name.as_str())
-                        .collect::<Vec<_>>()
-                };
-                let page_count = entries.len().div_ceil(8);
-                let page = self
-                    .navigation_choices_page
-                    .min(page_count.saturating_sub(1));
-                let start = page * 8;
-                let count = entries.len().saturating_sub(start).min(8);
-                let item_h = 20.0;
-                let menu_h = (count + usize::from(page_count > 1)).max(1) as f32 * item_h;
-                let top = if rect[1] + rect[3] + menu_h <= height - 12.0 {
-                    rect[1] + rect[3]
-                } else {
-                    (rect[1] - menu_h).max(8.0)
-                };
-                if count == 0 {
-                    widgets.push(widget(
-                        [rect[0], top, rect[2], item_h],
-                        self.language
-                            .text("Нет доступных целей", "No available targets"),
-                        Some(Control::NavigationChoicesPage(0)),
-                        false,
-                    ));
-                }
-                for i in 0..count {
-                    widgets.push(widget(
-                        [rect[0], top + i as f32 * item_h, rect[2], item_h],
-                        entries[start + i],
-                        Some(if players {
-                            Control::NavigationPlayerChoice(start + i)
-                        } else {
-                            Control::NavigationWaypointChoice(start + i)
-                        }),
-                        false,
-                    ));
-                }
-                if page_count > 1 {
-                    widgets.push(widget(
-                        [rect[0], top + count as f32 * item_h, rect[2] / 2.0, item_h],
-                        format!("← {}/{}", page + 1, page_count),
-                        Some(Control::NavigationChoicesPage(-1)),
-                        false,
-                    ));
-                    widgets.push(widget(
-                        [
-                            rect[0] + rect[2] / 2.0,
-                            top + count as f32 * item_h,
-                            rect[2] / 2.0,
-                            item_h,
-                        ],
-                        format!("{}/{} →", page + 1, page_count),
-                        Some(Control::NavigationChoicesPage(1)),
-                        false,
-                    ));
-                }
-            }
-        }
+
         widgets
     }
     /// The Schematics tab: the panel below, the status line and the key hint.
@@ -2653,12 +1755,7 @@ impl Menu {
             &mut out,
         );
         let eat_w = 92.0_f32.min(w * 0.4);
-        out.push(widget(
-            [x, height - 44.0, w - eat_w - 4.0, 18.0],
-            &model.navigation_status,
-            None,
-            false,
-        ));
+
         out.push(widget(
             [x + w - eat_w, height - 44.0, eat_w, 18.0],
             localized!(
@@ -2686,7 +1783,7 @@ impl Menu {
     }
     /// The Schematics tab, in two columns. Left: the files of the schematics folder as a list
     /// (the mouse wheel scrolls it; a click chooses one), with Refresh and Open folder above it.
-    /// Right: the preview — where the chosen file goes and its turn, place it, build it, the
+    /// Right: the preview — where the chosen file goes and its turn, place it, the
     /// editor that moves and turns the selected preview, show or hide, delete, copy its
     /// materials — and the previews placed in this world below.
     fn schematic_panel(
@@ -2820,17 +1917,12 @@ impl Menu {
         }
         if y + row <= limit {
             out.push(widget(
-                cells(2, 0, y),
+                full(y),
                 l.text("Поставить предпоказ", "Place preview"),
                 Some(Control::SchematicPreviewHere),
                 false,
             ));
-            out.push(widget(
-                cells(2, 1, y),
-                l.text("Строить", "Build"),
-                Some(Control::SchematicEdit(SchematicEdit::Build)),
-                false,
-            ));
+
             y += row + 3.0;
         }
         // The editor of the selected preview: a block along each axis, then turn, here, look.
@@ -3079,105 +2171,7 @@ impl Menu {
             }
         }
     }
-    /// The Farm tab's marked plots of this world: how to mark one, then a line each with
-    /// buttons to farm it or not, show or hide it, forget it.
-    fn farm_plot_list(
-        &self,
-        model: &ViewModel,
-        x: f32,
-        w: f32,
-        top: f32,
-        limit: f32,
-        out: &mut Vec<Widget>,
-    ) {
-        let row = 15.0;
-        if top + 12.0 > limit {
-            return;
-        }
-        out.push(widget(
-            [x, top, w, 11.0],
-            if model.farm_plots.is_empty() {
-                self.language.text(
-                    "Участков нет: /dfarm pos1, /dfarm pos2, /dfarm save (без них — радиус вокруг)",
-                    "No plots: /dfarm pos1, /dfarm pos2, /dfarm save (without any, the radius around)",
-                )
-            } else {
-                self.language.text(
-                    "Участки (/dfarm pos1, /dfarm pos2, /dfarm save):",
-                    "Plots (/dfarm pos1, /dfarm pos2, /dfarm save):",
-                )
-            },
-            None,
-            false,
-        ));
-        let y = top + 13.0;
-        let rows = ((limit - y) / row).floor().max(0.0) as usize;
-        if rows == 0 {
-            return;
-        }
-        // One page of plots, the pager on the last line when there are more.
-        let pager = model.farm_plots.len() > rows && rows >= 2;
-        let per_page = if pager { rows - 1 } else { rows };
-        let pages = model.farm_plots.len().div_ceil(per_page).max(1);
-        let page = self.farm_plot_page.min(pages - 1);
-        if pager {
-            let py = y + per_page as f32 * row;
-            out.push(widget(
-                [x, py, w / 2.0 - 2.0, row - 2.0],
-                format!("← {}/{}", page + 1, pages),
-                Some(Control::FarmPlotPage(-1)),
-                false,
-            ));
-            out.push(widget(
-                [x + w / 2.0 + 2.0, py, w / 2.0 - 2.0, row - 2.0],
-                format!("{}/{} →", page + 1, pages),
-                Some(Control::FarmPlotPage(1)),
-                false,
-            ));
-        }
-        let button = 52.0_f32.min(w * 0.16);
-        for (i, (index, label, farmed, shown)) in model
-            .farm_plots
-            .iter()
-            .skip(page * per_page)
-            .take(per_page)
-            .enumerate()
-        {
-            let py = y + i as f32 * row;
-            out.push(widget(
-                [x, py, w - 3.0 * (button + 3.0), row - 2.0],
-                label.clone(),
-                None,
-                false,
-            ));
-            out.push(widget(
-                [x + w - 3.0 * button - 6.0, py, button, row - 2.0],
-                if *farmed {
-                    self.language.text("Ферма: вкл", "Farm: on")
-                } else {
-                    self.language.text("Ферма: выкл", "Farm: off")
-                },
-                Some(Control::FarmPlotFarm(*index)),
-                *farmed,
-            ));
-            out.push(widget(
-                [x + w - 2.0 * button - 3.0, py, button, row - 2.0],
-                if *shown {
-                    self.language.text("Скрыть", "Hide")
-                } else {
-                    self.language.text("Показ.", "Show")
-                },
-                Some(Control::FarmPlotShow(*index)),
-                *shown,
-            ));
-            out.push(widget(
-                [x + w - button, py, button, row - 2.0],
-                self.language.text("Удал.", "Del."),
-                Some(Control::FarmPlotRemove(*index)),
-                false,
-            ));
-        }
-    }
+
     /// The colour dialog: an HSV square, a hue bar, the value it would store, the presets
     /// and Done/Cancel. It replaces the page while open, so the page controls cannot take
     /// a click behind it.
@@ -3319,7 +2313,6 @@ impl Menu {
                 Control::Tab(Tab::Experimental),
                 self.language.text("Эксперименты", "Experiments"),
             ),
-            (Control::Tab(Tab::Baritone), "Baritone"),
             (
                 Control::Tab(Tab::Schematics),
                 self.language.text("Схемы", "Schematics"),
@@ -3328,12 +2321,13 @@ impl Menu {
                 Control::Tab(Tab::Trading),
                 self.language.text("Торговля", "Trading"),
             ),
+            (Control::Tab(Tab::Teams), Tab::Teams.label(self.language)),
         ]
         .into_iter()
         .enumerate()
         {
             out.push(widget(
-                [x + i as f32 * w / 7.0, y + 22.0, w / 7.0 - 3.0, 20.0],
+                [x + i as f32 * w / 9.0, y + 22.0, w / 9.0 - 3.0, 20.0],
                 label,
                 Some(control),
                 matches!(control,Control::Tab(tab)if self.tab==tab),
@@ -3363,14 +2357,42 @@ impl Menu {
         if self.tab == Tab::Experimental {
             return self.experimental_layout(model, x, w, height, out);
         }
-        if self.tab == Tab::Baritone {
-            return self.baritone_layout(model, x, w, out, height);
-        }
+
         if self.tab == Tab::Schematics {
             return self.schematics_layout(model, x, w, height, out);
         }
         if self.tab == Tab::Party {
             return self.party_layout(model, width, height, out);
+        }
+        if self.tab == Tab::Teams {
+            let l = self.language;
+            let status = if !model.on_horizon_smp {
+                l.text("Доступно на Horizon SMP", "Available on Horizon SMP")
+            } else if self.notice.is_empty() {
+                l.text(
+                    "Команда откроется в чате. Проверьте её перед отправкой.",
+                    "Review the command in chat before sending.",
+                )
+            } else {
+                &self.notice
+            };
+            out.push(widget([x, 56.0, w, 14.0], status, None, false));
+            if model.on_horizon_smp {
+                for (i, shortcut) in super::claim_borders::TEAM_SHORTCUTS.iter().enumerate() {
+                    out.push(widget(
+                        [
+                            x + (i % 2) as f32 * w / 2.0,
+                            74.0 + (i / 2) as f32 * 25.0,
+                            w / 2.0 - 3.0,
+                            22.0,
+                        ],
+                        l.text(shortcut.ru, shortcut.en),
+                        Some(Control::TeamDraft(shortcut.draft)),
+                        false,
+                    ));
+                }
+            }
+            return out;
         }
         {
             let per = Self::rows_per_page(height);
@@ -4732,906 +3754,7 @@ impl Menu {
         }
         out
     }
-    /// The Build button: the chosen schematic file, at the typed X/Y/Z or, with the three empty,
-    /// at the player. A file name with a space is refused (the port reads one word).
-    fn baritone_build(&self, model: &ViewModel) -> Option<Action> {
-        self.baritone_build_from(&model.schematic_files)
-    }
-    fn baritone_build_from(&self, files: &[String]) -> Option<Action> {
-        let n = files.len();
-        let file = files.get(self.baritone_file.min(n.checked_sub(1)?))?;
-        if file.is_empty() || file.chars().any(char::is_whitespace) {
-            return None;
-        }
-        let typed = [&self.navigation_x, &self.navigation_y, &self.navigation_z];
-        let origin = if typed.iter().all(|v| v.trim().is_empty()) {
-            None
-        } else {
-            let [x, y, z] = self.navigation_position()?;
-            Some([x.floor() as i32, y.floor() as i32, z.floor() as i32])
-        };
-        Some(Action::BaritoneBuild {
-            file: file.clone(),
-            origin,
-        })
-    }
-    /// The command line (without the `#`) a Baritone tab button runs; None when its input is
-    /// missing or malformed, so a half-typed destination or block never starts anything.
-    pub fn baritone_line(&self, cmd: BaritoneCmd) -> Option<String> {
-        Some(match cmd {
-            BaritoneCmd::Goto => {
-                let [x, y, z] = self.navigation_position()?;
-                format!(
-                    "goto {} {} {}",
-                    x.floor() as i32,
-                    y.floor() as i32,
-                    z.floor() as i32
-                )
-            }
-            BaritoneCmd::Mine => {
-                super::claim_borders_mine_picker::mine_line(&self.baritone_mine_cache)?
-            }
-            BaritoneCmd::Build => return None,
-            BaritoneCmd::Tunnel | BaritoneCmd::Bridge | BaritoneCmd::Elytra => return None,
-            BaritoneCmd::Farm => "farm".into(),
-            BaritoneCmd::Explore => "explore".into(),
-            BaritoneCmd::Follow => "follow players".into(),
-            BaritoneCmd::Come => "come".into(),
-            BaritoneCmd::Pause => "pause".into(),
-            BaritoneCmd::Resume => "resume".into(),
-            BaritoneCmd::Cancel => "cancel".into(),
-        })
-    }
-    /// The Baritone tab: the navigation port taken from the Baritone project (LGPL-3.0). A row
-    /// of sections (four at a time, with arrows), the section's controls and, at the foot, what
-    /// the port is doing.
-    fn baritone_layout(
-        &self,
-        model: &ViewModel,
-        x: f32,
-        w: f32,
-        mut out: Vec<Widget>,
-        height: f32,
-    ) -> Vec<Widget> {
-        use super::claim_borders_baritone_walk as walk;
-        let l = self.language;
-        let gap = 4.0;
-        let button = |out: &mut Vec<Widget>, rect: [f32; 4], text: &str, cmd: BaritoneCmd| {
-            out.push(widget(rect, text, Some(Control::BaritoneCmd(cmd)), false));
-        };
-        // The sections, four at a time between two arrows.
-        let arrow = 22.0;
-        let sw = (w - arrow * 2.0 - gap * 5.0) / BaritoneSection::PER_PAGE as f32;
-        out.push(widget(
-            [x, 56.0, arrow, 20.0],
-            "<",
-            Some(Control::BaritoneSectionPage(false)),
-            false,
-        ));
-        out.push(widget(
-            [x + w - arrow, 56.0, arrow, 20.0],
-            ">",
-            Some(Control::BaritoneSectionPage(true)),
-            false,
-        ));
-        let page = self.baritone_section_page.min(BaritoneSection::PAGES - 1);
-        for (i, section) in BaritoneSection::ALL
-            .iter()
-            .skip(page * BaritoneSection::PER_PAGE)
-            .take(BaritoneSection::PER_PAGE)
-            .enumerate()
-        {
-            out.push(widget(
-                [x + arrow + gap + i as f32 * (sw + gap), 56.0, sw, 20.0],
-                section.label(l),
-                Some(Control::BaritoneSection(*section)),
-                self.baritone_section == *section,
-            ));
-        }
-        let cw = (w - gap * 3.0) / 4.0;
-        let coordinates = |out: &mut Vec<Widget>, y: f32| {
-            for (i, (label, field, value)) in [
-                ("X", Field::NavigationX, &self.navigation_x),
-                ("Y", Field::NavigationY, &self.navigation_y),
-                ("Z", Field::NavigationZ, &self.navigation_z),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                out.push(widget(
-                    [x + i as f32 * (cw + gap), y, cw, 20.0],
-                    format!("{label}: {value}"),
-                    Some(Control::Field(field)),
-                    self.focus == Some(field),
-                ));
-            }
-        };
-        let hint = |out: &mut Vec<Widget>, y: f32, text: &str| {
-            let mut line = widget([x, y, w, 14.0], text, None, false);
-            line.muted = true;
-            out.push(line);
-        };
-        match self.baritone_section {
-            BaritoneSection::Tasks => {
-                // The switch and the task controls.
-                out.push(widget(
-                    [x, 80.0, cw, 20.0],
-                    localized!(
-                        l,
-                        "Вкл: {}",
-                        "On: {}",
-                        if model.baritone_enabled {
-                            l.text("да", "yes")
-                        } else {
-                            l.text("нет", "no")
-                        }
-                    ),
-                    Some(Control::BaritoneEnable),
-                    model.baritone_enabled,
-                ));
-                for (i, (text, cmd)) in [
-                    (l.text("Пауза", "Pause"), BaritoneCmd::Pause),
-                    (l.text("Далее", "Resume"), BaritoneCmd::Resume),
-                    (l.text("Отмена", "Cancel"), BaritoneCmd::Cancel),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    button(
-                        &mut out,
-                        [x + (i + 1) as f32 * (cw + gap), 80.0, cw, 20.0],
-                        text,
-                        cmd,
-                    );
-                }
-                hint(&mut out, 128.0, &self.hotkey_hint(model));
-                // Tasks without input.
-                for (i, (text, cmd)) in [
-                    (l.text("Ферма", "Farm"), BaritoneCmd::Farm),
-                    (l.text("Исследовать", "Explore"), BaritoneCmd::Explore),
-                    (l.text("За игроком", "Follow"), BaritoneCmd::Follow),
-                    (l.text("Ко мне", "Come"), BaritoneCmd::Come),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    button(
-                        &mut out,
-                        [x + i as f32 * (cw + gap), 104.0, cw, 20.0],
-                        text,
-                        cmd,
-                    );
-                }
-            }
-            BaritoneSection::Navigation => {
-                coordinates(&mut out, 80.0);
-                button(
-                    &mut out,
-                    [x + 3.0 * (cw + gap), 80.0, cw, 20.0],
-                    l.text("Идти", "Go"),
-                    BaritoneCmd::Goto,
-                );
-                // A saved waypoint or a player instead of the coordinates.
-                let waypoint = self
-                    .navigation_waypoint
-                    .and_then(|id| model.navigation_waypoints.iter().find(|w| w.id == id));
-                let half = (w - gap) / 2.0;
-                out.push(widget(
-                    [x, 104.0, half, 20.0],
-                    localized!(
-                        l,
-                        "Метка: {}",
-                        "Waypoint: {}",
-                        waypoint.map_or(l.text("выбрать", "select"), |w| w.name.as_str())
-                    ),
-                    Some(Control::NavigationWaypoint),
-                    waypoint.is_some(),
-                ));
-                out.push(widget(
-                    [x + half + gap, 104.0, half, 20.0],
-                    localized!(
-                        l,
-                        "Игрок: {}",
-                        "Player: {}",
-                        self.navigation_player_name
-                            .as_deref()
-                            .unwrap_or(l.text("выбрать", "select"))
-                    ),
-                    Some(Control::NavigationPlayer),
-                    self.navigation_player.is_some(),
-                ));
-                out.push(widget(
-                    [x, 128.0, half, 20.0],
-                    if self.navigation_elytra {
-                        l.text("Элитры: вкл", "Elytra: on")
-                    } else {
-                        l.text("Элитры: выкл", "Elytra: off")
-                    },
-                    Some(Control::BaritoneCmd(BaritoneCmd::Elytra)),
-                    self.navigation_elytra,
-                ));
-                hint(
-                    &mut out,
-                    152.0,
-                    l.text(
-                        "Метка: идти. Игрок: следовать. Элитры (вкл): Go и клавиша Старт летят к X Y Z или метке; с земли взлетает сам (нужны элитры и фейерверки).",
-                        "Waypoint: walk. Player: follow. Elytra (on): Go and the Start key fly to X Y Z or a waypoint, taking off by themselves (needs elytra and fireworks).",
-                    ),
-                );
-            }
-            BaritoneSection::Mining => {
-                use super::claim_borders_mine_picker as picker;
-                // The filter, the page arrows and Mine.
-                let arrow = 22.0;
-                let filter_w = (w - arrow * 2.0 - cw - gap * 3.0).max(40.0);
-                out.push(widget(
-                    [x, 80.0, filter_w, 20.0],
-                    localized!(l, "Поиск: {}", "Find: {}", self.baritone_block),
-                    Some(Control::Field(Field::BaritoneBlock)),
-                    self.focus == Some(Field::BaritoneBlock),
-                ));
-                for (k, (text, next)) in [("<", false), (">", true)].into_iter().enumerate() {
-                    out.push(widget(
-                        [
-                            x + filter_w + gap + k as f32 * (arrow + 2.0),
-                            80.0,
-                            arrow,
-                            20.0,
-                        ],
-                        text,
-                        Some(Control::BaritoneMinePage(next)),
-                        false,
-                    ));
-                }
-                button(
-                    &mut out,
-                    [x + w - cw, 80.0, cw, 20.0],
-                    l.text("Копать", "Mine"),
-                    BaritoneCmd::Mine,
-                );
-                // Icon tiles, our presets first and then every block; the name is the tooltip and a
-                // chosen tile is highlighted. The whole width: 24 to a row, four rows to a page.
-                let rows = picker::entries(&model.blocks, l, &self.baritone_block);
-                let page = picker::clamp_page(self.baritone_mine_page, rows.len());
-                let tile = ((w - (picker::COLUMNS - 1) as f32 * 2.0) / picker::COLUMNS as f32)
-                    .clamp(6.0, 22.0);
-                let below = 104.0 + picker::ROWS as f32 * (tile + 2.0) + 3.0;
-                for (i, row) in rows
-                    .iter()
-                    .skip(page * picker::PER_PAGE)
-                    .take(picker::PER_PAGE)
-                    .enumerate()
-                {
-                    out.push(widget(
-                        [
-                            x + (i % picker::COLUMNS) as f32 * (tile + 2.0),
-                            104.0 + (i / picker::COLUMNS) as f32 * (tile + 2.0),
-                            tile,
-                            tile,
-                        ],
-                        picker::label(row, l),
-                        Some(Control::BaritoneMineRow(page * picker::PER_PAGE + i)),
-                        picker::chosen(row, &model.baritone.mine),
-                    ));
-                }
-                if rows.is_empty() {
-                    hint(
-                        &mut out,
-                        104.0,
-                        l.text("Ничего не найдено", "Nothing found"),
-                    );
-                }
-                // The count, the storage and a reset, under the rows.
-                let third = (w - gap * 2.0) / 3.0;
-                let mut count = widget(
-                    [x, below, third, 15.0],
-                    localized!(
-                        l,
-                        "Выбрано: {}  стр. {}/{}",
-                        "Chosen: {}  page {}/{}",
-                        model.baritone.mine.len(),
-                        page + 1,
-                        picker::pages(rows.len())
-                    ),
-                    None,
-                    false,
-                );
-                count.muted = true;
-                out.push(count);
-                out.push(widget(
-                    [x + third + gap, below, third, 15.0],
-                    if model.farm_storage[0].is_some() {
-                        l.text("Склад: задан", "Storage: set")
-                    } else {
-                        l.text("Склад: нет", "Storage: none")
-                    },
-                    Some(Control::FarmStorage(
-                        super::claim_borders_farm_storage::Role::Harvest,
-                    )),
-                    model.farm_storage[0].is_some(),
-                ));
-                out.push(widget(
-                    [x + (third + gap) * 2.0, below, third, 15.0],
-                    l.text("Сбросить", "Clear"),
-                    Some(Control::BaritoneMineClear),
-                    false,
-                ));
-            }
-            BaritoneSection::Tunnel => {
-                let third = (w - gap * 2.0) / 3.0;
-                for (i, (label, control)) in [
-                    (
-                        localized!(l, "Длина: {}", "Length: {}", self.construct_length),
-                        Control::ConstructLength,
-                    ),
-                    (
-                        localized!(l, "Ширина: {}", "Width: {}", self.construct_width),
-                        Control::ConstructWidth,
-                    ),
-                    (
-                        localized!(l, "Высота: {}", "Height: {}", self.construct_height),
-                        Control::ConstructHeight,
-                    ),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    out.push(widget(
-                        [x + i as f32 * (third + gap), 80.0, third, 20.0],
-                        label,
-                        Some(control),
-                        false,
-                    ));
-                }
-                out.push(widget(
-                    [x, 104.0, w - cw - gap, 20.0],
-                    localized!(
-                        l,
-                        "Пол: {}",
-                        "Floor: {}",
-                        if self.construct_floor {
-                            l.text("да", "on")
-                        } else {
-                            l.text("нет", "off")
-                        }
-                    ),
-                    Some(Control::ConstructFloor),
-                    self.construct_floor,
-                ));
-                button(
-                    &mut out,
-                    [x + w - cw, 104.0, cw, 20.0],
-                    l.text("Тоннель", "Tunnel"),
-                    BaritoneCmd::Tunnel,
-                );
-                hint(
-                    &mut out,
-                    128.0,
-                    l.text(
-                        "Вперёд, куда вы смотрите. Пол из блока в инвентаре.",
-                        "Ahead, the way you look. The floor is a block you carry.",
-                    ),
-                );
-            }
-            BaritoneSection::Bridge => {
-                let half = (w - gap) / 2.0;
-                out.push(widget(
-                    [x, 80.0, half, 20.0],
-                    localized!(l, "Длина: {}", "Length: {}", self.construct_length),
-                    Some(Control::ConstructLength),
-                    false,
-                ));
-                out.push(widget(
-                    [x + half + gap, 80.0, half, 20.0],
-                    localized!(l, "Ширина: {}", "Width: {}", self.construct_width),
-                    Some(Control::ConstructWidth),
-                    false,
-                ));
-                button(
-                    &mut out,
-                    [x + w - cw, 104.0, cw, 20.0],
-                    l.text("Мост", "Bridge"),
-                    BaritoneCmd::Bridge,
-                );
-                hint(
-                    &mut out,
-                    128.0,
-                    l.text(
-                        "Вперёд, куда вы смотрите. Блоки: из инвентаря.",
-                        "Ahead, the way you look. Blocks: from the inventory.",
-                    ),
-                );
-            }
-            BaritoneSection::Build => {
-                // The schematic: previous, name, next.
-                let n = model.schematic_files.len();
-                let name = if n == 0 {
-                    l.text("нет файлов", "no files").to_owned()
-                } else {
-                    let i = self.baritone_file.min(n - 1);
-                    format!("{} ({}/{n})", model.schematic_files[i], i + 1)
-                };
-                out.push(widget(
-                    [x, 80.0, 24.0, 20.0],
-                    "<",
-                    Some(Control::BaritoneFile(false)),
-                    false,
-                ));
-                out.push(widget(
-                    [x + 28.0, 80.0, w - 56.0, 20.0],
-                    localized!(l, "Схема: {}", "Schematic: {}", name),
-                    None,
-                    false,
-                ));
-                out.push(widget(
-                    [x + w - 24.0, 80.0, 24.0, 20.0],
-                    ">",
-                    Some(Control::BaritoneFile(true)),
-                    false,
-                ));
-                // Where, and the build button.
-                coordinates(&mut out, 104.0);
-                button(
-                    &mut out,
-                    [x + 3.0 * (cw + gap), 104.0, cw, 20.0],
-                    l.text("Строить", "Build"),
-                    BaritoneCmd::Build,
-                );
-                hint(
-                    &mut out,
-                    128.0,
-                    l.text("X Y Z пусты: строить у себя.", "X Y Z empty: build at you."),
-                );
-            }
-            BaritoneSection::Settings => {
-                // Two columns of the port settings, then the profiler.
-                let cell = (w - gap) / 2.0;
-                let on = !model.baritone.values.is_empty();
-                for (i, setting) in walk::SETTINGS.iter().enumerate() {
-                    let (col, row) = (i % 2, i / 2);
-                    let rect = [
-                        x + col as f32 * (cell + gap),
-                        80.0 + row as f32 * 19.0,
-                        cell,
-                        17.0,
-                    ];
-                    let value = model.baritone.values.get(i).copied();
-                    let label = setting.label(l);
-                    match setting.kind {
-                        walk::Kind::Flag => out.push(widget(
-                            rect,
-                            match value {
-                                Some(v) => format!(
-                                    "{label}: {}",
-                                    if v != 0 {
-                                        l.text("да", "yes")
-                                    } else {
-                                        l.text("нет", "no")
-                                    }
-                                ),
-                                None => label.to_owned(),
-                            },
-                            on.then_some(Control::BaritoneSetting(i, true)),
-                            value.is_some_and(|v| v != 0),
-                        )),
-                        walk::Kind::Int { .. } => {
-                            out.push(widget(
-                                [rect[0], rect[1], rect[2] - 40.0, rect[3]],
-                                match value {
-                                    Some(v) => format!("{label}: {v}"),
-                                    None => label.to_owned(),
-                                },
-                                None,
-                                false,
-                            ));
-                            for (k, (text, up)) in
-                                [("-", false), ("+", true)].into_iter().enumerate()
-                            {
-                                out.push(widget(
-                                    [
-                                        rect[0] + rect[2] - 38.0 + k as f32 * 20.0,
-                                        rect[1],
-                                        18.0,
-                                        rect[3],
-                                    ],
-                                    text,
-                                    on.then_some(Control::BaritoneSetting(i, up)),
-                                    false,
-                                ));
-                            }
-                        }
-                    }
-                }
-                let i = walk::SETTINGS.len();
-                out.push(widget(
-                    [
-                        x + (i % 2) as f32 * (cell + gap),
-                        80.0 + (i / 2) as f32 * 19.0,
-                        cell,
-                        17.0,
-                    ],
-                    localized!(
-                        l,
-                        "Профиль: {}",
-                        "Profile: {}",
-                        if model.baritone.profile {
-                            l.text("вкл", "on")
-                        } else {
-                            l.text("выкл", "off")
-                        }
-                    ),
-                    Some(Control::BaritoneProfile),
-                    model.baritone.profile,
-                ));
-            }
-        }
-        // What the port is doing, at the foot.
-        let status = if model.baritone_enabled {
-            walk::status_text(
-                l,
-                model.baritone.process.as_deref(),
-                model.baritone.segment,
-                model.baritone.goal,
-            )
-        } else {
-            l.text("Baritone выключен", "Baritone is off").to_owned()
-        };
-        // The row of Settings and the language is at the right of this one.
-        let mut line = widget(
-            [x, height - 24.0, (w - 100.0).max(1.0), 18.0],
-            status,
-            None,
-            false,
-        );
-        line.muted = true;
-        out.push(line);
-        out
-    }
-    /// The Farm mode of Automation: a row of pages (Crops, Options, Chests, Plots) and the page's
-    /// controls. Harvesting, planting and the containers work as before; only where the buttons
-    /// are changed, so that each page fits the smallest panel.
-    #[allow(clippy::too_many_arguments)]
-    fn farm_layout(
-        &self,
-        model: &ViewModel,
-        x: f32,
-        w: f32,
-        height: f32,
-        step: f32,
-        h: f32,
-        out: &mut Vec<Widget>,
-    ) {
-        use super::claim_borders_farm_storage::Role;
-        use super::claim_borders_farming::Crop;
-        let l = self.language;
-        let gap = 2.0;
-        // The pages.
-        let pw = (w - gap * 3.0) / 4.0;
-        for (i, section) in FarmSection::ALL.into_iter().enumerate() {
-            out.push(widget(
-                [x + i as f32 * (pw + gap), 100.0, pw, 16.0],
-                section.label(l),
-                Some(Control::FarmSection(section)),
-                self.farm_section == section,
-            ));
-        }
-        let top = 120.0;
-        let half = (w - gap) / 2.0;
-        match self.farm_section {
-            FarmSection::Crops => {
-                // The crop is picked from item icons (name as the tooltip), not by cycling.
-                let tile = 22.0;
-                for (i, crop) in Crop::ALL.into_iter().enumerate() {
-                    let name = match crop {
-                        Crop::Wheat => l.text("Пшеница", "Wheat"),
-                        Crop::Carrots => l.text("Морковь", "Carrots"),
-                        Crop::Potatoes => l.text("Картофель", "Potatoes"),
-                        Crop::Beetroot => l.text("Свёкла", "Beetroot"),
-                    };
-                    out.push(widget(
-                        [x + i as f32 * (tile + gap), top, tile, tile],
-                        name,
-                        Some(Control::FarmCropPick(crop)),
-                        self.farm_crops & crop.bit() != 0,
-                    ));
-                }
-                let from = x + Crop::ALL.len() as f32 * (tile + gap) + 4.0;
-                let bw = (x + w - from).max(40.0);
-                out.push(widget(
-                    [from, top, bw, 10.0],
-                    localized!(l, "Радиус: {}", "Radius: {}", self.farm_radius),
-                    Some(Control::FarmRadius),
-                    false,
-                ));
-                out.push(widget(
-                    [from, top + 12.0, bw, 10.0],
-                    if self.farm_levels == 0 {
-                        l.text("Уровни: плоская", "Levels: flat").to_owned()
-                    } else {
-                        localized!(l, "Уровни: ±{}", "Levels: ±{}", self.farm_levels)
-                    },
-                    Some(Control::FarmLevels),
-                    false,
-                ));
-            }
-            FarmSection::Options => {
-                let on = |v: bool| {
-                    if v {
-                        l.text("Вкл", "On")
-                    } else {
-                        l.text("Выкл", "Off")
-                    }
-                };
-                for (i, (label, control, active)) in [
-                    (
-                        localized!(l, "Пересадка: {}", "Replant: {}", on(self.farm_replant)),
-                        Control::FarmReplant,
-                        self.farm_replant,
-                    ),
-                    (
-                        localized!(
-                            l,
-                            "Костная мука: {}",
-                            "Bone meal: {}",
-                            on(self.farm_bonemeal)
-                        ),
-                        Control::FarmBonemeal,
-                        self.farm_bonemeal,
-                    ),
-                    (
-                        localized!(
-                            l,
-                            "Авто-продажа: {}",
-                            "Auto sell: {}",
-                            on(self.farm_autosell)
-                        ),
-                        Control::FarmAutoSell,
-                        self.farm_autosell,
-                    ),
-                    (
-                        l.text("Точка ожидания", "Wait spot").to_owned(),
-                        Control::FarmSafe,
-                        model.farm_safe.is_some(),
-                    ),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    out.push(widget(
-                        [
-                            x + (i % 2) as f32 * (half + gap),
-                            top + (i / 2) as f32 * step,
-                            half,
-                            h,
-                        ],
-                        label,
-                        Some(control),
-                        active,
-                    ));
-                }
-            }
-            FarmSection::Chests => {
-                // The three containers: harvest, seeds, bone meal. Aim at a chest, barrel or
-                // shulker box and press (or `/dfarm chest <role>`); a highlighted button has its
-                // container set. They are kept per world, so a restart finds them again.
-                let third = (w - gap * 2.0) / 3.0;
-                for (i, (role, ru, en)) in [
-                    (Role::Harvest, "Урожай", "Harvest"),
-                    (Role::Seeds, "Семена", "Seeds"),
-                    (Role::Meal, "Мука", "Meal"),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    out.push(widget(
-                        [x + i as f32 * (third + gap), top, third, 16.0],
-                        l.text(ru, en),
-                        Some(Control::FarmStorage(role)),
-                        model.farm_storage[role.index()].is_some(),
-                    ));
-                }
-                // Where each is, with the colour of the frame drawn around it in the world, as
-                // many lines as there is room for.
-                let at = |pos: Option<[i32; 3]>, none: &str| {
-                    pos.map_or(none.to_owned(), |[x, y, z]| format!("{x} {y} {z}"))
-                };
-                let unset = l.text("не задан", "not set");
-                let entries = [
-                    localized!(
-                        l,
-                        "Урожай (оранж.): {}",
-                        "Harvest (orange): {}",
-                        at(model.farm_storage[0], unset)
-                    ),
-                    localized!(
-                        l,
-                        "Семена (зелён.): {}",
-                        "Seeds (green): {}",
-                        at(model.farm_storage[1], unset)
-                    ),
-                    localized!(
-                        l,
-                        "Мука (бел.): {}",
-                        "Meal (white): {}",
-                        at(model.farm_storage[2], unset)
-                    ),
-                    localized!(
-                        l,
-                        "Точка (син.): {}",
-                        "Spot (blue): {}",
-                        at(model.farm_safe, unset)
-                    ),
-                    localized!(
-                        l,
-                        "Компостер (корич.): {}",
-                        "Composter (brown): {}",
-                        at(model.farm_composter, l.text("рядом нет", "none nearby"))
-                    ),
-                ];
-                for (i, entry) in entries.into_iter().enumerate() {
-                    let y = top + 18.0 + (i / 2) as f32 * 12.0;
-                    if y + 11.0 > height - 50.0 {
-                        break;
-                    }
-                    out.push(widget(
-                        [x + (i % 2) as f32 * (half + gap), y, half, 11.0],
-                        entry,
-                        None,
-                        false,
-                    ));
-                }
-            }
-            FarmSection::Plots => {
-                self.farm_plot_list(model, x, w, top, height - 50.0, out);
-            }
-        }
-    }
-    /// The Sort mode: where the storage is (zone, inputs, overflow), how to run it, and what the
-    /// index knows. Every button fits two columns, so the smallest panel still shows them.
-    #[allow(clippy::too_many_arguments)]
-    fn sorter_layout(
-        &self,
-        model: &ViewModel,
-        x: f32,
-        w: f32,
-        height: f32,
-        step: f32,
-        h: f32,
-        out: &mut Vec<Widget>,
-    ) {
-        let l = self.language;
-        let info = &model.sorter;
-        let gap = 2.0;
-        let half = (w - gap) / 2.0;
-        let quarter = (w - gap * 3.0) / 4.0;
-        let top = 100.0;
-        let on = |v: bool| {
-            if v {
-                l.text("вкл", "on")
-            } else {
-                l.text("выкл", "off")
-            }
-        };
-        // Places: the zone's two corners, the inputs and the overflow (aimed at).
-        let places = [
-            (
-                l.text("Угол 1", "Corner 1"),
-                SorterControl::Pos1,
-                info.zone.is_some(),
-            ),
-            (
-                l.text("Угол 2", "Corner 2"),
-                SorterControl::Pos2,
-                info.zone.is_some(),
-            ),
-            (
-                l.text("Вход", "Input"),
-                SorterControl::Input,
-                info.inputs > 0,
-            ),
-            (
-                l.text("Прочее", "Overflow"),
-                SorterControl::Overflow,
-                info.overflow.is_some(),
-            ),
-        ];
-        for (i, (label, control, active)) in places.into_iter().enumerate() {
-            out.push(widget(
-                [x + i as f32 * (quarter + gap), top, quarter, h],
-                label,
-                Some(Control::Sorter(control)),
-                active,
-            ));
-        }
-        let running = info.running;
-        let runs = [
-            (
-                l.text("Разобрать", "Sort now").to_owned(),
-                SorterControl::Sort,
-                running == Some(0),
-            ),
-            (
-                l.text("Следить", "Watch").to_owned(),
-                SorterControl::Watch,
-                running == Some(1),
-            ),
-            (
-                l.text("Осмотреть", "Survey").to_owned(),
-                SorterControl::Survey,
-                running == Some(2),
-            ),
-            (
-                l.text("Стоп", "Stop").to_owned(),
-                SorterControl::Stop,
-                false,
-            ),
-        ];
-        for (i, (label, control, active)) in runs.into_iter().enumerate() {
-            out.push(widget(
-                [x + i as f32 * (quarter + gap), top + step, quarter, h],
-                label,
-                Some(Control::Sorter(control)),
-                active,
-            ));
-        }
-        out.push(widget(
-            [x, top + 2.0 * step, half, h],
-            localized!(l, "Пустые: {}", "Empty ones: {}", on(info.fill_empty)),
-            Some(Control::Sorter(SorterControl::FillEmpty)),
-            info.fill_empty,
-        ));
-        out.push(widget(
-            [x + half + gap, top + 2.0 * step, half, h],
-            l.text("Забыть склад", "Forget storage"),
-            Some(Control::Sorter(SorterControl::Clear)),
-            false,
-        ));
-        let unset = l.text("не задан", "not set");
-        let lines = [
-            localized!(
-                l,
-                "Зона (син.): {}",
-                "Zone (blue): {}",
-                info.zone.clone().unwrap_or_else(|| unset.to_owned())
-            ),
-            localized!(l, "Входов (зелён.): {}", "Inputs (green): {}", info.inputs),
-            localized!(
-                l,
-                "Прочее (оранж.): {}",
-                "Overflow (orange): {}",
-                info.overflow
-                    .map_or(unset.to_owned(), |[x, y, z]| format!("{x} {y} {z}"))
-            ),
-            localized!(
-                l,
-                "Сундуков: {} · с рамкой: {}",
-                "Containers: {} · framed: {}",
-                info.chests,
-                info.labeled
-            ),
-            localized!(
-                l,
-                "Осмотрено: {} · перенесено: {}",
-                "Seen: {} · moved: {}",
-                info.seen,
-                info.moved
-            ),
-            info.status.clone(),
-        ];
-        let first = top + 3.0 * step;
-        for (i, line) in lines.into_iter().enumerate() {
-            let y = first + (i / 2) as f32 * 12.0;
-            if y + 11.0 > height - 50.0 {
-                break;
-            }
-            out.push(widget(
-                [x + (i % 2) as f32 * (half + gap), y, half, 11.0],
-                line,
-                None,
-                false,
-            ));
-        }
-    }
+
     fn experimental_layout(
         &self,
         model: &ViewModel,
@@ -5640,142 +3763,14 @@ impl Menu {
         height: f32,
         mut out: Vec<Widget>,
     ) -> Vec<Widget> {
-        let tab_width = (w - 8.0) / 3.0;
-        // Ores and Automation (Farm, Drain): the Helpers button moved to the QOL tab.
-        let selector_width = (w - 4.0) / 2.0;
-        for (index, section, label) in [
-            (
-                0,
-                ExperimentalSection::Ores,
-                self.language.text("Руды", "Ores"),
-            ),
-            (
-                1,
-                ExperimentalSection::Baritone,
-                self.language.text("Автоматизация", "Automation"),
-            ),
-        ] {
-            out.push(widget(
-                [
-                    x + index as f32 * (selector_width + 4.0),
-                    56.0,
-                    selector_width,
-                    20.0,
-                ],
-                label,
-                Some(Control::ExperimentalTab(section)),
-                self.experimental_section == section,
-            ));
-        }
-        if self.experimental_section == ExperimentalSection::Baritone {
-            let mode_width = (w - 8.0) / 3.0;
-            for (i, mode, label) in [
-                (0, BaritoneMode::Farm, self.language.text("Ферма", "Farm")),
-                (
-                    1,
-                    BaritoneMode::Drain,
-                    self.language.text("Осушение", "Drain"),
-                ),
-                (
-                    2,
-                    BaritoneMode::Sort,
-                    self.language.text("Сортировка", "Sorting"),
-                ),
-            ] {
-                out.push(widget(
-                    [x + i as f32 * (mode_width + 4.0), 80.0, mode_width, 16.0],
-                    label,
-                    Some(Control::BaritoneMode(mode)),
-                    self.baritone_mode == mode,
-                ));
-            }
-            let step = ((height - 148.0) / 4.0).clamp(12.0, 26.0);
-            let h = (step - 2.0).min(22.0);
-            if self.baritone_mode == BaritoneMode::Farm {
-                self.farm_layout(model, x, w, height, step, h, &mut out);
-            } else if self.baritone_mode == BaritoneMode::Sort {
-                self.sorter_layout(model, x, w, height, step, h, &mut out);
-            } else if self.baritone_mode == BaritoneMode::Drain {
-                use super::claim_borders_draining::Pattern;
-                out.push(widget(
-                    [x, 100.0, tab_width, h],
-                    localized!(self.language, "Радиус: {}", "Radius: {}", self.drain_radius),
-                    Some(Control::DrainRadius),
-                    false,
-                ));
-                out.push(widget(
-                    [x + tab_width + 4.0, 100.0, tab_width, h],
-                    match self.drain_pattern {
-                        Pattern::Fill => self.language.text("Узор: заливка", "Pattern: fill"),
-                        Pattern::Lines => self.language.text("Узор: линии", "Pattern: lines"),
-                        Pattern::Grid => self.language.text("Узор: сетка", "Pattern: grid"),
-                    },
-                    Some(Control::DrainPattern),
-                    self.drain_pattern != Pattern::Fill,
-                ));
-                if self.drain_pattern != Pattern::Fill {
-                    out.push(widget(
-                        [x, 100.0 + step, tab_width, h],
-                        localized!(self.language, "Шаг: {}", "Spacing: {}", self.drain_spacing),
-                        Some(Control::DrainSpacing),
-                        false,
-                    ));
-                }
-                out.push(widget(
-                    [x, 100.0 + 2.0 * step, w, 14.0],
-                    match self.drain_pattern {
-                        Pattern::Fill => self.language.text(
-                            "Засыпает воду песком и гравием, столбик за столбиком",
-                            "Fills water with sand and gravel, one column after another",
-                        ),
-                        Pattern::Lines => self.language.text(
-                            "Линии из песка и гравия; идёт по уже уложенному",
-                            "Lines of sand and gravel; walks out along what is laid",
-                        ),
-                        Pattern::Grid => self.language.text(
-                            "Сетка из песка и гравия: вода делится на квадраты",
-                            "A grid of sand and gravel: the water is cut into squares",
-                        ),
-                    },
-                    None,
-                    false,
-                ));
-            }
-            // The status line, and the switch for eating on its own beside it.
-            let eat_w = 92.0_f32.min(w * 0.4);
-            let status_y = height - 48.0;
-            let status_h = 14.0;
-            out.push(widget(
-                [x, status_y, w - eat_w - 4.0, status_h],
-                &model.navigation_status,
-                None,
-                false,
-            ));
-            out.push(widget(
-                [x + w - eat_w, status_y, eat_w, status_h],
-                localized!(
-                    self.language,
-                    "Еда: {}",
-                    "Eat: {}",
-                    if model.auto_eat {
-                        self.language.text("вкл", "on")
-                    } else {
-                        self.language.text("выкл", "off")
-                    }
-                ),
-                Some(Control::AutoEat),
-                model.auto_eat,
-            ));
-            let mut hint = widget(
-                [x, height - 24.0, (w - 100.0).max(1.0), 18.0],
-                self.hotkey_hint(model),
-                None,
-                false,
-            );
-            hint.muted = true;
-            out.push(hint);
-            return out;
-        }
+        // Ore highlighting is the remaining experimental page.
+        out.push(widget(
+            [x, 56.0, w, 20.0],
+            self.language.text("Руды", "Ores"),
+            Some(Control::ExperimentalTab(ExperimentalSection::Ores)),
+            true,
+        ));
+
         let p = model.experimental;
         for (index, (label, control, on)) in [
             (
@@ -6173,7 +4168,7 @@ impl Menu {
                     ),
                 )],
             ],
-            HelperCategory::Controls => {
+            HelperCategory::AutoClick => {
                 let mut blocks = self.control_rows(model);
                 blocks.push(vec![toggle(
                     localized!(
@@ -6193,7 +4188,7 @@ impl Menu {
             }
         }
     }
-    /// The Controls group of the QOL tab: the helpers that steer the bot and the mouse. Each
+    /// The Auto Click group of the QOL tab. The
     /// switch sits with the choices that depend on it, as in the other categories.
     fn control_rows(&self, model: &ViewModel) -> Vec<Vec<HelperRow>> {
         let language = self.language;
@@ -6212,53 +4207,23 @@ impl Menu {
             parent: None,
         };
         let helper = |helper: Helper| model.helpers[helper.index()];
-        vec![
-            vec![toggle(
+        vec![vec![
+            toggle(
                 localized!(
                     language,
-                    "Авто-возобновление: {}",
-                    "Auto Resume: {}",
-                    state(helper(Helper::Resume))
+                    "Авто-клик: {}",
+                    "Auto Click: {}",
+                    state(helper(Helper::AutoClick))
                 ),
-                Control::Helper(Helper::Resume),
-                helper(Helper::Resume),
+                Control::Helper(Helper::AutoClick),
+                helper(Helper::AutoClick),
                 language.text(
-                    "После рестарта сервера задача бота продолжается сама",
-                    "After a server restart the bot's task carries on by itself",
+                    "Кликает выбранной кнопкой в заданном темпе: бьёт мобов и ломает блоки",
+                    "Clicks the chosen button at the chosen pace: hits mobs and breaks blocks",
                 ),
-            )],
-            vec![toggle(
-                localized!(
-                    language,
-                    "Человеческий взгляд: {}",
-                    "Human Look: {}",
-                    state(helper(Helper::HumanLook))
-                ),
-                Control::Helper(Helper::HumanLook),
-                helper(Helper::HumanLook),
-                language.text(
-                    "Бот смотрит, куда идёт; мышь забирает камеру, задача не прерывается",
-                    "The bot looks where it walks; moving the mouse takes the camera back",
-                ),
-            )],
-            vec![
-                toggle(
-                    localized!(
-                        language,
-                        "Авто-клик: {}",
-                        "Auto Click: {}",
-                        state(helper(Helper::AutoClick))
-                    ),
-                    Control::Helper(Helper::AutoClick),
-                    helper(Helper::AutoClick),
-                    language.text(
-                        "Кликает выбранной кнопкой в заданном темпе: бьёт мобов и ломает блоки",
-                        "Clicks the chosen button at the chosen pace: hits mobs and breaks blocks",
-                    ),
-                ),
-                HelperRow::Click,
-            ],
-        ]
+            ),
+            HelperRow::Click,
+        ]]
     }
     /// How many helper rows fit above the page buttons, and whether each gets a hint line.
     fn helper_page_rows(height: f32) -> (usize, f32, bool) {
@@ -6502,47 +4467,27 @@ impl Menu {
             out.push(widget(
                 [x, 54.0, w, 12.0],
                 self.language.text(
-                    "Адрес вашего relay (ws:// или wss://)",
-                    "Relay address (ws:// or wss://)",
+                    "Управляемый relay DraimHorizon",
+                    "DraimHorizon managed relay",
                 ),
                 None,
                 false,
             ));
-            out.push(widget(
-                [x, 68.0, w, 20.0],
-                &self.relay_url,
-                Some(Control::Field(Field::RelayUrl)),
-                self.focus == Some(Field::RelayUrl),
-            ));
+            out.push(widget([x, 72.0, w, 12.0], &model.relay, None, false));
             out.push(widget(
                 [x, 94.0, w, 12.0],
-                if model.relay_token_present {
-                    self.language.text(
-                        "Токен сохранён; пустое поле сохраняет его",
-                        "Token saved. Leave blank to keep it.",
-                    )
-                } else {
-                    self.language
-                        .text("Токен доступа (если нужен)", "Access token (if required)")
-                },
+                self.language.text(
+                    "Адрес и токен вводить не нужно.",
+                    "No address or token is needed.",
+                ),
                 None,
                 false,
             ));
-            out.push(widget(
-                [x, 108.0, w, 20.0],
-                "*".repeat(self.access_token.chars().count()),
-                Some(Control::Field(Field::RelayToken)),
-                self.focus == Some(Field::RelayToken),
-            ));
             for (i, (control, label)) in [
-                (Control::RelaySave, self.language.text("Сохранить", "Save")),
-                (
-                    Control::ClearRelayToken,
-                    self.language.text("Удалить токен", "Remove token"),
-                ),
                 (
                     Control::RelayConnect,
-                    self.language.text("Подключить", "Connect"),
+                    self.language
+                        .text("Повторить подключение", "Retry connection"),
                 ),
                 (
                     Control::RelayOff,
@@ -6581,8 +4526,8 @@ impl Menu {
             out.push(widget(
                 [x, 212.0, w, 10.0],
                 self.language.text(
-                    "После сохранения relay подключается автоматически.",
-                    "Relay connects automatically after saving.",
+                    "Автоподключение при входе на сервер.",
+                    "Connect automatically after joining a server.",
                 ),
                 None,
                 false,
@@ -6915,21 +4860,10 @@ impl Menu {
         }
         let Some(control) = hit.and_then(|w| w.control) else {
             self.focus = None;
-            self.navigation_choices = None;
+
             return None;
         };
-        if self.navigation_choices.is_some()
-            && !matches!(
-                control,
-                Control::NavigationWaypoint
-                    | Control::NavigationPlayer
-                    | Control::NavigationWaypointChoice(_)
-                    | Control::NavigationPlayerChoice(_)
-                    | Control::NavigationChoicesPage(_)
-            )
-        {
-            self.navigation_choices = None;
-        }
+
         self.activate(model, (size[1] - 16.0).clamp(200.0, 400.0), control)
     }
     /// Whether a Helpers switch would go from off to on.
@@ -6966,72 +4900,6 @@ impl Menu {
             .ok()
             .filter(|_| self.color.trim().trim_start_matches('#').len() == 6);
         match control {
-            Control::ConstructDirection => {
-                self.construct_direction = self.construct_direction.next();
-                None
-            }
-            Control::ConstructLength => {
-                let values = [1, 8, 16, 32, 64];
-                let i = values
-                    .iter()
-                    .position(|v| *v == self.construct_length)
-                    .unwrap_or(0);
-                self.construct_length = values[(i + 1) % values.len()];
-                None
-            }
-            Control::ConstructWidth => {
-                self.construct_width = self.construct_width % 3 + 1;
-                None
-            }
-            Control::ConstructHeight => {
-                self.construct_height = if self.construct_height == 2 { 3 } else { 2 };
-                None
-            }
-            Control::ConstructFloor => {
-                self.construct_floor = !self.construct_floor;
-                None
-            }
-            Control::FarmCropPick(crop) => {
-                // Crops toggle like the mining targets; one always stays selected.
-                let next = self.farm_crops ^ crop.bit();
-                if next & super::claim_borders_farming::Crop::MASK != 0 {
-                    self.farm_crops = next;
-                }
-                None
-            }
-            Control::FarmRadius => {
-                self.farm_radius = match self.farm_radius {
-                    3 => 6,
-                    6 => 9,
-                    9 => 12,
-                    _ => 3,
-                };
-                None
-            }
-            Control::FarmReplant => {
-                self.farm_replant = !self.farm_replant;
-                None
-            }
-            Control::FarmStorage(role) => Some(Action::FarmStorage(role)),
-            Control::Sorter(c) => Some(Action::Sorter(c)),
-            Control::FarmSafe => Some(Action::FarmSafe),
-            Control::FarmBonemeal => {
-                self.farm_bonemeal = !self.farm_bonemeal;
-                None
-            }
-            Control::FarmAutoSell => {
-                self.farm_autosell = !self.farm_autosell;
-                None
-            }
-            Control::FarmLevels => {
-                use super::claim_borders_farming::LEVELS;
-                let at = LEVELS
-                    .iter()
-                    .position(|l| *l == self.farm_levels)
-                    .unwrap_or(0);
-                self.farm_levels = LEVELS[(at + 1) % LEVELS.len()];
-                None
-            }
             Control::AutoEat
             | Control::AutoEatToHeal
             | Control::AutoToolsOnlyHolding
@@ -7054,82 +4922,7 @@ impl Menu {
             Control::AutoToolsOnlyHolding => Some(Action::SetAutoToolsOnlyHolding(
                 !model.auto_tools_only_holding,
             )),
-            Control::BaritoneEnable => Some(Action::SetBaritone(!model.baritone_enabled)),
-            Control::BaritoneCmd(BaritoneCmd::Build) => self.baritone_build(model),
-            Control::BaritoneCmd(BaritoneCmd::Goto) => self.baritone_goto(),
-            Control::BaritoneCmd(BaritoneCmd::Elytra) => {
-                self.navigation_elytra = !self.navigation_elytra;
-                None
-            }
-            Control::BaritoneCmd(BaritoneCmd::Tunnel) => Some(self.baritone_tunnel()),
-            Control::BaritoneCmd(BaritoneCmd::Bridge) => Some(self.baritone_bridge()),
-            Control::BaritoneCmd(BaritoneCmd::Mine) => (!model.baritone.mine.is_empty())
-                .then(|| Action::BaritoneMine(model.baritone.mine.clone())),
-            Control::BaritoneMineRow(index) => {
-                use super::claim_borders_mine_picker as picker;
-                let rows = picker::entries(&model.blocks, self.language, &self.baritone_block);
-                let row = rows.get(index)?;
-                Some(Action::BaritoneMineSet(picker::toggled(
-                    row,
-                    &model.baritone.mine,
-                )))
-            }
-            Control::BaritoneMinePage(next) => {
-                use super::claim_borders_mine_picker as picker;
-                let count =
-                    picker::entries(&model.blocks, self.language, &self.baritone_block).len();
-                let pages = picker::pages(count);
-                let now = picker::clamp_page(self.baritone_mine_page, count);
-                self.baritone_mine_page = if next {
-                    (now + 1) % pages
-                } else {
-                    (now + pages - 1) % pages
-                };
-                None
-            }
-            Control::FarmSection(section) => {
-                self.farm_section = section;
-                None
-            }
-            Control::BaritoneMineClear => Some(Action::BaritoneMineSet(Vec::new())),
-            Control::BaritoneCmd(cmd) => self.baritone_line(cmd).map(Action::Baritone),
-            Control::BaritoneSection(section) => {
-                self.baritone_section = section;
-                self.baritone_section_page = section.page();
-                self.focus = None;
-                None
-            }
-            Control::BaritoneSectionPage(next) => {
-                let pages = BaritoneSection::PAGES;
-                self.baritone_section_page = if next {
-                    (self.baritone_section_page + 1) % pages
-                } else {
-                    (self.baritone_section_page + pages - 1) % pages
-                };
-                None
-            }
-            Control::BaritoneFile(next) => {
-                let n = model.schematic_files.len();
-                if n > 0 {
-                    let now = self.baritone_file.min(n - 1);
-                    self.baritone_file = if next {
-                        (now + 1) % n
-                    } else {
-                        (now + n - 1) % n
-                    };
-                }
-                None
-            }
-            Control::BaritoneProfile => Some(Action::SetBaritoneProfile(!model.baritone.profile)),
-            Control::BaritoneSetting(index, up) => {
-                let setting = super::claim_borders_baritone_walk::SETTINGS.get(index)?;
-                let current = *model.baritone.values.get(index)?;
-                let value = match setting.kind {
-                    super::claim_borders_baritone_walk::Kind::Flag => i32::from(current == 0),
-                    kind => super::claim_borders_baritone_walk::step_value(current, kind, up),
-                };
-                Some(Action::BaritoneSetting(index, value))
-            }
+
             Control::AutoEatFoods => {
                 self.auto_eat_food_picker = !self.auto_eat_food_picker;
                 self.auto_eat_food_page = 0;
@@ -7167,29 +4960,6 @@ impl Menu {
             Control::ShowInvisibleEntities => Some(Action::SetShowInvisibleEntities(
                 !model.show_invisible_entities,
             )),
-            Control::DrainRadius => {
-                self.drain_radius = match self.drain_radius {
-                    3 => 6,
-                    6 => 9,
-                    9 => 12,
-                    _ => 3,
-                };
-                None
-            }
-            Control::DrainPattern => {
-                self.drain_pattern = self.drain_pattern.next();
-                None
-            }
-            Control::DrainSpacing => {
-                self.drain_spacing = match self.drain_spacing {
-                    3 => 4,
-                    4 => 5,
-                    5 => 6,
-                    6 => 8,
-                    _ => 3,
-                };
-                None
-            }
             Control::SchematicChoice(index) => {
                 if let Some(name) = model.schematic_files.get(index) {
                     self.schematic_file = Some(name.clone());
@@ -7243,12 +5013,6 @@ impl Menu {
             Control::SchematicVerifyReport => Some(Action::SchematicVerifyReport),
             Control::SchematicSelect(e) => Some(Action::SchematicSelection(e)),
             Control::SchematicFolder => Some(Action::OpenSchematicFolder),
-            Control::BaritoneMode(mode) => {
-                self.baritone_mode = mode;
-                self.navigation_choices = None;
-                self.focus = None;
-                None
-            }
             Control::SchematicEdit(edit) => Some(Action::SchematicEdit(edit)),
             Control::SchematicPreviewHere => {
                 let file = self.schematic_file.clone()?;
@@ -7262,11 +5026,6 @@ impl Menu {
                     origin,
                     rotation: self.schematic_rotation,
                 })
-            }
-            Control::FarmPlotPage(direction) => {
-                self.farm_plot_page =
-                    (self.farm_plot_page as isize + direction as isize).max(0) as usize;
-                None
             }
             Control::SchematicPlacePage(direction) => {
                 self.schematic_place_page =
@@ -7287,63 +5046,7 @@ impl Menu {
             Control::SchematicPlaceShow(i) => Some(Action::SchematicPlaceShow(i)),
             Control::SchematicPlaceRemove(i) => Some(Action::SchematicPlaceRemove(i)),
             Control::SchematicFriendShow(i) => Some(Action::SchematicFriendShow(i)),
-            Control::FarmPlotFarm(i) => Some(Action::FarmPlotFarm(i)),
-            Control::FarmPlotShow(i) => Some(Action::FarmPlotShow(i)),
-            Control::FarmPlotRemove(i) => Some(Action::FarmPlotRemove(i)),
-            Control::NavigationPlayer => {
-                self.navigation_choices = if self.navigation_choices == Some(true) {
-                    None
-                } else {
-                    Some(true)
-                };
-                self.navigation_choices_page = 0;
-                self.focus = None;
-                None
-            }
-            Control::NavigationWaypoint => {
-                self.navigation_choices = if self.navigation_choices == Some(false) {
-                    None
-                } else {
-                    Some(false)
-                };
-                self.navigation_choices_page = 0;
-                self.focus = None;
-                None
-            }
-            Control::NavigationChoicesPage(direction) => {
-                let count = if self.navigation_choices == Some(true) {
-                    model.navigation_players.len()
-                } else {
-                    model.navigation_waypoints.len()
-                };
-                let pages = count.div_ceil(8);
-                if pages > 0 {
-                    self.navigation_choices_page =
-                        (self.navigation_choices_page as isize + direction as isize)
-                            .rem_euclid(pages as isize) as usize;
-                }
-                None
-            }
-            Control::NavigationPlayerChoice(index) => {
-                if let Some((uuid, name)) = model.navigation_players.get(index) {
-                    self.navigation_player = Some(*uuid);
-                    self.navigation_player_name = Some(name.clone());
-                    self.navigation_waypoint = None;
-                }
-                self.navigation_choices = None;
-                self.focus = None;
-                None
-            }
-            Control::NavigationWaypointChoice(index) => {
-                if let Some(waypoint) = model.navigation_waypoints.get(index) {
-                    self.navigation_waypoint = Some(waypoint.id);
-                    self.navigation_player = None;
-                    self.navigation_player_name = None;
-                }
-                self.navigation_choices = None;
-                self.focus = None;
-                None
-            }
+
             Control::ExperimentalTab(section) => {
                 self.experimental_section = section;
                 self.helper_page = 0;
@@ -7413,9 +5116,6 @@ impl Menu {
                 self.settings_page = 0;
                 self.focus = None;
                 self.deepl_key.clear();
-                if self.settings_section == 1 {
-                    self.relay_url = model.relay_url.clone();
-                }
                 None
             }
             Control::SettingsSection(dir) => {
@@ -7429,9 +5129,6 @@ impl Menu {
                     sections[(index as i8 + dir).rem_euclid(sections.len() as i8) as usize];
                 self.settings_page = 0;
                 self.focus = None;
-                if self.settings_section == 1 {
-                    self.relay_url = model.relay_url.clone();
-                }
                 None
             }
             Control::SettingsContentPage(page) => {
@@ -7517,6 +5214,7 @@ impl Menu {
                 None
             }
             Control::OpenMap => Some(Action::OpenMap),
+            Control::TeamDraft(draft) => model.on_horizon_smp.then_some(Action::TeamDraft(draft)),
             Control::ClaimRow(index) => model.claim_rows.get(index).map(|c| Action::FocusClaim {
                 dimension: c.dimension.clone(),
                 x: c.x,
@@ -7871,7 +5569,7 @@ impl Menu {
             Control::ChatTranslate => Some(Action::ToggleTranslation),
             Control::Close => Some(Action::Close),
             Control::ConfirmExperiments | Control::DeclineExperiments => None,
-            Control::Tab(t @ (Tab::Experimental | Tab::Baritone | Tab::Schematics))
+            Control::Tab(t @ (Tab::Experimental | Tab::Schematics))
                 if !model.experiments_accepted =>
             {
                 self.experiments_return = t;
@@ -7885,11 +5583,7 @@ impl Menu {
                 self.deepl_key.clear();
                 self.tab = t;
                 self.auto_eat_food_picker = false;
-                match t {
-                    Tab::Baritone => self.keys_for_baritone_tab = true,
-                    Tab::Experimental | Tab::Schematics => self.keys_for_baritone_tab = false,
-                    _ => {}
-                }
+
                 if t == Tab::Settings && matches!(self.settings_section, 2..=4) {
                     self.settings_section = 0;
                 }
@@ -7897,7 +5591,6 @@ impl Menu {
                 self.selected = None;
                 self.focus = None;
                 self.relay_setup = false;
-                self.access_token.clear();
                 // The schematics folder is read again whenever its tab is opened.
                 (t == Tab::Schematics).then_some(Action::RefreshSchematics)
             }
@@ -8053,40 +5746,14 @@ impl Menu {
             Control::RelayConnect => Some(Action::RelayConnect),
             Control::RelaySetup => {
                 self.relay_setup = true;
-                self.relay_url = model.relay_url.clone();
-                self.access_token.clear();
                 self.focus = None;
                 None
             }
             Control::RelayBack => {
                 self.settings_section = 0;
                 self.relay_setup = false;
-                self.access_token.clear();
                 self.focus = None;
                 None
-            }
-            Control::RelaySave => {
-                let url = self.relay_url.trim().to_owned();
-                if url.is_empty() {
-                    self.notice = self
-                        .language
-                        .text(
-                            "Введите адрес ws:// или wss://.",
-                            "Enter a ws:// or wss:// address.",
-                        )
-                        .into();
-                    return None;
-                }
-                let access_token = if self.access_token.is_empty() {
-                    None
-                } else {
-                    Some(std::mem::take(&mut self.access_token))
-                };
-                Some(Action::ConfigureRelay { url, access_token })
-            }
-            Control::ClearRelayToken => {
-                self.access_token.clear();
-                Some(Action::ClearRelayToken)
             }
             _ => {
                 let mut s = model.claims.clone();
@@ -8167,14 +5834,7 @@ impl Menu {
             };
             return;
         }
-        if self.navigation_choices.is_some() {
-            self.activate(
-                model,
-                height,
-                Control::NavigationChoicesPage(if delta > 0.0 { -1 } else { 1 }),
-            );
-            return;
-        }
+
         if self.tab == Tab::Schematics && self.map_art_open {
             self.map_art_page = if delta > 0.0 {
                 self.map_art_page.saturating_sub(1)
@@ -8214,33 +5874,13 @@ impl Menu {
             Field::MapArtFloor => &mut self.map_art.floor,
             Field::MapArtBackground => &mut self.map_art.background,
             Field::SchematicOrigin => &mut self.schematic_origin,
-            Field::NavigationX => {
-                self.navigation_waypoint = None;
-                self.navigation_player = None;
-                self.navigation_player_name = None;
-                &mut self.navigation_x
-            }
-            Field::NavigationY => {
-                self.navigation_waypoint = None;
-                self.navigation_player = None;
-                self.navigation_player_name = None;
-                &mut self.navigation_y
-            }
-            Field::NavigationZ => {
-                self.navigation_waypoint = None;
-                self.navigation_player = None;
-                self.navigation_player_name = None;
-                &mut self.navigation_z
-            }
-            Field::BaritoneBlock => &mut self.baritone_block,
+
             Field::ClaimOwner => &mut self.claim_owner,
             Field::PriorityName => &mut self.priority_name,
             Field::PriorityColor => &mut self.priority_color,
             Field::Name => &mut self.name,
             Field::Color => &mut self.color,
             Field::PeerCode => &mut self.peer_code,
-            Field::RelayUrl => &mut self.relay_url,
-            Field::RelayToken => &mut self.access_token,
             Field::DeepLKey => &mut self.deepl_key,
             Field::OwnClaimColor => &mut self.own_claim_color,
             Field::FriendClaimColor => &mut self.friend_claim_color,
@@ -8253,18 +5893,13 @@ impl Menu {
             Some(Field::MapArtFloor) => &self.map_art.floor,
             Some(Field::MapArtBackground) => &self.map_art.background,
             Some(Field::SchematicOrigin) => &self.schematic_origin,
-            Some(Field::NavigationX) => &self.navigation_x,
-            Some(Field::NavigationY) => &self.navigation_y,
-            Some(Field::NavigationZ) => &self.navigation_z,
-            Some(Field::BaritoneBlock) => &self.baritone_block,
+
             Some(Field::ClaimOwner) => &self.claim_owner,
             Some(Field::PriorityName) => &self.priority_name,
             Some(Field::PriorityColor) => &self.priority_color,
             Some(Field::Name) => &self.name,
             Some(Field::Color) => &self.color,
             Some(Field::PeerCode) => &self.peer_code,
-            Some(Field::RelayUrl) => &self.relay_url,
-            Some(Field::RelayToken) => &self.access_token,
             Some(Field::DeepLKey) => &self.deepl_key,
             Some(Field::OwnClaimColor) => &self.own_claim_color,
             Some(Field::FriendClaimColor) => &self.friend_claim_color,
@@ -8294,32 +5929,6 @@ impl Menu {
         }
     }
     pub fn paste(&mut self, text: &str) {
-        if matches!(
-            self.focus,
-            Some(Field::NavigationX | Field::NavigationY | Field::NavigationZ)
-        ) {
-            let parts: Vec<&str> = text
-                .split(|c: char| c.is_whitespace() || c == ',')
-                .filter(|part| !part.is_empty())
-                .collect();
-            if let [x, y, z] = parts.as_slice() {
-                let clean = |value: &str| {
-                    value
-                        .chars()
-                        .filter(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.'))
-                        .take(12)
-                        .collect::<String>()
-                };
-                self.navigation_waypoint = None;
-                self.navigation_player = None;
-                self.navigation_x = clean(x);
-                self.navigation_y = clean(y);
-                self.navigation_z = clean(z);
-                self.caret = usize::MAX;
-                self.anchor = None;
-                return;
-            }
-        }
         for c in text.chars() {
             self.character(c);
         }
@@ -8337,36 +5946,15 @@ impl Menu {
             Field::MapArtFloor => 128,
             Field::MapArtBackground => 7,
             Field::SchematicOrigin => 80,
-            Field::NavigationX | Field::NavigationY | Field::NavigationZ => 12,
-            Field::BaritoneBlock => 64,
+
             Field::Name => 48,
             Field::Color | Field::OwnClaimColor | Field::FriendClaimColor => 7,
             Field::PriorityName | Field::ClaimOwner => 16,
             Field::PriorityColor => 7,
             Field::PeerCode => 24,
-            Field::RelayUrl => 2048,
-            Field::RelayToken => 1024,
             Field::DeepLKey => DEEPL_KEY_LIMIT,
         };
-        if (matches!(
-            field,
-            Field::Color | Field::OwnClaimColor | Field::FriendClaimColor
-        ) && !(c.is_ascii_hexdigit() || c == '#'))
-            || (field == Field::PriorityName && !(c.is_ascii_alphanumeric() || c == '_'))
-            || (field == Field::PriorityColor && !(c.is_ascii_hexdigit() || c == '#'))
-            || (field == Field::PeerCode && !c.is_ascii_hexdigit())
-            || (field == Field::DeepLKey && !c.is_ascii_graphic())
-            || (field == Field::BaritoneBlock
-                && !(c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | ' ')))
-            || (field == Field::SchematicOrigin
-                && !(c.is_ascii_digit() || matches!(c, ' ' | '-' | '+' | '.')))
-            || (matches!(
-                field,
-                Field::NavigationX | Field::NavigationY | Field::NavigationZ
-            ) && !(c.is_ascii_digit() || matches!(c, '-' | '+' | '.')))
-        {
-            return;
-        }
+
         let range = self.selection();
         let count = self.text().chars().count() - self.text()[range.clone()].chars().count();
         if count >= limit {
@@ -8397,14 +5985,11 @@ impl Menu {
             if self.tab == Tab::Helpers && std::mem::take(&mut self.auto_eat_food_picker) {
                 return true;
             }
-            if self.navigation_choices.take().is_some() {
-                return true;
-            }
+
             if self.navigation_menu {
                 self.navigation_menu = false;
                 return true;
             }
-            self.access_token.clear();
             self.deepl_key.clear();
             if self.relay_setup {
                 self.relay_setup = false;
@@ -8423,26 +6008,19 @@ impl Menu {
                 self.focus = None;
                 return true;
             }
-            if self.tab == Tab::Experimental
-                && self.experimental_section == ExperimentalSection::Baritone
-            {
-                self.focus = None;
-                return true;
-            }
+
             if self.section() == 3 && self.chat_section == ChatSection::DeepL {
                 self.focus = Some(Field::DeepLKey);
                 self.caret = usize::MAX;
                 self.anchor = None;
                 return true;
             }
+            if self.relay_setup || (self.tab == Tab::Settings && self.section() == 1) {
+                self.focus = None;
+                return true;
+            }
             self.focus = Some(if self.tab == Tab::Schematics {
                 Field::SchematicOrigin
-            } else if self.relay_setup || self.section() == 1 {
-                if self.focus == Some(Field::RelayUrl) {
-                    Field::RelayToken
-                } else {
-                    Field::RelayUrl
-                }
             } else if self.section() == 2 && self.claims_section == ClaimsSection::Colours {
                 if self.focus == Some(Field::OwnClaimColor) {
                     Field::FriendClaimColor
@@ -8826,11 +6404,6 @@ mod tests {
     fn keyboard_focus_reveals_a_field_on_a_different_settings_page() {
         let model = ViewModel::default();
         for (section, chat_section, fields) in [
-            (
-                1,
-                ChatSection::Appearance,
-                vec![Field::RelayUrl, Field::RelayToken],
-            ),
             (3, ChatSection::DeepL, vec![Field::DeepLKey]),
             (
                 2,
@@ -9023,71 +6596,7 @@ mod tests {
             );
         }
     }
-    #[test]
-    fn toggle_captions_have_matching_russian_and_english_controls() {
-        let model = ViewModel::default();
-        assert_eq!(Menu::default().language, Language::Russian);
-        let mut count = 0;
-        for section in 0..7 {
-            for page in 0..32 {
-                for tab in [Tab::Settings, Tab::Experimental, Tab::Chat, Tab::Helpers] {
-                    for experimental_section in
-                        [ExperimentalSection::Ores, ExperimentalSection::Baritone]
-                    {
-                        for baritone_mode in
-                            [BaritoneMode::Farm, BaritoneMode::Drain, BaritoneMode::Sort]
-                        {
-                            let ru = Menu {
-                                tab,
-                                settings_section: section,
-                                settings_page: page,
-                                experimental_section,
-                                baritone_mode,
-                                language: Language::Russian,
-                                ..Menu::default()
-                            };
-                            let en = Menu {
-                                language: Language::English,
-                                ..ru.clone()
-                            };
-                            let english = en.layout(&model, 800.0, 500.0);
-                            for widget in ru.layout(&model, 800.0, 500.0) {
-                                let Some((russian, state)) =
-                                    super::super::claim_borders_ui_style::switch_label(
-                                        &widget.text,
-                                    )
-                                else {
-                                    continue;
-                                };
-                                let counterpart = english
-                                    .iter()
-                                    .find(|w| w.control == widget.control)
-                                    .unwrap();
-                                let (name, english_state) =
-                                    super::super::claim_borders_ui_style::switch_label(
-                                        &counterpart.text,
-                                    )
-                                    .unwrap();
-                                assert_eq!(state, english_state);
-                                assert!(
-                                    russian
-                                        .chars()
-                                        .any(|c| ('\u{400}'..='\u{4ff}').contains(&c)),
-                                    "untranslated: {russian}"
-                                );
-                                assert!(
-                                    !name.chars().any(|c| ('\u{400}'..='\u{4ff}').contains(&c)),
-                                    "untranslated: {name}"
-                                );
-                                count += 1;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        assert!(count > 100);
-    }
+
     fn reveal_control(
         menu: &mut Menu,
         model: &ViewModel,
@@ -9916,98 +7425,6 @@ mod tests {
     }
 
     #[test]
-    fn experimental_tabs_preserve_ore_preferences_without_starting_automation() {
-        let model = ViewModel::default();
-        for language in [Language::Russian, Language::English] {
-            let mut menu = Menu {
-                tab: Tab::Experimental,
-                language,
-                ..Menu::default()
-            };
-            for section in [ExperimentalSection::Baritone, ExperimentalSection::Ores] {
-                for height in [200.0, 216.0, 500.0] {
-                    let rows = menu.layout(&model, 360.0, height);
-                    let tab = rows
-                        .iter()
-                        .find(|row| row.control == Some(Control::ExperimentalTab(section)))
-                        .unwrap();
-                    let mouse = [
-                        tab.rect[0] + tab.rect[2] * 0.5,
-                        tab.rect[1] + tab.rect[3] * 0.5,
-                    ];
-                    assert!(menu.click(&model, [360.0, height], mouse).is_none());
-                    assert_eq!(menu.experimental_section, section);
-                    let rows = menu.layout(&model, 360.0, height);
-                    assert_eq!(
-                        rows.iter()
-                            .filter(|row| row.control == Some(Control::ExperimentalAllowed))
-                            .count(),
-                        usize::from(section == ExperimentalSection::Ores)
-                    );
-                    assert!(
-                        rows.iter()
-                            .any(|row| row.control == Some(Control::ExperimentalTab(section))
-                                && row.selected)
-                    );
-                    assert!(!model.experimental.allowed && !model.experimental.prediction);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn baritone_tab_sits_under_experiments_with_the_same_consent() {
-        let mut model = ViewModel::default();
-        for (width, height) in [(360.0, 200.0), (800.0, 500.0)] {
-            for language in [Language::Russian, Language::English] {
-                // Narrow windows keep the tabs behind the navigation button.
-                let mut menu = Menu {
-                    language,
-                    navigation_menu: width < 520.0,
-                    ..Menu::default()
-                };
-                let rows = menu.layout(&model, width, height);
-                let find = |tab| rows.iter().find(|r| r.control == Some(Control::Tab(tab)));
-                let (exp, bar) = (
-                    find(Tab::Experimental).unwrap(),
-                    find(Tab::Baritone).unwrap(),
-                );
-                assert_eq!(bar.text, "Baritone");
-                assert!(bar.rect[2] > 0.0 && bar.rect[3] > 0.0);
-                // In the rail it is the row right under Experiments; in the top row, beside it.
-                assert!(bar.rect[1] > exp.rect[1] || bar.rect[0] > exp.rect[0]);
-                // Without the consent it asks first, like Experiments.
-                model.experiments_accepted = false;
-                assert!(
-                    menu.activate(&model, height, Control::Tab(Tab::Baritone))
-                        .is_none()
-                );
-                assert!(menu.experiments_prompt && menu.tab != Tab::Baritone);
-                menu.experiments_prompt = false;
-                model.experiments_accepted = true;
-                menu.activate(&model, height, Control::Tab(Tab::Baritone));
-                assert_eq!(menu.tab, Tab::Baritone);
-                let rows = menu.layout(&model, width, height);
-                let switch = rows
-                    .iter()
-                    .find(|r| r.control == Some(Control::BaritoneEnable))
-                    .expect("the switch is on the tab");
-                assert_eq!(switch.selected, model.baritone_enabled);
-                assert!(matches!(
-                    menu.activate(&model, height, Control::BaritoneEnable),
-                    Some(Action::SetBaritone(true))
-                ));
-                model.baritone_enabled = true;
-                assert!(matches!(
-                    menu.activate(&model, height, Control::BaritoneEnable),
-                    Some(Action::SetBaritone(false))
-                ));
-                model.baritone_enabled = false;
-            }
-        }
-    }
-
-    #[test]
     fn global_chat_switch_sits_in_the_appearance_section_and_toggles_both_ways() {
         for language in [Language::Russian, Language::English] {
             let mut menu = Menu {
@@ -10049,408 +7466,6 @@ mod tests {
                     .any(|r| r.control == Some(Control::ChatGlobal))
             );
         }
-    }
-
-    #[test]
-    fn mining_picker_lists_every_block_pages_filters_and_starts_the_choice() {
-        use super::super::claim_borders_mine_picker as picker;
-        let mut model = ViewModel {
-            baritone_enabled: true,
-            experiments_accepted: true,
-            blocks: std::sync::Arc::new(picker::catalogue(
-                (0..140)
-                    .map(|i| format!("minecraft:block_{i:02}"))
-                    .collect::<Vec<_>>()
-                    .iter()
-                    .map(String::as_str),
-            )),
-            ..ViewModel::default()
-        };
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Mining,
-            ..Menu::default()
-        };
-        let rows = |menu: &Menu, model: &ViewModel| -> Vec<(usize, String, bool)> {
-            menu.layout(model, 360.0, 200.0)
-                .into_iter()
-                .filter_map(|r| match r.control {
-                    Some(Control::BaritoneMineRow(i)) => Some((i, r.text, r.selected)),
-                    _ => None,
-                })
-                .collect()
-        };
-        // First page: our presets lead the list, a page of tiles.
-        let first = rows(&menu, &model);
-        assert_eq!(first.len(), picker::PER_PAGE);
-        assert!(first[0].1.starts_with("Набор:") || first[0].1.starts_with("Set:"));
-        // The page buttons move through presets and the forty blocks and wrap around.
-        let total = picker::entries(&model.blocks, menu.language, "").len();
-        for _ in 0..picker::pages(total) {
-            menu.activate(&model, 200.0, Control::BaritoneMinePage(true));
-        }
-        assert_eq!(menu.baritone_mine_page, 0);
-        menu.activate(&model, 200.0, Control::BaritoneMinePage(false));
-        assert_eq!(menu.baritone_mine_page, picker::pages(total) - 1);
-        // The filter narrows to blocks, and a click asks for the block to be chosen.
-        menu.baritone_mine_page = 0;
-        menu.baritone_block = "block_07".into();
-        let found = rows(&menu, &model);
-        assert_eq!(found.len(), 1);
-        let Some(Action::BaritoneMineSet(list)) =
-            menu.activate(&model, 200.0, Control::BaritoneMineRow(found[0].0))
-        else {
-            panic!("a row must toggle the choice");
-        };
-        assert_eq!(list, ["minecraft:block_07"]);
-        // The choice comes back in the model: the row is highlighted and Mine starts it.
-        model.baritone.mine = list;
-        assert!(rows(&menu, &model)[0].2);
-        assert!(matches!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Mine)),
-            Some(Action::BaritoneMine(l)) if l == ["minecraft:block_07"]
-        ));
-        // The action keys use the last choice seen, with the menu closed.
-        menu.reconcile(&ViewModel::default(), &model, 200.0);
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::BaritoneMine(l)) if l == ["minecraft:block_07"]
-        ));
-        // Clear empties it, and with nothing chosen Mine starts nothing.
-        assert!(matches!(
-            menu.activate(&model, 200.0, Control::BaritoneMineClear),
-            Some(Action::BaritoneMineSet(l)) if l.is_empty()
-        ));
-        model.baritone.mine.clear();
-        assert!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Mine))
-                .is_none()
-        );
-        // A filter that matches nothing says so instead of an empty gap.
-        menu.baritone_block = "zzzz".into();
-        assert!(rows(&menu, &model).is_empty());
-        assert!(
-            menu.layout(&model, 360.0, 200.0)
-                .iter()
-                .any(|r| r.text == "Ничего не найдено")
-        );
-    }
-
-    #[test]
-    fn tunnel_and_bridge_buttons_use_the_chosen_sizes_and_the_floor_is_on_by_default() {
-        let model = ViewModel::default();
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Tunnel,
-            ..Menu::default()
-        };
-        // The floor is on from the start, so a tunnel does not drop the bot into a gap.
-        assert!(menu.construct_floor);
-        let Some(Action::BaritoneTunnel {
-            length,
-            width,
-            height,
-            floor,
-        }) = menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Tunnel))
-        else {
-            panic!("the Tunnel button must ask for a tunnel");
-        };
-        assert_eq!(
-            (length, width, height, floor),
-            (
-                menu.construct_length,
-                menu.construct_width,
-                menu.construct_height,
-                true
-            )
-        );
-        // The steppers change what is asked, and Floor turns the floor off.
-        menu.activate(&model, 200.0, Control::ConstructLength);
-        menu.activate(&model, 200.0, Control::ConstructWidth);
-        menu.activate(&model, 200.0, Control::ConstructHeight);
-        menu.activate(&model, 200.0, Control::ConstructFloor);
-        let Some(Action::BaritoneTunnel {
-            length: l2,
-            width: w2,
-            height: h2,
-            floor: f2,
-        }) = menu.baritone_request(true).ok()
-        else {
-            panic!("Start in the Tunnel section must ask for a tunnel");
-        };
-        assert_ne!((l2, w2, h2), (length, width, height));
-        assert!(!f2);
-        assert!((1..=64).contains(&l2) && (1..=3).contains(&w2) && (2..=3).contains(&h2));
-        // A bridge has a length and a width and no floor or height.
-        menu.baritone_section = BaritoneSection::Bridge;
-        assert!(matches!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Bridge)),
-            Some(Action::BaritoneBridge { length, width }) if length == l2 && width == w2
-        ));
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::BaritoneBridge { .. })
-        ));
-        // There is no preview for either.
-        assert!(menu.baritone_request(false).is_err());
-    }
-
-    #[test]
-    fn farm_pages_hold_every_control_and_each_page_fits_the_smallest_panel() {
-        use super::super::claim_borders_farm_storage::Role;
-        use super::super::claim_borders_farming::Crop;
-        let mut model = ViewModel {
-            experiments_accepted: true,
-            navigation_status: "Farm status".into(),
-            farm_storage: [Some([1, 64, 2]), None, Some([3, 64, 4])],
-            ..ViewModel::default()
-        };
-        model.farm_plots = vec![(0, "Field".into(), true, true)];
-        // Which control lives on which page: nothing is lost in the move.
-        let pages: [(FarmSection, Vec<Control>); 4] = [
-            (
-                FarmSection::Crops,
-                vec![
-                    Control::FarmCropPick(Crop::Wheat),
-                    Control::FarmCropPick(Crop::Beetroot),
-                    Control::FarmRadius,
-                    Control::FarmLevels,
-                ],
-            ),
-            (
-                FarmSection::Options,
-                vec![
-                    Control::FarmReplant,
-                    Control::FarmBonemeal,
-                    Control::FarmAutoSell,
-                    Control::FarmSafe,
-                ],
-            ),
-            (
-                FarmSection::Chests,
-                vec![
-                    Control::FarmStorage(Role::Harvest),
-                    Control::FarmStorage(Role::Seeds),
-                    Control::FarmStorage(Role::Meal),
-                ],
-            ),
-            (FarmSection::Plots, vec![Control::FarmPlotFarm(0)]),
-        ];
-        for language in [Language::Russian, Language::English] {
-            for (section, controls) in &pages {
-                for (width, height) in [(360.0, 216.0), (360.0, 300.0), (800.0, 500.0)] {
-                    let menu = Menu {
-                        tab: Tab::Experimental,
-                        experimental_section: ExperimentalSection::Baritone,
-                        baritone_mode: BaritoneMode::Farm,
-                        farm_section: *section,
-                        language,
-                        ..Menu::default()
-                    };
-                    let rows = menu.layout(&model, width, height);
-                    // The row of pages is always there, with this page highlighted.
-                    for page in FarmSection::ALL {
-                        let tab = rows
-                            .iter()
-                            .find(|r| r.control == Some(Control::FarmSection(page)))
-                            .expect("a page button");
-                        assert_eq!(tab.selected, page == *section);
-                        assert!(tab.rect[0] >= 0.0 && tab.rect[0] + tab.rect[2] <= width);
-                    }
-                    for control in controls {
-                        let r = rows
-                            .iter()
-                            .find(|r| r.control == Some(*control))
-                            .unwrap_or_else(|| {
-                                panic!("{control:?} missing on {section:?} at {width}x{height}")
-                            });
-                        assert!(
-                            r.rect[2] > 8.0 && r.rect[0] + r.rect[2] <= width + 1.0,
-                            "{control:?}"
-                        );
-                        // Above the status line of the footer.
-                        let status = rows
-                            .iter()
-                            .find(|w| w.text == "Farm status")
-                            .expect("status");
-                        assert!(
-                            r.rect[1] + r.rect[3] <= status.rect[1] + 1.0,
-                            "{control:?} on {section:?} at {width}x{height} meets the status"
-                        );
-                    }
-                }
-            }
-        }
-        // A page button only changes the page.
-        let mut menu = Menu::default();
-        assert_eq!(menu.farm_section, FarmSection::Crops);
-        assert!(
-            menu.activate(&model, 216.0, Control::FarmSection(FarmSection::Chests))
-                .is_none()
-        );
-        assert_eq!(menu.farm_section, FarmSection::Chests);
-    }
-
-    #[test]
-    fn the_action_keys_start_the_section_on_screen_and_follow_the_tab_last_used() {
-        let model = ViewModel {
-            experiments_accepted: true,
-            schematic_files: vec!["house.schem".into()],
-            hotkeys: ["KEYPAD 1", "KEYPAD 2", "KEYPAD 3", "KEYPAD 4"].map(str::to_owned),
-            ..ViewModel::default()
-        };
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            ..Menu::default()
-        };
-        menu.reconcile(&ViewModel::default(), &model, 200.0);
-        menu.baritone_mine_cache = vec!["minecraft:stone".into()];
-        (menu.navigation_x, menu.navigation_y, menu.navigation_z) =
-            ("1".into(), "64".into(), "2".into());
-        for (section, check) in [
-            (
-                BaritoneSection::Navigation,
-                matches!(
-                    menu.clone_for(BaritoneSection::Navigation).baritone_request(true),
-                    Ok(Action::Baritone(l)) if l == "goto 1 64 2"
-                ),
-            ),
-            (
-                BaritoneSection::Mining,
-                matches!(
-                    menu.clone_for(BaritoneSection::Mining).baritone_request(true),
-                    Ok(Action::BaritoneMine(l)) if l == ["minecraft:stone"]
-                ),
-            ),
-            (
-                BaritoneSection::Tunnel,
-                matches!(
-                    menu.clone_for(BaritoneSection::Tunnel)
-                        .baritone_request(true),
-                    Ok(Action::BaritoneTunnel { floor: true, .. })
-                ),
-            ),
-            (
-                BaritoneSection::Bridge,
-                matches!(
-                    menu.clone_for(BaritoneSection::Bridge)
-                        .baritone_request(true),
-                    Ok(Action::BaritoneBridge { .. })
-                ),
-            ),
-            (
-                BaritoneSection::Build,
-                matches!(
-                    menu.clone_for(BaritoneSection::Build).baritone_request(true),
-                    Ok(Action::BaritoneBuild { file, origin: Some([1, 64, 2]) }) if file == "house.schem"
-                ),
-            ),
-            (
-                BaritoneSection::Tasks,
-                matches!(
-                    menu.clone_for(BaritoneSection::Tasks).baritone_request(true),
-                    Ok(Action::Baritone(l)) if l == "resume"
-                ),
-            ),
-        ] {
-            assert!(check, "Start in {section:?}");
-        }
-        assert!(
-            menu.clone_for(BaritoneSection::Settings)
-                .baritone_request(true)
-                .is_err()
-        );
-        // There is no preview anywhere on the tab.
-        for section in BaritoneSection::ALL {
-            assert!(
-                menu.clone_for(section).baritone_request(false).is_err(),
-                "{section:?}"
-            );
-        }
-        // The keys are named on the home page.
-        let rows = menu.layout(&model, 360.0, 200.0);
-        assert!(rows.iter().any(|r| r.text.contains("KEYPAD 2")));
-        // They belong to the tab used last: Baritone, then Automation, then Baritone again.
-        let mut menu = Menu::default();
-        assert!(!menu.keys_scope_is_baritone_tab());
-        menu.activate(&model, 200.0, Control::Tab(Tab::Baritone));
-        assert!(menu.keys_scope_is_baritone_tab());
-        menu.tab = Tab::Waypoints;
-        assert!(menu.keys_scope_is_baritone_tab());
-        menu.activate(&model, 200.0, Control::Tab(Tab::Experimental));
-        assert!(!menu.keys_scope_is_baritone_tab());
-    }
-
-    #[test]
-    fn the_open_tab_and_its_pages_are_kept_and_put_back() {
-        let model = ViewModel {
-            experiments_accepted: true,
-            ..ViewModel::default()
-        };
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Mining,
-            experimental_section: ExperimentalSection::Baritone,
-            helper_category: HelperCategory::Controls,
-            baritone_mode: BaritoneMode::Drain,
-            farm_section: FarmSection::Chests,
-            settings_section: 3,
-            chat_section: ChatSection::Spam,
-            claims_section: ClaimsSection::Colours,
-            party_filter: PartyFilter::Important,
-            trading_group: 2,
-            ..Menu::default()
-        };
-        menu.baritone_section_page = BaritoneSection::Mining.page();
-        let kept = menu.view_state();
-        // A fresh menu (the next opening, or the next session) shows the same.
-        let mut fresh = Menu::default();
-        fresh.restore_view(&kept);
-        assert_eq!(fresh.view_state(), kept);
-        assert_eq!(fresh.tab, Tab::Baritone);
-        assert_eq!(fresh.baritone_section, BaritoneSection::Mining);
-        assert_eq!(fresh.farm_section, FarmSection::Chests);
-        assert_eq!(fresh.chat_section, ChatSection::Spam);
-        assert!(fresh.keys_scope_is_baritone_tab());
-        // Reopening carries it over like the settings.
-        let mut next = Menu::default();
-        next.keep_baritone(&menu);
-        assert_eq!(next.view_state(), kept);
-        // Every tab survives the round trip.
-        for tab in [
-            Tab::Waypoints,
-            Tab::Party,
-            Tab::Claims,
-            Tab::Chat,
-            Tab::Experimental,
-            Tab::Baritone,
-            Tab::Trading,
-            Tab::Settings,
-        ] {
-            let menu = Menu {
-                tab,
-                ..Menu::default()
-            };
-            let mut back = Menu::default();
-            back.restore_view(&menu.view_state());
-            assert_eq!(back.tab, tab);
-        }
-        // Junk is ignored and leaves what was there.
-        let mut menu = Menu::default();
-        menu.restore_view("tab=nowhere;bs=;set=999;chat=x;;=;novalue;fs=chests;claims=9");
-        assert_eq!(menu.tab, Tab::Waypoints);
-        assert_eq!(menu.farm_section, FarmSection::Chests);
-        assert_eq!(menu.settings_section, Menu::default().settings_section);
-        menu.restore_view("");
-        // A tab that needs the experiments consent is not shown without it.
-        let mut menu = Menu::default();
-        menu.restore_view("tab=baritone");
-        menu.reconcile(&ViewModel::default(), &ViewModel::default(), 200.0);
-        assert_eq!(menu.tab, Tab::Waypoints);
-        let mut menu = Menu::default();
-        menu.restore_view("tab=baritone");
-        menu.reconcile(&ViewModel::default(), &model, 200.0);
-        assert_eq!(menu.tab, Tab::Baritone);
     }
 
     #[test]
@@ -10499,671 +7514,6 @@ mod tests {
         assert!(has(&model, Control::SchematicVerifyReport));
         assert!(has(&model, Control::SchematicSelect(SelectionEdit::NewBox)));
         assert!(has(&model, Control::SchematicSelect(SelectionEdit::Clear)));
-    }
-    #[test]
-    fn the_elytra_switch_makes_go_and_start_fly_to_the_place_or_the_waypoint() {
-        let model = ViewModel {
-            navigation_waypoints: vec![WaypointRow {
-                id: 7,
-                name: "Base".into(),
-                detail: String::new(),
-                color: 0,
-            }],
-            navigation_players: vec![(5, "Alex".into())],
-            ..ViewModel::default()
-        };
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Navigation,
-            ..Menu::default()
-        };
-        (menu.navigation_x, menu.navigation_y, menu.navigation_z) =
-            ("100.5".into(), "70".into(), "-300".into());
-        // Off: Start walks.
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::Baritone(_))
-        ));
-        // The switch itself starts nothing and turns on.
-        assert!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Elytra))
-                .is_none()
-        );
-        assert!(menu.navigation_elytra);
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::BaritoneElytra([100, 70, -300]))
-        ));
-        assert!(matches!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Goto)),
-            Some(Action::BaritoneElytra([100, 70, -300]))
-        ));
-        menu.activate(&model, 200.0, Control::NavigationWaypointChoice(0));
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::BaritoneElytraWaypoint(7))
-        ));
-        menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Elytra));
-        assert!(!menu.navigation_elytra);
-    }
-
-    #[test]
-    fn baritone_buttons_build_commands_only_from_valid_input() {
-        let model = ViewModel::default();
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            ..Menu::default()
-        };
-        // No input yet: Goto and Mine start nothing, the rest are fixed commands.
-        assert_eq!(menu.baritone_line(BaritoneCmd::Goto), None);
-        assert_eq!(menu.baritone_line(BaritoneCmd::Mine), None);
-        for (cmd, line) in [
-            (BaritoneCmd::Farm, "farm"),
-            (BaritoneCmd::Explore, "explore"),
-            (BaritoneCmd::Follow, "follow players"),
-            (BaritoneCmd::Come, "come"),
-            (BaritoneCmd::Pause, "pause"),
-            (BaritoneCmd::Resume, "resume"),
-            (BaritoneCmd::Cancel, "cancel"),
-        ] {
-            assert_eq!(menu.baritone_line(cmd).as_deref(), Some(line));
-            assert!(matches!(
-                menu.activate(&model, 200.0, Control::BaritoneCmd(cmd)),
-                Some(Action::Baritone(l)) if l == line
-            ));
-        }
-        (menu.navigation_x, menu.navigation_y, menu.navigation_z) =
-            ("-0.2".into(), "64".into(), "120".into());
-        assert_eq!(
-            menu.baritone_line(BaritoneCmd::Goto).as_deref(),
-            Some("goto -1 64 120")
-        );
-        menu.navigation_y = "x".into();
-        assert_eq!(menu.baritone_line(BaritoneCmd::Goto), None);
-        menu.baritone_mine_cache = vec![
-            "minecraft:diamond_ore".into(),
-            "minecraft:ancient_debris".into(),
-        ];
-        assert_eq!(
-            menu.baritone_line(BaritoneCmd::Mine).as_deref(),
-            Some("mine diamond_ore ancient_debris")
-        );
-        // The block field takes names only: no '#', no ';', no control characters.
-        menu.baritone_block.clear();
-        menu.focus = Some(Field::BaritoneBlock);
-        for c in "iron_ore#;\n x".chars() {
-            menu.character(c);
-        }
-        assert_eq!(menu.baritone_block, "iron_ore x");
-        // Every section has its controls on the tab, inside it, at compact and wide sizes.
-        for (section, controls) in [
-            (
-                BaritoneSection::Tasks,
-                vec![
-                    Control::BaritoneEnable,
-                    Control::BaritoneCmd(BaritoneCmd::Come),
-                ],
-            ),
-            (
-                BaritoneSection::Navigation,
-                vec![
-                    Control::Field(Field::NavigationX),
-                    Control::BaritoneCmd(BaritoneCmd::Goto),
-                    Control::BaritoneCmd(BaritoneCmd::Elytra),
-                ],
-            ),
-            (
-                BaritoneSection::Mining,
-                vec![
-                    Control::Field(Field::BaritoneBlock),
-                    Control::BaritoneCmd(BaritoneCmd::Mine),
-                ],
-            ),
-            (
-                BaritoneSection::Tunnel,
-                vec![
-                    Control::ConstructLength,
-                    Control::ConstructFloor,
-                    Control::BaritoneCmd(BaritoneCmd::Tunnel),
-                ],
-            ),
-            (
-                BaritoneSection::Bridge,
-                vec![
-                    Control::ConstructLength,
-                    Control::BaritoneCmd(BaritoneCmd::Bridge),
-                ],
-            ),
-            (
-                BaritoneSection::Build,
-                vec![
-                    Control::BaritoneFile(true),
-                    Control::BaritoneCmd(BaritoneCmd::Build),
-                ],
-            ),
-        ] {
-            menu.baritone_section = section;
-            for (width, height) in [(360.0, 200.0), (800.0, 500.0)] {
-                menu.navigation_menu = false;
-                let rows = menu.layout(&model, width, height);
-                for control in &controls {
-                    let r = rows.iter().find(|r| r.control == Some(*control));
-                    let r = r.unwrap_or_else(|| panic!("{control:?} missing at {width}"));
-                    assert!(r.rect[2] > 20.0 && r.rect[0] + r.rect[2] <= width + 1.0);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn the_baritone_section_selector_pages_and_reaches_every_section() {
-        let model = ViewModel::default();
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            ..Menu::default()
-        };
-        // Every section is on exactly one page, and the page buttons wrap around.
-        let on_screen = |menu: &Menu| -> Vec<BaritoneSection> {
-            menu.layout(&model, 360.0, 200.0)
-                .iter()
-                .filter_map(|r| match r.control {
-                    Some(Control::BaritoneSection(s)) => Some(s),
-                    _ => None,
-                })
-                .collect()
-        };
-        let mut seen = Vec::new();
-        for _ in 0..BaritoneSection::PAGES {
-            let page = on_screen(&menu);
-            assert!(!page.is_empty() && page.len() <= BaritoneSection::PER_PAGE);
-            seen.extend(page);
-            assert!(
-                menu.activate(&model, 200.0, Control::BaritoneSectionPage(true))
-                    .is_none()
-            );
-        }
-        seen.sort_by_key(|s| BaritoneSection::ALL.iter().position(|a| a == s));
-        assert_eq!(seen, BaritoneSection::ALL.to_vec());
-        // Back to where it began, and backwards from the first page lands on the last.
-        assert_eq!(menu.baritone_section_page, 0);
-        menu.activate(&model, 200.0, Control::BaritoneSectionPage(false));
-        assert_eq!(menu.baritone_section_page, BaritoneSection::PAGES - 1);
-        // Choosing a section on screen selects it and keeps its page.
-        let last = *on_screen(&menu).last().unwrap();
-        menu.activate(&model, 200.0, Control::BaritoneSection(last));
-        assert_eq!(menu.baritone_section, last);
-        assert_eq!(menu.baritone_section_page, last.page());
-        // Every label exists in both languages.
-        for s in BaritoneSection::ALL {
-            assert!(
-                !s.label(Language::Russian).is_empty() && s.label(Language::English).is_ascii()
-            );
-        }
-    }
-
-    #[test]
-    fn baritone_tunnel_and_build_start_only_from_valid_input() {
-        let mut model = ViewModel::default();
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            ..Menu::default()
-        };
-        // Build: needs a file; X Y Z all empty means "here", all valid means there, a half
-        // typed origin or a file name with a space starts nothing.
-        assert!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Build))
-                .is_none()
-        );
-        model.schematic_files = vec!["house.schem".into(), "a b.schem".into()];
-        assert!(matches!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Build)),
-            Some(Action::BaritoneBuild { file, origin: None }) if file == "house.schem"
-        ));
-        (menu.navigation_x, menu.navigation_y, menu.navigation_z) =
-            ("1".into(), "64".into(), "-3".into());
-        assert!(matches!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Build)),
-            Some(Action::BaritoneBuild {
-                origin: Some([1, 64, -3]),
-                ..
-            })
-        ));
-        menu.navigation_z.clear();
-        assert!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Build))
-                .is_none()
-        );
-        // The file buttons wrap around and the second name (with a space) is refused.
-        menu.navigation_x.clear();
-        menu.navigation_y.clear();
-        assert!(
-            menu.activate(&model, 200.0, Control::BaritoneFile(true))
-                .is_none()
-        );
-        assert_eq!(menu.baritone_file, 1);
-        assert!(
-            menu.activate(&model, 200.0, Control::BaritoneCmd(BaritoneCmd::Build))
-                .is_none()
-        );
-        menu.activate(&model, 200.0, Control::BaritoneFile(true));
-        assert_eq!(menu.baritone_file, 0);
-        menu.activate(&model, 200.0, Control::BaritoneFile(false));
-        assert_eq!(menu.baritone_file, 1);
-    }
-
-    #[test]
-    fn baritone_settings_toggle_step_and_wait_for_the_port() {
-        use super::super::claim_borders_baritone_walk::{Kind, SETTINGS};
-        let mut model = ViewModel::default();
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Settings,
-            ..Menu::default()
-        };
-        // The port is off: nothing to read, so nothing to change.
-        assert!(
-            menu.activate(&model, 200.0, Control::BaritoneSetting(0, true))
-                .is_none()
-        );
-        model.baritone.values = SETTINGS
-            .iter()
-            .map(|s| match s.kind {
-                Kind::Flag => 1,
-                Kind::Int { .. } => 3,
-            })
-            .collect();
-        assert!(matches!(
-            menu.activate(&model, 200.0, Control::BaritoneSetting(0, true)),
-            Some(Action::BaritoneSetting(0, 0))
-        ));
-        let int = SETTINGS
-            .iter()
-            .position(|s| matches!(s.kind, Kind::Int { .. }))
-            .unwrap();
-        assert!(matches!(
-            menu.activate(&model, 200.0, Control::BaritoneSetting(int, true)),
-            Some(Action::BaritoneSetting(i, 4)) if i == int
-        ));
-        // Already at the lower bound.
-        assert!(matches!(
-            menu.activate(&model, 200.0, Control::BaritoneSetting(int, false)),
-            Some(Action::BaritoneSetting(i, 3)) if i == int
-        ));
-        assert!(
-            menu.activate(&model, 200.0, Control::BaritoneSetting(99, true))
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn baritone_sections_fit_every_window_and_show_the_status() {
-        use super::super::claim_borders_baritone_walk::SETTINGS;
-        let mut model = ViewModel {
-            baritone_enabled: true,
-            schematic_files: vec!["house.schem".into()],
-            ..ViewModel::default()
-        };
-        model.baritone.values = vec![0; SETTINGS.len()];
-        model.baritone.process = Some("Mining".into());
-        model.baritone.goal = Some(400.0);
-        for language in [Language::Russian, Language::English] {
-            for section in BaritoneSection::ALL {
-                for (width, height) in [(360.0, 200.0), (800.0, 500.0)] {
-                    let menu = Menu {
-                        tab: Tab::Baritone,
-                        language,
-                        baritone_section: section,
-                        ..Menu::default()
-                    };
-                    let rows = menu.layout(&model, width, height);
-                    let status = rows
-                        .iter()
-                        .find(|r| r.text.starts_with("Mining ·"))
-                        .expect("the status line");
-                    let controls: Vec<_> = rows
-                        .iter()
-                        .filter(|r| r.control.is_some() && r.rect[1] > 50.0)
-                        .collect();
-                    assert!(!controls.is_empty());
-                    let overlaps = |a: [f32; 4], b: [f32; 4]| {
-                        a[0] < b[0] + b[2]
-                            && b[0] < a[0] + a[2]
-                            && a[1] < b[1] + b[3]
-                            && b[1] < a[1] + a[3]
-                    };
-                    for r in &rows {
-                        if r.rect[2] <= 0.0 || r.rect[1] < 50.0 {
-                            continue;
-                        }
-                        // The tab and language buttons of the frame share the foot's row.
-                        if matches!(
-                            r.control,
-                            Some(Control::Tab(_) | Control::Language | Control::Close)
-                        ) {
-                            assert!(
-                                !overlaps(r.rect, status.rect),
-                                "{section:?} {width}x{height}: {} meets the status",
-                                r.text
-                            );
-                            continue;
-                        }
-                        assert!(r.rect[0] >= -1.0 && r.rect[0] + r.rect[2] <= width + 1.0);
-                        // Nothing under the status line, and no control over it.
-                        if r.control.is_some() && r.rect[1] > 50.0 {
-                            assert!(
-                                r.rect[1] + r.rect[3] <= status.rect[1] + 1.0,
-                                "{section:?} {width}x{height}: {} overlaps the status",
-                                r.text
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        // Off: the foot says so instead of showing a stale task.
-        let menu = Menu {
-            tab: Tab::Baritone,
-            language: Language::English,
-            ..Menu::default()
-        };
-        assert!(
-            menu.layout(&ViewModel::default(), 800.0, 500.0)
-                .iter()
-                .any(|r| r.text == "Baritone is off")
-        );
-    }
-
-    #[test]
-    fn navigation_validates_coordinates_from_three_fields() {
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Navigation,
-            navigation_x: "-0.2".into(),
-            navigation_y: "64".into(),
-            navigation_z: "120".into(),
-            ..Menu::default()
-        };
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::Baritone(line)) if line == "goto -1 64 120"
-        ));
-        // There is no preview on the Baritone tab.
-        assert!(menu.baritone_request(false).is_err());
-        for (x, y, z) in [
-            ("", "64", "1"),
-            ("1", "", "1"),
-            ("1", "64", ""),
-            ("NaN", "64", "1"),
-            ("1", "64", "inf"),
-            ("30000001", "64", "0"),
-            ("1 2", "64", "0"),
-        ] {
-            menu.navigation_x = x.into();
-            menu.navigation_y = y.into();
-            menu.navigation_z = z.into();
-            assert!(menu.baritone_request(true).is_err(), "{x} {y} {z}");
-        }
-    }
-
-    #[test]
-    fn pasted_coordinates_fill_all_three_fields() {
-        let mut menu = Menu {
-            tab: Tab::Experimental,
-            experimental_section: ExperimentalSection::Baritone,
-            ..Menu::default()
-        };
-        menu.focus = Some(Field::NavigationX);
-        menu.paste("120 64 -350");
-        assert_eq!(menu.navigation_x, "120");
-        assert_eq!(menu.navigation_y, "64");
-        assert_eq!(menu.navigation_z, "-350");
-    }
-
-    #[test]
-    fn navigation_waypoint_selection_and_manual_edit_are_separate_targets() {
-        let model = ViewModel {
-            experiments_accepted: true,
-            navigation_waypoints: vec![WaypointRow {
-                id: 41,
-                name: "Home".into(),
-                detail: String::new(),
-                color: 0,
-            }],
-            ..ViewModel::default()
-        };
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Navigation,
-            ..Menu::default()
-        };
-        assert!(
-            menu.activate(&model, 200.0, Control::NavigationWaypoint)
-                .is_none()
-        );
-        assert_eq!(menu.navigation_waypoint, None);
-        menu.activate(&model, 200.0, Control::NavigationWaypointChoice(0));
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::BaritoneWaypoint(41))
-        ));
-        menu.focus = Some(Field::NavigationX);
-        menu.character('1');
-        assert_eq!(menu.navigation_waypoint, None);
-        assert_eq!(menu.navigation_x, "1");
-    }
-
-    #[test]
-    fn navigation_controls_fit_both_languages_in_compact_panels() {
-        for language in [Language::Russian, Language::English] {
-            let menu = Menu {
-                tab: Tab::Baritone,
-                baritone_section: BaritoneSection::Navigation,
-                language,
-                ..Menu::default()
-            };
-            let mut model = ViewModel {
-                baritone_enabled: true,
-                ..ViewModel::default()
-            };
-            model.baritone.process = Some("Navigation status".into());
-            for height in [200.0, 216.0, 300.0, 500.0] {
-                let rows = menu.layout(&model, 360.0, height);
-                let controls: Vec<_> = rows
-                    .iter()
-                    .filter(|w| {
-                        matches!(
-                            w.control,
-                            Some(
-                                Control::Field(
-                                    Field::NavigationX | Field::NavigationY | Field::NavigationZ
-                                ) | Control::NavigationWaypoint
-                                    | Control::NavigationPlayer
-                            )
-                        )
-                    })
-                    .collect();
-                assert_eq!(controls.len(), 5);
-                let status = rows
-                    .iter()
-                    .find(|w| w.text.starts_with("Navigation status ·"))
-                    .unwrap();
-                for (i, a) in controls.iter().enumerate() {
-                    assert!(a.rect[1] + a.rect[3] <= status.rect[1]);
-                    for b in controls.iter().skip(i + 1) {
-                        assert!(
-                            a.rect[0] + a.rect[2] <= b.rect[0]
-                                || b.rect[0] + b.rect[2] <= a.rect[0]
-                                || a.rect[1] + a.rect[3] <= b.rect[1]
-                                || b.rect[1] + b.rect[3] <= a.rect[1]
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn navigation_follow_selection_is_by_uuid_and_coordinate_edits_clear_it() {
-        let model = ViewModel {
-            experiments_accepted: true,
-            navigation_players: vec![(71, "Alice".into()), (82, "Bob".into())],
-            ..ViewModel::default()
-        };
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Navigation,
-            navigation_waypoint: Some(7),
-            ..Menu::default()
-        };
-        menu.activate(&model, 200.0, Control::NavigationPlayer);
-        assert_eq!(menu.navigation_choices, Some(true));
-        menu.activate(&model, 200.0, Control::NavigationPlayerChoice(0));
-        assert_eq!(menu.navigation_waypoint, None);
-        assert_eq!(menu.navigation_player, Some(71));
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::Baritone(line)) if line == "follow player Alice"
-        ));
-        menu.activate(&model, 200.0, Control::NavigationPlayer);
-        menu.activate(&model, 200.0, Control::NavigationPlayerChoice(1));
-        assert_eq!(menu.navigation_player, Some(82));
-        assert_eq!(menu.navigation_player_name.as_deref(), Some("Bob"));
-        menu.focus = Some(Field::NavigationY);
-        menu.character('2');
-        assert_eq!(menu.navigation_player, None);
-        assert_eq!(menu.navigation_player_name, None);
-        assert_eq!(menu.navigation_y, "2");
-    }
-
-    #[test]
-    fn navigation_snapshot_reconciles_removed_targets_and_shrunk_pages() {
-        let old = ViewModel {
-            navigation_players: (0..18).map(|i| (100 + i, format!("Player{i}"))).collect(),
-            ..ViewModel::default()
-        };
-        let next = ViewModel {
-            navigation_players: vec![(101, "Player1".into())],
-            ..ViewModel::default()
-        };
-        let mut menu = Menu {
-            navigation_player: Some(117),
-            navigation_choices: Some(true),
-            navigation_choices_page: 2,
-            ..Menu::default()
-        };
-        menu.reconcile(&old, &next, 200.0);
-        assert_eq!(menu.navigation_player, None);
-        assert_eq!(menu.navigation_choices_page, 0);
-        menu.navigation_player = Some(101);
-        menu.reconcile(&next, &next, 200.0);
-        assert_eq!(menu.navigation_player, Some(101));
-    }
-
-    #[test]
-    fn vanished_navigation_target_never_falls_back_to_old_coordinates() {
-        for language in [Language::Russian, Language::English] {
-            for player in [false, true] {
-                let mut menu = Menu {
-                    language,
-                    tab: Tab::Baritone,
-                    baritone_section: BaritoneSection::Navigation,
-                    navigation_player: player.then_some(117),
-                    navigation_player_name: player.then(|| "Gone".to_owned()),
-                    navigation_waypoint: (!player).then_some(41),
-                    navigation_x: "120".into(),
-                    navigation_y: "64".into(),
-                    navigation_z: "-350".into(),
-                    ..Menu::default()
-                };
-                let next = ViewModel {
-                    language,
-                    experiments_accepted: true,
-                    ..ViewModel::default()
-                };
-                menu.reconcile(&ViewModel::default(), &next, 200.0);
-                assert!(menu.navigation_x.is_empty() && menu.navigation_z.is_empty());
-                assert!(!menu.notice.is_empty());
-                assert!(menu.baritone_request(true).is_err());
-            }
-        }
-    }
-
-    #[test]
-    fn empty_navigation_dropdown_shows_non_actionable_placeholder() {
-        let model = ViewModel::default();
-        let menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Navigation,
-            navigation_choices: Some(true),
-            ..Menu::default()
-        };
-        let widgets = menu.layout(&model, 800.0, 480.0);
-        assert!(widgets.iter().any(|w| {
-            w.control == Some(Control::NavigationChoicesPage(0))
-                && (w.text.contains("No available targets")
-                    || w.text.contains("Нет доступных целей"))
-        }));
-    }
-
-    #[test]
-    fn navigation_dropdown_escape_closes_popup_before_screen() {
-        let model = ViewModel::default();
-        let mut menu = Menu::default();
-        menu.activate(&model, 200.0, Control::NavigationWaypoint);
-        assert_eq!(menu.navigation_choices, Some(false));
-        assert!(menu.key("key.keyboard.escape", 0));
-        assert_eq!(menu.navigation_choices, None);
-        assert!(!menu.key("key.keyboard.escape", 0));
-    }
-
-    #[test]
-    fn navigation_dropdown_mouse_wheel_pages_without_changing_main_menu() {
-        let model = ViewModel {
-            navigation_waypoints: (0..18)
-                .map(|id| WaypointRow {
-                    id,
-                    name: format!("Waypoint{id}"),
-                    detail: String::new(),
-                    color: 0,
-                })
-                .collect(),
-            ..ViewModel::default()
-        };
-        let mut menu = Menu {
-            tab: Tab::Baritone,
-            baritone_section: BaritoneSection::Navigation,
-            ..Menu::default()
-        };
-        menu.activate(&model, 200.0, Control::NavigationWaypoint);
-        menu.scroll(&model, 200.0, -1.0);
-        assert_eq!(menu.navigation_choices_page, 1);
-        menu.scroll(&model, 200.0, 1.0);
-        assert_eq!(menu.navigation_choices_page, 0);
-        menu.scroll(&model, 200.0, f64::NAN);
-        assert_eq!(menu.navigation_choices_page, 0);
-        menu.activate(&model, 200.0, Control::NavigationChoicesPage(-1));
-        assert_eq!(menu.navigation_choices_page, 2);
-        menu.activate(&model, 200.0, Control::NavigationWaypointChoice(17));
-        assert_eq!(menu.navigation_waypoint, Some(17));
-        assert_eq!(menu.navigation_choices, None);
-    }
-
-    #[test]
-    fn navigation_dropdown_pagination_selects_absolute_player_id() {
-        let model = ViewModel {
-            navigation_players: (0..19).map(|i| (100 + i, format!("Player{i}"))).collect(),
-            ..ViewModel::default()
-        };
-        let mut menu = Menu::default();
-        menu.activate(&model, 200.0, Control::NavigationPlayer);
-        menu.activate(&model, 200.0, Control::NavigationChoicesPage(1));
-        assert_eq!(menu.navigation_choices_page, 1);
-        menu.activate(&model, 200.0, Control::NavigationPlayerChoice(9));
-        assert_eq!(menu.navigation_player, Some(109));
-        assert_eq!(menu.navigation_choices, None);
-        menu.activate(&model, 200.0, Control::NavigationPlayer);
-        menu.activate(&model, 200.0, Control::NavigationChoicesPage(-1));
-        assert_eq!(menu.navigation_choices_page, 2);
     }
 
     use super::*;
@@ -11245,15 +7595,14 @@ mod tests {
         }
     }
     #[test]
-    fn relay_setup_fits_minimum_gui_and_masks_token() {
+    fn managed_relay_status_fits_minimum_gui_without_text_inputs() {
         let model = ViewModel {
-            relay_token_present: true,
+            relay: "Connecting to WebSocket relay…".into(),
             ..ViewModel::default()
         };
         let menu = Menu {
             tab: Tab::Party,
             relay_setup: true,
-            access_token: "never-display-this-secret".into(),
             ..Menu::default()
         };
         let widgets = menu.layout(&model, 320.0, 240.0);
@@ -11264,14 +7613,19 @@ mod tests {
                     && w.rect[0] + w.rect[2] <= 320.0
                     && w.rect[1] + w.rect[3] <= 240.0
             );
-            assert!(!w.text.contains("never-display"));
+            assert!(!matches!(w.control, Some(Control::Field(_))));
         }
-        let token = widgets
-            .iter()
-            .find(|w| w.control == Some(Control::Field(Field::RelayToken)))
-            .unwrap();
-        assert_eq!(token.text, "*".repeat(menu.access_token.len()));
-        assert!(!format!("{model:?}").contains("never-display"));
+        assert!(widgets.iter().any(|w| w.text == model.relay));
+        assert!(
+            widgets
+                .iter()
+                .any(|w| w.control == Some(Control::RelayConnect))
+        );
+        assert!(
+            widgets
+                .iter()
+                .any(|w| w.control == Some(Control::ToggleAutoRelay))
+        );
     }
     #[test]
     fn selecting_an_invitation_does_not_accept_until_explicit_click() {
@@ -11328,13 +7682,13 @@ mod tests {
         );
     }
     #[test]
-    fn relay_save_and_navigation_never_connect_automatically() {
+    fn relay_navigation_does_not_retry_until_explicit_click() {
         let old = ViewModel {
-            relay_url: "wss://relay.example/ws".into(),
+            relay: "Disconnected".into(),
             ..ViewModel::default()
         };
         let next = ViewModel {
-            relay_url: "wss://other.example/ws".into(),
+            relay: "Connecting".into(),
             ..ViewModel::default()
         };
         let mut menu = Menu {
@@ -11342,32 +7696,35 @@ mod tests {
             ..Menu::default()
         };
         assert_eq!(menu.activate(&old, 240.0, Control::RelaySetup), None);
-        assert_eq!(menu.relay_url, old.relay_url);
-        menu.relay_url = "wss://edited.example/ws".into();
         menu.reconcile(&old, &next, 240.0);
-        assert_eq!(menu.relay_url, "wss://edited.example/ws");
-        assert_eq!(
-            menu.activate(&next, 240.0, Control::RelaySave),
-            Some(Action::ConfigureRelay {
-                url: menu.relay_url.clone(),
-                access_token: None
-            })
-        );
-        menu.access_token = "secret".into();
-        assert!(
-            matches!(menu.activate(&next,240.0,Control::RelaySave),Some(Action::ConfigureRelay{access_token:Some(token),..}) if token=="secret")
-        );
-        assert!(menu.access_token.is_empty());
-        menu.access_token = "unsaved-secret".into();
+        assert!(menu.key("key.keyboard.tab", 0));
+        assert!(menu.focus.is_none());
         assert_eq!(
             menu.activate(&next, 240.0, Control::Tab(Tab::Waypoints)),
             None
         );
-        assert!(menu.access_token.is_empty());
         assert_eq!(
             menu.activate(&next, 240.0, Control::RelayConnect),
             Some(Action::RelayConnect)
         );
+    }
+
+    #[test]
+    fn network_status_has_no_text_focus_and_does_not_block_schematic_fields() {
+        let model = ViewModel {
+            experiments_accepted: true,
+            ..ViewModel::default()
+        };
+        let mut menu = Menu {
+            tab: Tab::Settings,
+            settings_section: 1,
+            ..Menu::default()
+        };
+        assert!(menu.key("key.keyboard.tab", 0));
+        assert!(menu.focus.is_none());
+        let _ = menu.activate(&model, 240.0, Control::Tab(Tab::Schematics));
+        assert!(menu.key("key.keyboard.tab", 0));
+        assert_eq!(menu.focus, Some(Field::SchematicOrigin));
     }
     #[test]
     fn users_are_invited_by_selection_without_exposing_codes() {
@@ -11401,23 +7758,13 @@ mod tests {
         assert_eq!(menu.activate(&model, 240.0, Control::Invite), None);
     }
     #[test]
-    fn pasted_code_is_bounded_and_token_debug_is_redacted() {
+    fn pasted_code_is_bounded() {
         let mut menu = Menu {
             focus: Some(Field::PeerCode),
             ..Menu::default()
         };
         menu.paste("ABCDEF0123456789abcdef01NOT_HEX_extra");
         assert_eq!(menu.peer_code, "ABCDEF0123456789abcdef01");
-        menu.focus = Some(Field::RelayToken);
-        menu.paste(&"s".repeat(2000));
-        assert_eq!(menu.access_token.len(), 1024);
-        let action = Action::ConfigureRelay {
-            url: "wss://relay.example".into(),
-            access_token: Some("neverlogsecret".into()),
-        };
-        let debug = format!("{action:?}");
-        assert!(!debug.contains("neverlogsecret"));
-        assert!(debug.contains("[REDACTED]"));
     }
     #[test]
     fn unicode_backspace_is_safe_and_bounded() {
@@ -11765,8 +8112,6 @@ mod tests {
             Field::Name,
             Field::Color,
             Field::PeerCode,
-            Field::RelayUrl,
-            Field::RelayToken,
             Field::OwnClaimColor,
             Field::FriendClaimColor,
             Field::PriorityName,
@@ -12138,7 +8483,7 @@ mod tests {
         ] {
             for helpers_on in [false, true] {
                 let model = ViewModel {
-                    helpers: [helpers_on; 6],
+                    helpers: [helpers_on; 4],
                     auto_eat: helpers_on,
                     ..Default::default()
                 };
@@ -12208,130 +8553,50 @@ mod tests {
         assert_eq!(rail_width(640.0, RAIL_MIN_HEIGHT - 1.0), 0.0);
         assert_eq!(rail_width(640.0, RAIL_MIN_HEIGHT), RAIL_WIDTH);
     }
+
     #[test]
-    fn action_keys_reach_the_baritone_tab_unless_a_field_is_being_edited() {
+    fn retired_view_preferences_fall_back_without_resetting_surviving_pages() {
         let mut menu = Menu::default();
-        assert!(!menu.baritone_keys_active());
-        menu.tab = Tab::Experimental;
-        menu.experimental_section = ExperimentalSection::Baritone;
-        assert!(menu.baritone_keys_active());
-        menu.focus = Some(Field::NavigationX);
-        assert!(!menu.baritone_keys_active());
-        menu.focus = None;
-        menu.experiments_prompt = true;
-        assert!(!menu.baritone_keys_active());
+        menu.restore_view("tab=baritone;bs=mining;exp=automation;hc=controls;chat=3;set=2");
+        assert_eq!(menu.tab, Tab::Party);
+        assert_eq!(menu.experimental_section, ExperimentalSection::Ores);
+        assert_eq!(menu.helper_category, HelperCategory::AutoClick);
+        assert_eq!(menu.chat_section, ChatSection::DeepL);
+        assert_eq!(menu.settings_section, 2);
+        let mut restored = Menu::default();
+        restored.restore_view(&menu.view_state());
+        assert_eq!(restored.view_state(), menu.view_state());
     }
+
     #[test]
-    fn farming_and_schematic_actions_validate_and_fit() {
-        let mut model = ViewModel {
-            experiments_accepted: true,
-            schematic_files: vec!["demo.schem".into(), "demo.litematic".into()],
-            ..Default::default()
-        };
-        let mut menu = Menu {
-            tab: Tab::Experimental,
-            experimental_section: ExperimentalSection::Baritone,
-            ..Default::default()
-        };
-        menu.baritone_mode = BaritoneMode::Farm;
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::Navigate {
-                goal: super::super::claim_borders_navigation::Goal::Farm(_),
-                running: true
-            })
-        ));
-        menu.baritone_mode = BaritoneMode::Drain;
-        assert!(matches!(
-            menu.baritone_request(true),
-            Ok(Action::BaritoneDrain(c)) if c.radius == 6
-        ));
-        // There is no preview: the port draws its own path.
-        assert!(menu.baritone_request(false).is_err());
-        menu.activate(&model, 200.0, Control::DrainRadius);
-        assert_eq!(menu.drain_radius, 9);
-        menu.activate(&model, 200.0, Control::DrainPattern);
-        assert_eq!(
-            menu.drain_pattern,
-            super::super::claim_borders_draining::Pattern::Lines
-        );
-        menu.activate(&model, 200.0, Control::DrainSpacing);
-        assert_eq!(menu.drain_spacing, 5);
-        menu.drain_pattern = super::super::claim_borders_draining::Pattern::Fill;
-        menu.drain_spacing = 4;
-        for _ in 0..3 {
-            menu.activate(&model, 200.0, Control::DrainRadius);
-        }
-        assert_eq!(menu.drain_radius, 6);
-        menu.tab = Tab::Schematics;
-        menu.activate(&model, 200.0, Control::SchematicChoice(0));
-        assert_eq!(menu.schematic_file.as_deref(), Some("demo.schem"));
-        for value in ["", "1.5 64 0", "1 64", "NaN 64 0", "30000001 64 0"] {
-            menu.schematic_origin = value.into();
-            assert!(menu.baritone_request(true).is_err(), "{value}");
-        }
-        menu.schematic_origin = "-12 64 30".into();
-        menu.activate(&model, 200.0, Control::SchematicRotation);
-        assert!(matches!(
-            menu.baritone_request(false),
-            Ok(Action::LoadSchematic {
-                origin: [-12, 64, 30],
-                rotation: 1,
-                running: false,
-                ..
-            })
-        ));
-        for mode in [BaritoneMode::Farm, BaritoneMode::Drain] {
-            menu.baritone_mode = mode;
-            for height in [200.0, 216.0, 300.0, 500.0] {
-                let rows = menu.layout(&model, 360.0, height);
-                let controls = rows
-                    .iter()
-                    .filter(|w| {
-                        matches!(
-                            w.control,
-                            Some(
-                                Control::FarmCropPick(_)
-                                    | Control::FarmStorage(_)
-                                    | Control::FarmSafe
-                                    | Control::FarmBonemeal
-                                    | Control::FarmAutoSell
-                                    | Control::FarmLevels
-                                    | Control::FarmRadius
-                                    | Control::FarmPlotFarm(_)
-                                    | Control::FarmPlotShow(_)
-                                    | Control::FarmPlotRemove(_)
-                                    | Control::FarmReplant
-                                    | Control::DrainRadius
-                                    | Control::DrainPattern
-                                    | Control::DrainSpacing
-                                    | Control::SchematicRefresh
-                                    | Control::SchematicRotation
-                                    | Control::SchematicMaterials
-                                    | Control::SchematicFolder
-                                    | Control::BaritoneMode(_)
-                                    | Control::Field(Field::SchematicOrigin)
-                            )
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                for (i, a) in controls.iter().enumerate() {
-                    assert!(a.rect[1] + a.rect[3] <= height - 16.0);
-                    for b in controls.iter().skip(i + 1) {
-                        assert!(
-                            a.rect[0] + a.rect[2] <= b.rect[0]
-                                || b.rect[0] + b.rect[2] <= a.rect[0]
-                                || a.rect[1] + a.rect[3] <= b.rect[1]
-                                || b.rect[1] + b.rect[3] <= a.rect[1]
-                        );
-                    }
-                }
+    fn auto_click_is_the_only_control_helper_and_keeps_its_choices() {
+        for language in [Language::Russian, Language::English] {
+            // Switching a helper on asks for the experiments consent first; accepted here.
+            let model = ViewModel {
+                experiments_accepted: true,
+                ..ViewModel::default()
+            };
+            let mut menu = Menu {
+                tab: Tab::Helpers,
+                helper_category: HelperCategory::AutoClick,
+                language,
+                ..Menu::default()
+            };
+            assert!(matches!(
+                menu.activate(&model, 400.0, Control::Helper(Helper::AutoClick)),
+                Some(Action::SetHelper(Helper::AutoClick, true))
+            ));
+            for control in [
+                Control::Helper(Helper::AutoClick),
+                Control::AutoClickButton,
+                Control::AutoClickRate,
+            ] {
+                let rows = menu.layout(&model, 640.0, 416.0);
+                assert!(
+                    rows.iter().any(|w| w.control == Some(control)),
+                    "{control:?}"
+                );
             }
         }
-        menu.tab = Tab::Schematics;
-        menu.key("key.keyboard.tab", 0);
-        assert_eq!(menu.focus, Some(Field::SchematicOrigin));
-        model.experiments_accepted = false;
-        assert!(!model.experiments_accepted);
     }
 }

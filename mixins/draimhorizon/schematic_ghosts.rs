@@ -67,7 +67,7 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 fn key_of(game: &Game<'_>, list: &[(places::Placement, Arc<view::Shape>, bool)]) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
-    crate::game::claim_borders_navigation_view::scope(game).hash(&mut h);
+    crate::game::claim_borders_qol_input::scope(game).hash(&mut h);
     // The player's choice of layers: another choice builds the ghosts again.
     format!("{:?}", view::layers(game)).hash(&mut h);
     for (pl, shape, _) in list {

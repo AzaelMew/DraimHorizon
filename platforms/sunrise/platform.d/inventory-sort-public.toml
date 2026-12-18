@@ -1,0 +1,27 @@
+# Sort, fill, restock and transfer use public screen events and verified MenuRef pickup clicks.
+# Storage provenance comes from the Use interaction target and the opened menu kind.
+[injection.inventory-open]
+drop = true
+reason = "public screen init records storage provenance from the menu kind and the last Use target"
+
+[injection.inventory-entity]
+drop = true
+reason = "public interaction hook records chest minecart, hopper minecart and chest boat use"
+
+[injection.inventory-block]
+drop = true
+reason = "public interaction hook records the used storage block"
+
+[injection.inventory-tools-below-items]
+drop = true
+reason = "public screen render draws the inventory tool buttons and editor"
+
+[[rewrite]]
+pattern = '(?m)^([ \t]*)if crate::game::claim_borders_inventory_sort_view::[^\n]*\{\n(?:\1[ \t]+[^\n]*\n)*\1\}\n'
+replace = ''
+files = ["menu_render_hook.rs", "menu_scroll_hook.rs", "menu_char_hook.rs", "menu_key_hook.rs"]
+
+[[rewrite]]
+pattern = '(?m)^[ \t]*\(?(?:\|\| )?crate::game::claim_borders_inventory_sort_view::(?:release|mouse|frame|reset)\([^\n]*\n'
+replace = ''
+files = ["menu_mouse_release_hook.rs", "menu_mouse_press_hook.rs", "client.rs", "reset.rs"]

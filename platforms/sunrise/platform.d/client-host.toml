@@ -1,0 +1,7 @@
+[module_override.client-host]
+to_crate = true
+reason = "the lifecycle and relay session interface is shared with public ClientHost callbacks"
+
+[[rewrite]]
+pattern = 'crate::game::claim_borders_client_host'
+replace = 'mod_draimhorizon::client_host'

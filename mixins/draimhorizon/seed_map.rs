@@ -2,7 +2,6 @@
 use super::claim_borders_map::View;
 use claim_borders_relay_client::translation::Language;
 use serde_json::{Value, json};
-pub const SEED: i64 = -3292718948513116954;
 pub const DIMENSIONS: [&str; 3] = [
     "minecraft:overworld",
     "minecraft:the_nether",

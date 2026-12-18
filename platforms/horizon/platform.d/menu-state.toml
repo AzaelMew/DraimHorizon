@@ -1,0 +1,5 @@
+# Nightly separates inventory and menu acknowledgements. Stamp the active container only.
+[[rewrite]]
+pattern = 'r\.state_id\b'
+replace = 'r.state_id_for(self.remote_menu().0)'
+files = ["economy_menu_stamp.rs"]

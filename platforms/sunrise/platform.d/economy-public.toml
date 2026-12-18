@@ -1,0 +1,5 @@
+# The public callback replaces only vanilla-sidebar suppression. Native server_ui::sidebar
+# still owns custom card drawing until the independent social-hud port is complete.
+[injection.economy-hide-sidebar]
+drop = true
+reason = "public gui_layer_pre applies the shared sidebar suppression policy to the exact vanilla layer"

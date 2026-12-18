@@ -1,17 +1,6 @@
 # Where each injection's target lives in the pinned Sunrise tree (python tools/sunrise.py freeze).
 # Rules in platform.toml win over these.
 [target]
-bar-block_interact = "sunrise_client::game::remote::interaction_prediction::Game<'_>::remote_use_item_on"
-bar-chat = "sunrise_client::game::chat::Game<'_>::handle_chat_input"
-bar-click_escape = "sunrise_client::game::extras::sorting::Game<'_>::sort_key_press"
-bar-click_press = "sunrise_client::game::extras::sorting::Game<'_>::sort_mouse_press"
-bar-goal_beam = "sunrise_client::game::beacon::Game<'_>::beacon_geometry"
-bar-keys_after = "sunrise_client::game::fov::Game<'_>::tick_avatar"
-bar-keys_before = "sunrise_client::game::Game<'_>::sync_player_body"
-bar-keys_remote = "sunrise_client::game::remote::tick::Game<'_>::tick_remote"
-bar-keys_tick = "sunrise_client::game::Game<'_>::tick"
-bar-set_back = "sunrise_client::game::remote::sync::Game<'_>::remote_teleport"
-bar-suggest = "sunrise_client_render::chat::ChatScreen::update_command_info"
 chat-cards = "sunrise_client::game::chat::Game<'_>::draw_chat"
 chat-input-layout = "sunrise_client::game::chat::Game<'_>::draw_chat_screen"
 chat-nickname-completion = "sunrise_client::game::chat::Game<'_>::chat_key_code"
@@ -36,11 +25,11 @@ menu-mouse-false = "sunrise_client::game::native_hooks::base::Game<'_>::native_s
 menu-mouse-true = "sunrise_client::game::native_hooks::base::Game<'_>::native_screen_mouse_button_pressed_pre"
 menu-render = "sunrise_client::game::native_hooks::base::Game<'_>::native_screen_render_post"
 menu-scroll = "sunrise_client::game::native_hooks::base::Game<'_>::native_screen_mouse_scrolled_pre"
-mining-ack = "sunrise_client::game::remote::break_prediction::Game<'_>::end_predictions"
-mining-attack = "sunrise_client::game::remote::interaction_actions::Game<'_>::remote_handle_input"
-mining-attack-reset = "sunrise_client::game::remote::interaction_actions::Game<'_>::remote_handle_input"
+qol-input-before = "sunrise_client::game::remote::interaction_actions::Game<'_>::remote_handle_input"
+qol-input-after = "sunrise_client::game::remote::interaction_actions::Game<'_>::remote_handle_input"
 outgoing-translation = "sunrise_client::game::chat::Game<'_>::handle_chat_input"
-player-look = "sunrise_client::game::pointer_capture::Game<'_>::look_turn"
 render = "sunrise_client::game::debug_renderers::Game<'_>::debug_renderer_gizmos"
 server-tps-packets = "sunrise_client::game::entity_sections::Game<'_>::handle_packet"
 villager-trade-click = "sunrise_client::game::trading::Game<'_>::merchant_click"
+
+chat-nickname-suggestions = "sunrise_client_render::chat::ChatScreen::update_command_info"

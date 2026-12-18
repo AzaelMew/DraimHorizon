@@ -77,16 +77,60 @@ pub(super) fn targets(game: &Game<'_>) -> model::TranslationTargets {
     crate::game::claim_borders_chat_view::settings(game).translation
 }
 pub(super) fn intercept(game: &mut Game<'_>, text: &str) -> bool {
+    queue_input(game, text, false)
+}
+pub(super) fn team_submit(game: &mut Game<'_>, key: winit::keyboard::KeyCode) -> bool {
+    use winit::keyboard::KeyCode;
+    if !matches!(key, KeyCode::Enter | KeyCode::NumpadEnter)
+        || !game.native_on(claims::ID)
+        || !crate::game::claim_borders_chat_view::team_selected(game)
+        || (game.pvp_chat().search && game.pvp.chat_search)
+    {
+        return false;
+    }
+    let Some(text) = game
+        .ui
+        .chat_screen
+        .as_ref()
+        .map(|screen| horizon_client::chat::normalize_chat_message(screen.value()))
+    else {
+        return false;
+    };
+    if text.is_empty() || text.starts_with('/') {
+        return false;
+    }
+    if queue_input(game, &text, true) {
+        if game.ui.in_bed_chat && game.sleeping.is_some() {
+            game.begin_chat_screen("", false);
+        } else {
+            game.close_chat(crate::game::chat::ChatExit::Done);
+        }
+    }
+    true
+}
+fn queue_input(game: &mut Game<'_>, text: &str, team_tab: bool) -> bool {
     if !game.native_on(claims::ID) || game.remote.is_none() {
         return false;
     }
     let text = horizon_client::chat::normalize_chat_message(text);
-    if text.is_empty() || !game.chat_abilities().allows(&text) {
+    if text.is_empty() || (!team_tab && !game.chat_abilities().allows(&text)) {
         return false;
     }
-    // Commands go to the game untouched, except the text of a private message. A reply is
-    // bound to its recipient now, before translation delays it.
-    let (prefix, body) = if text.starts_with('/') {
+    let smp = crate::game::claim_borders_client::on_horizon(game);
+    if team_tab && (!smp || !game.chat_abilities().send_commands) {
+        game.native_chat(crate::game::claim_borders_chat_view::language(game).text(
+            "Командный чат сейчас недоступен.",
+            "Team chat is unavailable.",
+        ));
+        return true;
+    }
+    let (prefix, body) = if team_tab {
+        (model::TEAM_CHAT.to_owned(), text.as_str())
+    } else if let Some(body) = smp.then(|| model::team_body(&text)).flatten() {
+        (model::TEAM_CHAT.to_owned(), body)
+    } else if let Some(body) = smp.then(|| model::nearby_body(&text)).flatten() {
+        (model::NEARBY_CHAT.to_owned(), body)
+    } else if text.starts_with('/') {
         let Some((prefix, body)) = model::whisper(&text) else {
             return false;
         };
@@ -112,7 +156,7 @@ pub(super) fn intercept(game: &mut Game<'_>, text: &str) -> bool {
                 ..State::default()
             };
         }
-        if !translate && s.queue.messages.is_empty() && s.parts.is_empty() {
+        if !team_tab && !translate && s.queue.messages.is_empty() && s.parts.is_empty() {
             return None;
         }
         let now = s

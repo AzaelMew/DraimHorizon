@@ -9,9 +9,7 @@ use mod_api::{
 
 /// The mod's `sunrise-mod.toml` id.
 const ID: &str = "draimhorizon";
-/// The menu's switch, one file per key where the game-side menu keeps it (`native_set_setting`
-/// in `overlay/sunrise_platform.rs`, under the id the settings had before `draimhorizon`).
-const SETTING: &str = "sunrise-mods/.sunrise-mod-data/claim_borders/shulker_peek";
+
 /// `ItemContainerContents.addToTooltip` lists this many stacks, then how many more there are.
 const LISTED: usize = 5;
 
@@ -27,7 +25,12 @@ fn entries<'a>(host: &dyn ClientHost, stack: &'a ItemStack) -> Option<Vec<(u8, &
     if !stack.item().id(host).is_some_and(is_shulker) || !host.on(ID) {
         return None;
     }
-    let setting = std::fs::read_to_string(host.instance_dir().join(SETTING));
+    let directory = crate::data_storage::settings_data_dir(|| {
+        host.instance_dir()
+            .join("sunrise-mods/.sunrise-mod-data")
+            .join(ID)
+    });
+    let setting = std::fs::read_to_string(directory.join("shulker_peek"));
     if setting.is_ok_and(|value| value.trim() == "false") {
         return None;
     }

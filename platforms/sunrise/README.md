@@ -45,7 +45,11 @@ To test a build locally: `sunrise-launcher native-build target/sunrise/smod/drai
 
 ## Status
 
-The `.smod` targets the Sunrise Dev build `ba1f24e` (`dev-2026-11-26-ba1f24e`). Client commands bridge the
+The 1.0.1 `.smod` targets Sunrise Dev `814d486` (`dev-2026-12-02-814d486`). The full native adapter migration is in progress. At `bb856be`, the SDK rejects 39 retained native callbacks; source staging stops at `qol-input-before`. The public API crate passes 379 tests (one ignored), and the isolated SDK registry probe builds two native mixins and three support modules. These checks do not establish full package compatibility. See [migration evidence](dev-migration.md) for the remaining behavior and API gaps.
+
+Show Invisible Entities is omitted only on Sunrise by owner decision; Horizon and saved preferences are preserved. Auto Eat, Auto Tools, Auto Click and manual schematics remain required. Navigation, automatic mining/building and the Baritone UI were removed from both platforms.
+
+The previous adapter provides the behavior described below, which still needs verification on the new Dev build. Client commands bridge the
 shared handlers at `run_client_native_command_in_chain`; registered usages carry typed, fail-closed executors.
 Local notices use `add_chat_line` with the client source and are captured once without server-message parsing.
 Zoom composes `compute_fov`, `player_turn` and `mouse_scrolling`, with smoothing advanced once in
@@ -70,4 +74,4 @@ in-game menu and minimap checks were performed on Nightly `520fc48`. Differences
   start empty;
 - key labels, the Options → Mods description and its settings switch are English;
 - the settings entry is a switch that opens the menu and turns itself off again;
-- `native_mod_key` ignores modifier keys, and the Baritone port treats modded fluids as none.
+- `native_mod_key` ignores modifier keys.

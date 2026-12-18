@@ -14,6 +14,7 @@ fn claim_borders_ghosts_drawn(world: &mut crate::render::WorldDrawn<'_>) {
         view_proj: world.view_proj,
         jittered: world.jittered,
         camera: world.camera,
+        look: world.look,
         entities: world.entities,
         spans: world.spans,
         motion: world.motion,

@@ -1,7 +1,8 @@
 // Local opt-in controls and through-wall cages for the experimental ore worker.
 use crate::game::{
-    Game, claim_borders as claims, claim_borders_experimental as model,
-    claim_borders_ore_worker as worker,
+    Game, claim_borders as claims, claim_borders_client as client,
+    claim_borders_experimental as model, claim_borders_ore_worker as worker,
+    claim_borders_seed_world as world,
 };
 use claim_borders_relay_client::translation::Language;
 use std::{
@@ -145,7 +146,14 @@ pub(super) fn status() -> String {
             }
         }
         Status::Error(e) => {
-            let e = if e == worker::UNSUPPORTED_DIMENSION {
+            let e = if e == worker::SEED_REQUIRED {
+                language
+                    .text(
+                        "Сначала введите сид мира на карте",
+                        "Enter the world seed on the map first",
+                    )
+                    .to_owned()
+            } else if e == worker::UNSUPPORTED_DIMENSION {
                 language
                     .text(
                         "Прогноз доступен только для обычного мира и Незера",
@@ -248,6 +256,11 @@ pub(super) fn frame(game: &Game<'_>) {
         (player.x.floor() as i32).div_euclid(16),
         (player.z.floor() as i32).div_euclid(16),
     );
+    let seed = if prefs.prediction {
+        client::scope(game).and_then(|(scope, _)| world::get(&scope))
+    } else {
+        None
+    };
     state(|s| {
         if !s.scope.is_empty() && s.scope != scope {
             s.active = false;
@@ -260,6 +273,15 @@ pub(super) fn frame(game: &Game<'_>) {
         if !s.active {
             return;
         }
+        if prefs.prediction && seed.is_none() {
+            if let Some(worker) = &s.worker {
+                worker.cancel();
+            }
+            s.requested = None;
+            s.marks.clear();
+            s.status = Status::Error(worker::SEED_REQUIRED.into());
+            return;
+        }
         let key = worker::Key {
             scope,
             dimension: dim,
@@ -267,6 +289,7 @@ pub(super) fn frame(game: &Game<'_>) {
             vertical_band: (player.y.floor() as i32).div_euclid(32),
             ores: prefs.ores,
             prediction: prefs.prediction,
+            seed,
             prediction_radius: prefs.prediction_radius,
         };
         if let Some(result) = s.worker.as_ref().and_then(worker::Handle::take) {
@@ -318,6 +341,7 @@ pub(super) fn frame(game: &Game<'_>) {
                 || r.dimension != key.dimension
                 || r.ores != key.ores
                 || r.prediction != key.prediction
+                || r.seed != key.seed
                 || r.prediction_radius != key.prediction_radius
         }) {
             s.marks.clear();

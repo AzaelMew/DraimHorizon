@@ -10,23 +10,13 @@ bindings = [
   { name = "command", ty = "&str", value = "line" },
 ]
 
-[injection.bar-command]
-drop = true
-reason = "the command bridge calls both shared handlers with one consumed flag"
-
 [[module]]
 id = "command-body"
 file = "crates/sunrise-client/src/game.rs"
 name = "claim_borders_command"
 source = "command.rs"
 
-[[module]]
-id = "bar-command-body"
-file = "crates/sunrise-client/src/game.rs"
-name = "claim_borders_bar_command"
-source = "baritone/hooks/command.rs"
-
 [[rewrite]]
-pattern = '(?m)^fn (claim_borders_command|baritone_command)\('
+pattern = '(?m)^fn (claim_borders_command)\('
 replace = 'pub(super) fn \1('
-files = ["command.rs", "baritone/hooks/command.rs"]
+files = ["command.rs"]

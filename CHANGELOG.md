@@ -1,5 +1,189 @@
 # История версий
 
+## 1.4.2
+
+- Show Horizon SMP nearby chat (`[Nearby] name: text`) as player messages with incoming translation, and translate only the text of a typed `/pc` message.
+- Label the teleport request help, the sent `/tpahere` confirmation and the `/claim show` chunk border replies in chat.
+
+## 1.4.1
+
+- Pause the Sunrise package: releases build, check and publish only the Horizon `.hmod`, and the Sunrise Dev pin no longer blocks a Horizon release.
+
+## 1.4.0
+
+- Add SMP Teams command shortcuts to J and a Teams chat channel with incoming and outgoing translation on Horizon and Sunrise.
+- Give server advancement, home, teleport and team replies dedicated chat labels and preserve the original text in history.
+- On Horizon, paste signed world seeds from the clipboard and return to the map settings in J when closing the seed editor.
+
+## 1.3.3
+
+- Name the workspace package `draimhorizon` and preserve the existing Rust library imports.
+- Clear Sunrise claim data when the player leaves or changes account or server.
+- Defer Sunrise block-break starts until the game has a chance to send the hotbar slot selected by Auto Tools.
+
+## 1.3.2
+
+- Remove the /ah and /market tools (economy book, background market queries, commerce screen, market HUD and Trades key) from Sunrise only, retiring the `live-commerce-inventory` native callback. Horizon keeps them; economy preferences are preserved.
+
+- Retire the Sunrise `clickthrough-local` callback: Sunrise single player uses the remote interaction path, and its client never calls `use_item_as_player`.
+
+- Observe typed Sunrise chat commands through the chat input and the public Enter key, retiring `outgoing-translation`: typed whispers are translated publicly, typed teleport, trust and `/claims` commands reach their public owners, auto-trust runs on the public path and `/claimborders` actions are public. Fix the keypad Enter key name.
+
+- Remove from Sunrise only the features its public API cannot replace: chat validation-error capture, remote clickthrough, the villager trade click and action-bar claim observations. Horizon keeps them.
+
+- Capture Sunrise client chat notices through the replaceable `Chat::add` and retire the `chat`, `chat-capture` and `chat-capture-player` callbacks, whose server and player lines already reach the public chat.
+
+- Record typed Sunrise `/claim` and `/unclaim` for their server confirmation in the public claim memory, and retire the `command` and `claim-break-evidence` callbacks. Observed land from `/claim info` is not collected on Sunrise yet.
+
+- Draw the Sunrise server and economy sidebar cards, the custom Tab list with pages, distances and ping, and the server tick rate through the public API, retiring the `server-tps-packets` and `custom-tab` callbacks. The cards stack beside the public minimap.
+
+- Draw opt-in 3D claim borders on Sunrise as public world lines, and retire the native search highlight callback in favour of the public item decorations. 17 native callbacks remain.
+
+- Open the Sunrise waypoint editor at the player's position with the waypoint key, as on Horizon.
+
+- Pat players on Sunrise through the public API: the Pat key, the aimed player, relay pat events with their trust and distance checks, and the first- and third-person arms.
+
+- Sort, top up, restock and move items on Sunrise through the public API: the S/F/R/T buttons, middle-click sorting, the sort editor and its saved `inventory_tools` settings, with verified ordinary pickup clicks. Storage trust comes from the used block or storage vehicle. This retires `inventory-open`, `inventory-entity`, `inventory-block` and `inventory-tools-below-items`; 13 native callbacks remain.
+
+- Highlight ores in loaded chunks on Sunrise through the public API: the Experiments tab of the J menu, the ore key and through-wall outlines from chunk snapshots scanned off the game thread. Seed-based ore prediction is removed from Sunrise only, since its client has no public world generator. This retires `render`; 12 native callbacks remain.
+
+- Disable on Sunrise only the features its public API cannot carry, tracked in issue #97: schematics, claim observations from other players' land, native world map extras (mob/death layer, map waypoint editing, map art), the native J menu screens and the Seed tab. This drops the last 12 native callbacks; the Sunrise package has no rejected rows and ships only the frame bridge and nickname suggestion native rows listed in `platforms/sunrise/preview.toml`, so the unused native game modules are no longer compiled by the launcher. Horizon and saved data are unchanged.
+
+## 1.3.1
+
+- Audit the five Sunrise chat capture and outgoing translation callbacks against the pinned public API and record why each remains a full-package gate.
+
+## 1.3.0
+
+- Replace Sunrise QOL input hooks with public schematic key edges and click mapping holds, including hold mode and input release on lifecycle changes.
+
+- Restore Sunrise preview Auto Eat and Auto Tools using public item components, predicted inventory swaps, hotbar selection and input mappings.
+
+- Share the Auto Eat input controller across native adapters and test selection, manual interruption, stack replacement and timeout handling.
+
+- Flush pending chat history and native stores from the Sunrise client shutdown event.
+
+- Use Sunrise login and logout events for session cleanup, including same-server reconnects and disconnects before a player exists.
+
+- Route third-person pat poses through public Sunrise player and humanoid events with frame-scoped model selection.
+
+- Show saved waypoints on the Sunrise explored map with names on hover.
+
+- Restore discrete Auto Click pulses in the Sunrise preview using ordinary input mappings. Keep the button and pace session-local and start disabled on every world change.
+
+- Open Sunrise settings through the registered Options toggle and public tick. Add sidebar navigation with shared Lucide icons and a compact layout. Drain pending explored-map writes on normal client shutdown.
+
+## 1.2.0
+
+- Open the Sunrise explored map with M. Reuse minimap surface scans and the existing atlas store. Refresh the image when reopening the same view and hide stale images during navigation.
+
+## 1.1.0
+
+- Recover the Sunrise minimap texture after an unknown/lost allocation, keep refused uploads hidden and release a successful stale-session allocation.
+
+- Bind experimental ore predictions to the explicitly selected world seed, invalidate generators and results after seed changes, and require input before prediction. Loaded-chunk highlighting remains independent of a seed.
+
+- Read loaded client chunks through Sunrise's side-shared Host::chunk API for minimap terrain and cave-light detection; the previous server-only lookup returned no snapshots on a client.
+
+- Suppress the independently drawn focused vanilla chat history on Sunrise through the public placement event while preserving the chat input, widgets and vanilla mode. The modern cards still replace the HUD chat slot.
+
+- Preserve the frame's real WorldLook in the Horizon ghost-render adapter, fixing the native launcher's missing-look build error. Compile the separate modified render crate during source checks.
+
+- Replace the built-in Seed Map world seed with explicit, blank-by-default session input. Add Sunrise J World seed controls and a native seed-entry form, refuse invalid 64-bit values, bind predictions and found POIs to the chosen seed, cancel old workers and retain existing saved POI files. The full Sunrise generator remains migration work.
+- Document the owner-confirmed Horizon SMP join workaround for pinned Sunrise Dev's native route: disable unused built-in GeckoLib using its normal mod switch when its required animation payload is absent on the server. Keep payload admission checks and dependent content requirements intact.
+
+## 1.0.1
+
+- Prepare the first owner-requested test prerelease. Add an explicit Sunrise preview profile containing the public Hooks crate and the two implemented native adapters; temporarily disable unported native features and their shortcuts without deleting settings or source. Require that exact test package's SDK and staged-client checks before immutable GitHub prerelease publication; keep the default full migration and its acceptance gates intact.
+
+- Add Sunrise's public J waypoint editor for names, decimal coordinates, colors and marker kinds, including keyboard/clipboard editing and compact RU/EN layouts. Keep marker identity, reject changed records or sessions, and replace live data only after saving successfully. Retain the separate native popup and generic input migration gates.
+
+- Integrate claim memory into the full Sunrise migration: restore cached own claims, request the background `/claims` list, persist settled records on one bounded worker and exchange owner/single-peer-bound `[DHC1]` pages. Match asynchronous results and exit retries to their exact write IDs. Keep this slice disabled in the initial test preview; native reader/writer ownership and observations remain migration work.
+
+- Pick the minimap's cave layer underground outside the Nether on Sunrise from the public chunk snapshot's sky light at the player's head, matching the native live minimap; unlit snapshots keep the surface layer.
+
+- Add Sunrise's public J Waypoints list with coordinates, bounded paging, create-here names and confirmed deletion through the existing waypoint command/store. Bind actions to account/server/world and the displayed record; preserve data on failed saves and keep unavailable storage read-only. Retain the native waypoint editor migration gates.
+
+- Move Sunrise glow-berry protection to the public pre-action event, sharing Horizon's cave-vine policy. Preserve entity precedence, live block reads, both hands, held mining, sneak bypass and swing cancellation. Expose the saved switch in J Helpers, apply successful saves immediately and reject older reads; retain the independent clickthrough gates.
+
+- Expose the migrated Auto Totem and hotbar refill in Sunrise's public J Helpers page. Keep existing preferences, disable controls until settings load, reject pre-save worker results, and lay out six tabs without losing compact chat controls in English or Russian.
+
+- Preserve Sunrise helper ordering by observing hotbar refill after the totem's predicted swap, including refusal; reset observations when a screen opens even between ticks.
+
+- Move Sunrise Auto Totem and hotbar refill to public ticks and ordinary predicted menu swaps. Bind observations to account/world/menu, forget them behind screens or on disable, preserve last-item-only refill and totem priority, and remove their duplicate native execution. Auto Eat, Auto Tools and Auto Click remain separate migration gates.
+
+- Update the compatibility and migration notes with verified Horizon compilation, the current Sunrise API/probe results and retained callback gates; remove obsolete automation and roster-limit claims.
+
+- Remove Show Invisible Entities only from Sunrise at the owner's request: omit its menu control and native renderer/modules, stop reading or writing its legacy preference there, and retain the complete Horizon feature and saved data.
+
+- Replace Sunrise's chat-input layout callback with public screen initialization and widget bounds, preserving space for the translation button on compact GUIs and resize. Keep native input content, caret and selection.
+
+- Publish Sunrise nickname completions from the guarded native bridge using the full server roster. Bind suggestions to account/server/world, expire them after 500 ms, preserve native Tab/caret/selection handling, and clear them for chat search or disabled command input.
+
+- Discover Sunrise friends and relay peers from the full server-listed roster through the session-bound native bridge. Refresh at most five times per second, expire after 500 ms, bound the snapshot to 2048 profiles and label the public 80-row fallback as partial.
+
+- Replace Sunrise's legacy chat drawing callback with the public feed and request-card renderers. Preserve modern-off, hidden chat, commands-only visibility and F1 behavior while retaining separate capture/input migration gates.
+
+- Bind Sunrise request cards and bounded queued answers to the exact account, server and world. Keep the public auto-trust sender disconnected until typed manual revocations are preserved; retain the native controller and grants.
+
+- Port read-only Sunrise inventory search to public screen events and item decorations, preserving bounded UTF-8 editing, Ctrl-F, clipboard, result counts, commerce exclusions and item highlighting. Keep Horizon's native adapter and manual sorting controls.
+
+- Replace Sunrise's vanilla-sidebar suppression hook with public `gui_layer_pre`, using the same economy preferences as native commerce. Refresh bounded settings on a background worker; retain the independent custom sidebar renderer.
+
+- Bind Sunrise's live minimap to the local player, server and world epoch, including single-player saves. Hide stale terrain across transitions or failed texture uploads, and clip coordinate chips within compact GUI bounds.
+
+- Draw HUD world markers on Sunrise's public canvas: own waypoints and online friends with faces, crosshair distance, Lucide icons and scaled labels, hidden with F1. Horizon now builds the same markers through the shared `hud_markers` module.
+- Add the Sunrise public minimap: terrain scanned from public chunk snapshots within a per-tick budget, composed with the shared map shading, uploaded as a dynamic texture and drawn with the native frame, compass, scale bar, player arrow, claims, waypoints, friends and the coordinates chip. Mobs, the last-death marker, claim memory/observations and non-Nether cave detection are not yet included.
+- Load own claims on Sunrise: the automatic `/claims` reply on Horizon SMP is parsed into the claim state (minimap claims) and hidden with the same reply window as on Horizon when routine replies are quiet. A typed `/claims` cannot be observed through the public API yet.
+- Show teleport and trade request cards on Sunrise: exact server requests appear at the top of the HUD with Accept/Decline and the 60 s bar, answered from the chat screen on Horizon SMP.
+- Keep Sunrise's public auto-trust sender and acknowledgement observer disconnected until typed manual revocations are observable; preserve the native controller and per-account cache.
+- Restore formatting, Clippy and tests after retiring the automation tabs.
+- Keep the nickname-only chat hook on Sunrise's render crate after retiring the shared bot hook. Include it in the explicit SDK registry compilation probe.
+
+- Remove the entire Baritone tab and Experiments > Automation, including navigation, automatic mining/building, farm/drain/storage jobs and their input hooks, commands and hotkeys. Preserve existing saved data.
+- Keep Auto Eat, Auto Tools and Auto Click. Replace the former Controls helper category with Auto Click only; remove Auto Resume and Human Look.
+- Keep manual schematic loading, previews, editing, materials, layers, capture, sharing, verification and map art; remove only Build. Keep nickname suggestions independent of the retired bot handler.
+
+- Inline local Rust includes across Sunrise's split gameplay crates for source staging. Mount the frame bridge in the merged source owner for that check while retaining its SDK-indexed destination in the shipping package.
+
+- Replace the completed outgoing-button drawing and manual camera-turn native hooks with public Sunrise events. Native automation reads the same three-second manual-camera lease; unrelated chat/gameplay callbacks remain enabled for migration.
+
+- Specialize source-stage client module gates only when the original Cargo compilation proves that package's client feature was enabled. Preserve unknown conditions, source originals and SDK replacement checks.
+
+- Add the guarded Sunrise frame bridge foundation: owned player/frame samples and bounded deferred commands tied to the actual account, server and world epoch at execution. Compile this adapter independently through the official SDK; keep unported native hooks as mandatory failures.
+
+- Place Sunrise support modules in the pinned SDK's split gameplay sources, including overlay and synthetic relay modules. Preserve native hook rows and acceptance checks; unsupported hooks still block installation.
+
+- Add Sunrise's public J menu with Friends, Requests, Find Player, Network and Chat pages. Confirm the displayed identity and sharing before friendship actions; recheck session, UUID and peer key at execution. Support declining requests and remove friends by exact UUID, refusing ambiguous nicknames. Preserve the parent menu when editing translation languages.
+
+- Share relay lifecycle, consent processing, paced message delivery and party/friend/waypoint commands between Horizon and Sunrise public ticks. Recheck account/server ownership before commands and transport creation, including state reset during host callbacks.
+
+- Open Sunrise translation-language preferences with a right click on the chat direction button. Preserve the actual chat parent, cancel unsaved drafts across session changes, and retain selections when saving fails.
+
+- Integrate Sunrise public canvas drawing, chat cards/history, incoming translation and queued outgoing translation. Recheck account/server scope before chat capture and replies, cache appearance/toggle settings outside frame drawing, and keep translated slash-prefixed text in signed chat rather than executing commands.
+
+- Expose the existing relay and translation workers to Sunrise public controllers with explicitly pinned registry dependencies. Add an isolated official-SDK registry build without changing the full package acceptance gates.
+
+- Prepare a separate managed relay Compose deployment on TCP 9443 with externally managed TLS, explicit empty shared credentials, config validation and rollback instructions. Include managed templates while excluding real environment files and TLS keys from deployment archives.
+
+- Keep friends pinned to their accepted identity across the public-relay migration. A matching UUID/nickname no longer causes automatic key replacement or transfers existing consent to a new key.
+- Use the project-operated WSS relay automatically without player-entered addresses or bearer tokens. Replace network setup fields with status and retry controls. Keep identity/friend/consent storage unchanged and retain private relay settings for rollback without forwarding their credentials. Disable the former private Shared DeepL fallback while preserving personal keys.
+- Refresh the official Horizon Nightly source pin and hashes to `7ec3f5b`. Adapt empty armor rendering and synthetic item construction to this build, and read the active container acknowledgement independently of inventory state. Native validation remains required.
+- Introduce a shared session host for relay identity, player-list reads and local notices. Sunrise observes account/server boundaries through public `client_tick_pre` and `client_level_unload` events. Share the relay/session state owner with public lifecycle callbacks so account, realm and unload changes also discard transport handles and pending work. Initialize the existing friendship/pin/waypoint stores through the public host and preserve the saved auto-connect choice, including the legacy launcher directory before synchronizing the typed setting snapshot. Full social/menu dispatch migration remains pending.
+- Compile and test Sunrise's public API crate independently in CI without weakening the full native package and source-staging gates.
+- Validate native support-module destinations against the pinned SDK's indexed gameplay files, including Sunrise's split gameplay crates. Obsolete `sunrise-client/src/game.rs` destinations now fail preflight instead of being accepted by a path-prefix check.
+- Include same-name SDK candidates and their explicit refusal reasons in missing-hook diagnostics. Candidates are diagnostic hints only; no hook is automatically retargeted or accepted.
+
+## 1.0.0
+
+- Rewrite the README around installation, current client verification, relay data handling and upgrade behavior. Move detailed feature instructions into `docs/features.md`.
+
+- Restore Horizon Nightly packaging and native validation for `.hmod`.
+- Track the latest published Sunrise Dev release. Update the development target to Dev `814d486`.
+- Move Sunrise first-person pat rendering to the public hand-render hook.
+- Move existing launcher data from `claim_borders` to `draimhorizon` on upgrade when the new directory is absent. Existing `draimhorizon` data takes precedence when both directories are present.
+- Stagger relay reconnects after a shared interruption and test recovery across a relay restart.
+
 ## 0.46.0
 
 - Private messages are translated when outgoing translation is on. In `/msg`, `/tell`, `/w` and `/whisper` (followed by a player name), and in `/r` and `/reply`, only the message text goes to the translator; the command and recipient are sent exactly as typed. Long translations are split so that every line, prefix included, fits the 256-character limit, and a failed translation sends the original whisper. A translated `/r` or `/reply` is sent as `/msg` to whoever whispered last when Enter was pressed, so a whisper arriving during translation cannot redirect it. Other commands still go to the game untouched.
@@ -266,7 +450,6 @@
 - Auto Eat never wastes hunger points: it waits until the entire food value fits, with no oversized-food fallback. The old fixed 14/20 trigger no longer delays smaller selected snacks. Saturation is not part of the check. Pending meals recheck the selected item and allowlist before using it, and farm food-availability checks respect the same filter.
 - Review correction: candidate selection, pending meals and farm food availability resolve each stack's effective food component through Horizon's consumption resolver, instead of using registry defaults. Modified bread restoring 8 points waits until 12/20; removed or zero-nutrition food components are not edible supplies. Four native regressions cover larger/smaller overrides, removal/zero nutrition and same-item component changes. Test-only module paths also work inside the injected client.
 
-
 ## 0.40.2
 
 - Chat row cache: pressure no longer flushes the whole cache. Entries are evicted one at a time, least recently used first (a hit or insert refreshes an entry; an ordered index finds the oldest in O(log n), hits stay a bucket lookup), so rows still painted survive a resize drag that produces a new exact-width layout every frame. Widths are still compared as exact `f32` bits: no rounding, throttling or geometry change. Count and character budgets are updated on every insert and eviction. Oversized layouts are rejected without evicting anything; Full/Cut variants and forced hash collisions stay separate entries when one of them is evicted.
@@ -317,7 +500,6 @@
 - The preview panel on the screen is redrawn as a card: the file under the Lucide layers icon, its place, turn and layer in a muted line, status chips (blocks in the file, still to place nearby, wrong nearby, or "nearby all matches"), and the editor's keys as key caps with what each does: the four move keys on a row of their own, the others in two columns. Page Up shows as PGUP; it was shown as UP, the same as the arrow key.
 - Preview layers, each player's own choice: all layers, one layer, or every layer up to one (to look inside a build). It applies to every preview the player sees, friends' too, and is kept in their settings; the chosen layer is outlined in the box and named on the panel.
 - The import limits in the guide match the reader (256 blocks to a side, 262 144 blocks).
-
 
 ## 0.39.21
 
@@ -392,7 +574,6 @@
 - The farm works every enabled plot of the world it is in, wherever the player stands when it starts, so after a reconnect it finds its field again (it used to take the player's position at that moment as the middle of the field, and worked the wrong place or nothing). Each plot is shared between the selected crops like the square field, every level between the two corners counts (plus a block above and below), turning plots on or off applies while the farm runs, walking back goes to a place to stand in the middle of the nearest plot, and drops and the composter are looked for by the plots. Without enabled plots the farm works the square around the start as before. A plot has a side of at most 64 and at most 12 levels; the enabled plots of a world together at most 16 384 cells (the farm reads them twice a second on the game thread).
 - The farm has no harvest limit any more: the Limit control is gone and the farm works until it is stopped.
 - Schematic previews are kept per world across restarts again: they were keyed by a value that counted up at every resource reload and started again with the game. Previews kept the old way are read under the new key.
-
 
 ## 0.39.10
 
@@ -546,7 +727,7 @@
 
 ## 0.38.1
 
-- Mining with nothing open around: standing in sandstone with sand overhead, the planner digs a stair up through the rock to the sand. A new test pins it (sand seven blocks up, rock everywhere else: a route of at least five steps that breaks blocks). 
+- Mining with nothing open around: standing in sandstone with sand overhead, the planner digs a stair up through the rock to the sand. A new test pins it (sand seven blocks up, rock everywhere else: a route of at least five steps that breaks blocks).
 - Mining no longer stops for good after a fixed number of dug routes: the budget (24 routes, 3 failures) now counts only those without a mined block in between, and a confirmed break resets it. A long job in a desert, which needs many routes one after the other, goes on; a route that keeps failing still ends it.
 - After a storage trip the miner walks back to where it stopped before it goes on (0.38.0), and the farm walks back to its beds when it is far from them (0.36.1), so a distant storage is not a problem for either.
 - Not verified in game.
@@ -885,13 +1066,11 @@
 - Merge PR #11: launcher bundle ID is draimhorizon; old settings/data remain under claim_borders. This is a manual reinstall migration, not an in-place launcher update; custom bindings and activation state may reset.
 - Retain the official Nightly policy and verified 6560641 source; do not adopt the main snapshot from the older PR.
 
-
 ## 0.24.1
 
 - Target the official Horizon Nightly 2026-11-07 source commit 6560641, instead of Horizon main.
 - Resolve and check the published Nightly tag in the compatibility tool and release CI. Keep the tested full commit SHA and source hashes reproducible.
 - Document the mandatory official Nightly policy in AGENTS.md; add regression checks for annotated tags, missing tags and avoiding a main fallback.
-
 
 ## 0.24.0
 
@@ -902,7 +1081,6 @@
 - Use top settings tabs, centered language controls and a centered Experiments confirmation with Lucide warning/check icons and soft action colors.
 - Require official Lucide UI and documentation icons in AGENTS.md.
 - Refresh Horizon compatibility to 6cc93d1.
-
 
 - Chat translation button is now a compact 39 px direction tag (for example `EN>RU`; `?` means auto-detected input) with no `:...` suffix. The chat input box starts right after it. Left click toggles outgoing translation; right click opens a full-screen **Translation languages** screen.
 - Four independent choices — **Input** (language you write in, or Auto detect), **Output** (language sent), **Chat into** (language incoming chat is translated into) and **Chat from** (language incoming chat is written in, or Auto detect) — each from 20 common languages: English, Russian, Finnish, Polish, German, French, Spanish, Italian, Portuguese, Ukrainian, Dutch, Swedish, Danish, Czech, Turkish, Arabic, Hindi, Japanese, Korean, Chinese. An explicit Input or Chat from is sent to Google (`sl`) and DeepL (`source_lang`). Choosing **Chat from** fixes short messages that auto-detection skips; it also bypasses the common-languages filter.
@@ -920,7 +1098,6 @@
 - Compact waypoint rows and delete own Seed Map waypoints with a double left click.
 - Ask once for explicit consent before opening Experiments; declining keeps features unchanged.
 - Launcher limitation: GitHub native mod rows still display the stable bundle ID; Horizon Launcher needs display-name support.
-
 
 ## 0.23.0
 
@@ -959,7 +1136,6 @@
 - Затенение рельефа использует высоты соседних регионов, убирая искусственные линии на непрерывных склонах через каждые 256 блоков.
 - При небольшом перетаскивании переиспользуется привязанный к миру снимок рельефа с запасом по краям; неизменённые результаты больше не загружают текстуру заново. Прежняя плотность видимых пикселей сохранена.
 - Если видимая область превышает кеш подробных регионов, используются существующие обзоры чанков вместо постоянного чтения и вытеснения регионов. Дальний рельеф становится грубее; сохранённая карта и формат её файлов не изменены.
-
 
 ## 0.22.5
 

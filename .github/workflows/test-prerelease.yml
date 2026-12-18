@@ -1,0 +1,146 @@
+name: Build test prerelease
+on:
+  push:
+    branches: ['feat/public-release']
+    paths: ['test-prerelease.toml', '.github/workflows/test-prerelease.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-prerelease-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+env:
+  RUSTUP_TOOLCHAIN: '1.99.1'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  CARGO_INCREMENTAL: '0'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Rust
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+      - name: Check release request, pins, format, lint and tests
+        run: |
+          python3 -c 'import tomllib; assert tomllib.load(open("test-prerelease.toml", "rb"))["version"] == tomllib.load(open("Cargo.toml", "rb"))["package"]["version"]'
+          python3 tools/compatibility.py --strict-sunrise
+          python3 tools/version.py check
+          python3 -m unittest discover -s tools/tests
+          cargo fmt --all --check
+          rustfmt --edition 2024 --check mixins/draimhorizon/*.rs
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          cargo test --workspace --locked
+      - name: Verify relay
+        run: |
+          python3 -m pip install -r relay/requirements.txt
+          PYTHONPATH=relay python3 -m unittest discover -s relay/tests -v
+          python3 tools/test_relay_e2e.py
+          python3 tools/test_relay_container.py
+  horizon:
+    uses: ./.github/workflows/horizon-compatibility.yml
+  sunrise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install native build environment
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev
+      - name: Check pins and public behavior
+        run: |
+          python3 tools/compatibility.py --sunrise-only --strict-sunrise
+          python3 tools/sunrise.py public-check --fetch
+      - name: Package and compile the complete test profile against the SDK
+        run: |
+          python3 tools/package_flat.py sunrise --preview
+          DRAIM_PROFILE=preview python3 tools/sunrise.py smod-check --fetch 2>&1 | tee sunrise-preview-sdk.log
+      - name: Fetch pinned Sunrise source
+        run: |
+          revision="$(python3 -c 'import json; print(json.load(open("compatibility.json"))["sunrise"]["revision"])')"
+          git init .local/sunrise
+          git -C .local/sunrise remote add origin https://github.com/sunrise-org/sunrise
+          git -C .local/sunrise fetch --depth 1 origin "$revision"
+          git -C .local/sunrise checkout --detach "$revision"
+      - name: Restore pinned source build cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/sunrise-preview/check-original
+            target/sunrise-preview/mixins-cli
+          key: sunrise-preview-${{ runner.os }}-${{ hashFiles('compatibility.json') }}-${{ github.run_id }}
+          restore-keys: sunrise-preview-${{ runner.os }}-${{ hashFiles('compatibility.json') }}-
+      - name: Compile the staged test-profile client
+        run: DRAIM_PROFILE=preview python3 tools/sunrise.py stage --sunrise .local/sunrise --check --jobs 3 2>&1 | tee sunrise-preview-stage.log
+      - name: Save pinned source build cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/sunrise-preview/check-original
+            target/sunrise-preview/mixins-cli
+          key: sunrise-preview-${{ runner.os }}-${{ hashFiles('compatibility.json') }}-${{ github.run_id }}
+      - name: Preserve test artifacts and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sunrise-test-preview
+          path: |
+            target/draimhorizons-*.smod
+            target/draimhorizons-*.smod.sha256
+            sunrise-preview-*.log
+            target/sunrise-preview/plan.json
+  publish:
+    needs: [verify, horizon, sunrise]
+    if: github.ref == 'refs/heads/feat/public-release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          name: horizon-nightly-current-check
+          path: checked-horizon
+      - uses: actions/download-artifact@v8
+        with:
+          name: sunrise-test-preview
+          path: checked-sunrise
+      - name: Publish the tested immutable prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 tools/compatibility.py --strict-sunrise
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("test-prerelease.toml", "rb"))["version"])')"
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Refusing to replace existing release $tag" >&2
+            exit 1
+          fi
+          mkdir release-assets
+          find checked-horizon -type f \( -name '*.hmod' -o -name '*.hmod.sha256' \) -exec cp '{}' release-assets/ \;
+          find checked-sunrise -type f \( -name '*.smod' -o -name '*.smod.sha256' \) -exec cp '{}' release-assets/ \;
+          test -f "release-assets/draimhorizons-${version}.hmod"
+          test -f "release-assets/draimhorizons-${version}.smod"
+          (cd release-assets && sha256sum --check *.sha256)
+          gh release create "$tag" release-assets/* --target "$GITHUB_SHA" --title "DraimHorizon ${version} — Test Preview 1" --notes-file docs/test-prerelease.md --prerelease --latest=false

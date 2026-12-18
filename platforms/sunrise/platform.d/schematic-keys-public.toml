@@ -1,0 +1,24 @@
+[module_override.schematic-places]
+to_crate = true
+reason = "public key events and the native editor share placement transforms"
+
+[[module]]
+id = "public-schematic-places"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_schematic_places"
+source = "public_state/schematic_places.rs"
+
+[[rewrite]]
+pattern = '(?s)struct Places \{.*?static PLACES: Mutex<Places> = Mutex::new\(Places \{.*?\}\);'
+replace = 'use mod_draimhorizon::public_schematic_keys::Places;'
+files = ["schematic_view.rs"]
+
+[[rewrite]]
+pattern = '(?s)fn with_places<T>\(game: &Game<[^>]*>, f: impl FnOnce\(&mut Places\) -> T\) -> T \{.*?\n\}\nfn save'
+replace = '''fn with_places<T>(game: &Game<'_>, f: impl FnOnce(&mut Places) -> T) -> T {
+    let path = game.draim_data_dir().join(SETTING);
+    let raw = game.native_setting(claims::SETTINGS_ID, SETTING);
+    mod_draimhorizon::public_schematic_keys::with_places(path, raw, f)
+}
+fn save'''
+files = ["schematic_view.rs"]

@@ -3,8 +3,8 @@
 // keys while an on-screen panel shows where it stands. The builder builds the selected one.
 use crate::game::{
     Game, claim_borders as claims, claim_borders_navigation as nav,
-    claim_borders_navigation_view as walk, claim_borders_schematic_files as files,
-    claim_borders_schematic_places as places, claim_borders_workshop_view as workshop,
+    claim_borders_qol_input as walk, claim_borders_schematic_files as files,
+    claim_borders_schematic_library as workshop, claim_borders_schematic_places as places,
 };
 use horizon_client::gizmos::Gizmos;
 use std::{
@@ -833,7 +833,6 @@ pub(super) fn edit_active(
                 p.active = None;
             }
             E::Look => look = Some(p.list[index].origin),
-            E::Build => {}
         }
         save(game, p);
         Ok::<(), String>(())

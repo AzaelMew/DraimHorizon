@@ -626,6 +626,16 @@ pub fn whisper(line: &str) -> Option<(&str, &str)> {
     // A prefix that leaves no room for any one character is sent to the game as typed.
     (split_after(prefix, "").is_some()).then_some((prefix, text))
 }
+pub const TEAM_CHAT: &str = "/team chat ";
+pub const NEARBY_CHAT: &str = "/pc ";
+pub fn team_body(line: &str) -> Option<&str> {
+    let body = line.strip_prefix(TEAM_CHAT)?.trim();
+    (!body.is_empty()).then_some(body)
+}
+pub fn nearby_body(line: &str) -> Option<&str> {
+    let body = line.strip_prefix(NEARBY_CHAT)?.trim();
+    (!body.is_empty()).then_some(body)
+}
 /// `/r` and `/reply` name no recipient: it is the last whisper sender when the line is sent.
 /// A queued reply waits for translation, and a whisper arriving meanwhile would redirect it,
 /// so it is bound now to `/msg <last_sender> `, as a typed reply is. Other prefixes are kept;
@@ -704,6 +714,35 @@ fn split_within(text: &str, limit: usize) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn outgoing_team_translation_accepts_only_the_message_after_team_chat() {
+        assert_eq!(team_body("/team chat Привет"), Some("Привет"));
+        assert_eq!(team_body("/team chat /home base"), Some("/home base"));
+        for line in [
+            "/team chat",
+            "/team chat  ",
+            "/team pvp on",
+            "/team homes",
+            "/team chatty hi",
+        ] {
+            assert_eq!(team_body(line), None);
+        }
+        let split = split_after(TEAM_CHAT, &"😀".repeat(200)).unwrap();
+        assert!(split.len() > 1);
+        assert!(
+            split
+                .iter()
+                .all(|line| line.starts_with(TEAM_CHAT) && line.encode_utf16().count() <= 256)
+        );
+    }
+    #[test]
+    fn outgoing_nearby_translation_accepts_only_the_message_after_pc() {
+        assert_eq!(nearby_body("/pc test"), Some("test"));
+        assert_eq!(nearby_body("/pc  Привет "), Some("Привет"));
+        for line in ["/pc", "/pc  ", "/pcx hi", "/team chat hi"] {
+            assert_eq!(nearby_body(line), None);
+        }
+    }
     #[test]
     fn translation_controls_have_clean_labels_and_independent_targets() {
         let targets = TranslationTargets::load(None, None, Language::English);
