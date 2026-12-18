@@ -1,5 +1,10 @@
 # История версий
 
+## 1.3.3
+
+- Clear Sunrise claim data when the player leaves or changes account or server.
+- Defer Sunrise block-break starts until the game has a chance to send the hotbar slot selected by Auto Tools.
+
 ## 1.3.2
 
 - Remove the /ah and /market tools (economy book, background market queries, commerce screen, market HUD and Trades key) from Sunrise only, retiring the `live-commerce-inventory` native callback. Horizon keeps them; economy preferences are preserved.

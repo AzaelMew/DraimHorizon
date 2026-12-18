@@ -18,6 +18,7 @@ struct State {
     path: Option<PathBuf>, prefs: Preferences, ready: bool,
     worker: Option<mpsc::Receiver<(PathBuf, Preferences)>>,
     checked: Option<Instant>, swapped: Option<Instant>,
+    unsynced_tool: Option<Owner>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
@@ -248,6 +249,7 @@ fn swap(host: &mut dyn ClientHost, own: Owner, before: &[Option<ItemStack>], slo
     }
 }
 pub fn tick(host: &mut dyn ClientHost) {
+    state(|s| s.unsynced_tool = None);
     poll(host);
     let actual = owner(host);
     if state(|s| s.owner != actual) { cancel(host); state(|s| { s.owner = actual; s.swapped = None; }); }
@@ -295,6 +297,23 @@ pub fn tick(host: &mut dyn ClientHost) {
     }
 }
 
+fn wait_for_carried_slot(
+    unsynced: Option<Owner>,
+    current: Option<Owner>,
+    prediction: mod_api::ClientMiningPrediction,
+) -> bool {
+    prediction.starting && current.is_some() && current == unsynced
+}
+
+pub fn mining_predict(host: &dyn ClientHost, event: &mut mod_api::ClientMiningPredictEvent) -> mod_api::Flow {
+    let current = owner(host);
+    if wait_for_carried_slot(state(|s| s.unsynced_tool), current, event.prediction) {
+        mod_api::Flow::Cancel
+    } else {
+        mod_api::Flow::Continue
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -327,6 +346,29 @@ mod tests {
         let mut button = Button { down: false, toggle: false, writes: Vec::new(), fail: true };
         assert!(!set_mapping(&mut button, true));
         assert!(!button.down);
+    }
+
+    #[test]
+    fn a_late_slot_switch_defers_normal_and_instant_break_starts() {
+        let player = mod_api::__private::game::player_ref(
+            mod_api::EntityRef::new(mod_api::WorldEpoch::new(1), 1), 1,
+        );
+        let owner = Owner {
+            uuid: 1,
+            epoch: 1,
+            menu: mod_api::__private::game::menu_ref(player, 0, 1),
+        };
+        for progress in [0.2, 1.0] {
+            let prediction = mod_api::ClientMiningPrediction {
+                pos: [1, 2, 3], face: [0, 1, 0], starting: true, progress,
+            };
+            assert!(wait_for_carried_slot(Some(owner), Some(owner), prediction));
+            assert!(!wait_for_carried_slot(None, Some(owner), prediction));
+            assert!(!wait_for_carried_slot(Some(owner), Some(Owner { epoch: 2, ..owner }), prediction));
+            assert!(!wait_for_carried_slot(Some(owner), Some(owner), mod_api::ClientMiningPrediction {
+                starting: false, ..prediction
+            }));
+        }
     }
 }
 
@@ -361,9 +403,16 @@ pub fn pick(host: &mut dyn ClientHost, event: &mod_api::ClientPickEvent<'_>) {
         |slot| candidates.iter().any(|(i, _)| *i == slot),
         |slot| candidates.iter().any(|(i, fresh)| *i == slot && *fresh),
     ) else { return; };
-    if slot < 9 && owner(host) == Some(own) && items(host, own).as_ref() == Some(&stacks)
-        && host.local_player().and_then(|p| p.selected_slot(host)) == Some(selected) {
-        let _ = host.select_hotbar_slot(slot as u8);
+    if slot < 9 {
+        if slot != selected
+            && owner(host) == Some(own)
+            && items(host, own).as_ref() == Some(&stacks)
+            && host.local_player().and_then(|p| p.selected_slot(host)) == Some(selected)
+            && host.select_hotbar_slot(slot as u8).is_ok()
+        {
+            state(|s| s.unsynced_tool = Some(own));
+        }
+    } else {
+        swap(host, own, &stacks, slot, selected, 250);
     }
-    else { swap(host, own, &stacks, slot, selected, 250); }
 }

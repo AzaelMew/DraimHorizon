@@ -1,4 +1,7 @@
-## DraimHorizon 1.3.2 preparation
+## DraimHorizon 1.3.3 preparation
+
+- Clear cached own claims on disconnect and account or server changes.
+- When Sunrise Auto Tools switches slots after the game's carried-slot update, defer the break start to the next tick.
 
 ### Sunrise without /ah and /market
 

@@ -18,6 +18,7 @@ struct Mod {
 
 impl Mod {
     fn connection_boundary(&self) {
+        public_claims::leave();
         native_session::clear();
         self.session.lock().unwrap_or_else(|e| e.into_inner()).clear();
         client_state::reset();
@@ -49,6 +50,7 @@ impl Hooks for Mod {
             current.as_ref(),
         );
         if changed {
+            public_claims::leave();
             public_click::reset();
             seed_world::reset();
             pat::end_frame(); pat::publish_hand(None);
@@ -109,6 +111,10 @@ impl Hooks for Mod {
 
     fn client_pick(&self, host: &mut dyn ClientHost, event: &mut mod_api::ClientPickEvent<'_>) {
         public_player_helpers::pick(host, event);
+    }
+
+    fn client_mining_predict(&self, host: &dyn ClientHost, event: &mut mod_api::ClientMiningPredictEvent) -> mod_api::Flow {
+        public_player_helpers::mining_predict(host, event)
     }
 
     fn key_mapping_pre(&self, host: &mut dyn ClientHost, event: &mut mod_api::KeyMappingPreEvent<'_>) -> mod_api::Flow {
@@ -422,7 +428,6 @@ impl Hooks for Mod {
         public_chat::level_unload();
         public_server_ui::reset();
         public_claims::leave();
-        public_claims_memory::reset();
         public_teleport::reset();
         public_trust::reset();
         public_typed::reset();

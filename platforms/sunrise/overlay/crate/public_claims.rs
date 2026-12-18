@@ -135,6 +135,8 @@ pub fn command(host: &mut dyn ClientHost, action: &str) -> Option<i32> {
 /// The connection ended: no reply attribution carries over.
 pub fn leave() {
     claim_replies::leave();
+    runtime::with_state(|state| state.clear());
+    crate::public_claims_memory::reset();
 }
 
 #[cfg(test)]
@@ -170,8 +172,11 @@ mod tests {
         assert_eq!(runtime::with_state(|s| s.count()), 2);
         assert!(!deliver(true, LIST));
         QUIET.store(true, Ordering::Relaxed);
+        assert_eq!(runtime::with_state(|s| s.shared_claims().unwrap().len()), 2);
         leave();
-        runtime::with_state(|s| s.clear());
+        assert_eq!(runtime::with_state(|s| s.count()), 0);
+        assert!(runtime::with_state(|s| s.shared_claims()).is_none());
+        assert!(crate::public_claims_memory::own().is_none());
     }
 
     #[test]
