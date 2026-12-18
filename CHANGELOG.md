@@ -3,7 +3,7 @@
 ## 1.4.2
 
 - Show Horizon SMP nearby chat (`[Nearby] name: text`) as player messages with incoming translation, and translate only the text of a typed `/pc` message.
-- Label the teleport request help and the `/claim show` chunk border replies in chat.
+- Label the teleport request help, the sent `/tpahere` confirmation and the `/claim show` chunk border replies in chat.
 
 ## 1.4.1
 

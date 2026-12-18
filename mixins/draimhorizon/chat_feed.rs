@@ -77,6 +77,9 @@ impl Notice {
             Some(Self::Home)
         } else if (line.starts_with("Teleporting in ") && line.ends_with("s: don't move."))
             || line == "Teleport Requests"
+            || (line.starts_with("Asked ")
+                && line.contains(" to teleport to you (")
+                && line.ends_with(" to answer)."))
             || ["/tpa ", "/tpahere ", "/tpaccept ", "/tpdeny "]
                 .iter()
                 .any(|command| line.starts_with(command) && line.contains(" — "))
@@ -1179,6 +1182,10 @@ mod tests {
             ),
             ("Team Team (PvP between members: off)", Notice::Team),
             ("Teleport Requests", Notice::Teleport),
+            (
+                "Asked Azael_Nyaa to teleport to you (60 s to answer).",
+                Notice::Teleport,
+            ),
             (
                 "/tpahere <player> — Ask a player to teleport to you.",
                 Notice::Teleport,
