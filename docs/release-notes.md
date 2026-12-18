@@ -1,4 +1,6 @@
-## DraimHorizon 1.4.0
+## DraimHorizon 1.4.1
+
+This release ships the Horizon package (`.hmod`) only. The Sunrise package is paused while its adaptation continues separately.
 
 - On Horizon, paste a world seed with Ctrl+V. Cancel or Esc returns to the map section in J. Applying a blank field disables prediction.
 - Open SMP Teams in J on either launcher. Choose a shortcut to put a server command in chat for review before sending.

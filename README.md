@@ -13,7 +13,7 @@ The public release is being prepared in [PR #94](https://github.com/DraimCiDo/Dr
 | Client | Target | Package | Verification so far |
 | --- | --- | --- | --- |
 | Horizon | Official Nightly `7ec3f5b46c2cd06bff377e8080bffef3e7edff19` | `.hmod` | SDK validation and staged client compilation passed at `4de6dfb` in [Actions](https://github.com/DraimCiDo/DraimHorizon/actions/runs/49518872155). |
-| Sunrise | Dev `814d486a73389a36d02a4e5b1e04e43edd13a439` | `.smod` | At `bb856be`, 379 public API tests and the isolated native SDK probe passed. The full package retains 39 unsupported native callbacks and is not install-ready. |
+| Sunrise | Dev `814d486a73389a36d02a4e5b1e04e43edd13a439` | `.smod` | Paused. Releases do not include a Sunrise package while the Sunrise adaptation continues separately ([issue #97](https://github.com/DraimCiDo/DraimHorizon/issues/97)). |
 
 Both packages are derived from the same mod sources. Before publication, CI compares the pins in `compatibility.json` with the latest official Horizon Nightly and latest published Sunrise Dev. A client update requires a package validated for that build.
 
@@ -21,8 +21,8 @@ The release checklist also covers the project's relay, the Friends interface, in
 
 ## Install a published version
 
-1. Open a release and read its supported game build. Choose Horizon's `.hmod` or Sunrise's `.smod`.
-2. In your launcher, use **Mods → Add from GitHub** with that release's link. Use **Discover** for a Sunrise release once it has been approved and listed.
+1. Open a release and read its supported game build. Download Horizon's `.hmod`.
+2. In your launcher, use **Mods → Add from GitHub** with that release's link.
 3. Rebuild native mods in the launcher, then start the matching game build.
 4. Join your server and press **J**. The launcher can rebind the mod's controls.
 

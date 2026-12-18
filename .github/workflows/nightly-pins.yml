@@ -18,7 +18,7 @@ jobs:
       - name: Compare Horizon Nightly and Sunrise Dev with published builds
         run: |
           set -o pipefail
-          python3 tools/compatibility.py --strict-sunrise 2>&1 | tee pins.log
+          python3 tools/compatibility.py 2>&1 | tee pins.log
       - name: Explain a stale pin
         if: failure()
         run: |
