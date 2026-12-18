@@ -1,5 +1,5 @@
 // Translation languages are deliberately separate from the two supported UI languages.
-use super::{Language, needs_translation};
+use crate::translation_text::{Language, detect_source_language, needs_translation};
 
 macro_rules! languages {
     ($(($variant:ident, $code:literal, $deepl:literal, $ru:literal, $en:literal)),+ $(,)?) => {
@@ -112,7 +112,7 @@ impl TargetLanguage {
             // source language's letters is not in that language, so it is left alone.
             return source != self && source.has_own_script_in(text);
         }
-        match super::detect_source_language(text) {
+        match detect_source_language(text) {
             Some(code) => code != self.source_code(),
             None => !(self == Self::English && text.is_ascii()),
         }
@@ -139,7 +139,7 @@ impl SourcePolicy {
         if !self.common_only || self.source.is_some() {
             return true;
         }
-        match super::detect_source_language(text) {
+        match detect_source_language(text) {
             None => true,
             // BE is a Cyrillic neighbour of Russian/Ukrainian, easily mistaken for them.
             Some(code) => {

@@ -12,9 +12,8 @@ env:
   FORBIDDEN: 'co-authored-by|generated (with|by)[^.]*claude|claude-session|claude\.ai/code'
 jobs:
   guard:
-    # Select by the PR author, not the triggering actor: a bot re-running or editing a PR must not change the verdict.
-    # Only the owner's pull requests follow these conventions; contributors and bots are not guarded.
-    if: github.event.pull_request.user.login == 'DraimCiDo'
+    # Disabled by the owner's explicit instruction while preserving the check for later use.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

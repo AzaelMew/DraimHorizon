@@ -1,0 +1,10 @@
+{
+    auto_https disable_redirects
+}
+
+{$DOMAIN} {
+    tls /run/relay-tls/fullchain.pem /run/relay-tls/privkey.pem
+    reverse_proxy relay:8765 {
+        header_up X-Real-IP {remote_host}
+    }
+}

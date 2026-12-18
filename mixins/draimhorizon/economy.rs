@@ -606,6 +606,11 @@ impl Preferences {
     pub fn flag(&self, key: &str) -> bool {
         self.get(key) != 0
     }
+    /// Hide only the vanilla sidebar; the custom server cards use their own renderer.
+    pub fn hide_sidebar(&self, mod_on: bool) -> bool {
+        mod_on
+            && (self.flag("custom_sidebar") || (self.flag("enabled") && self.flag("hide_sidebar")))
+    }
     pub fn adjust(&mut self, key: &str, dir: i64) {
         if let Some(s) = SETTINGS.iter().find(|s| s.key == key) {
             let n = if s.max == 1 {

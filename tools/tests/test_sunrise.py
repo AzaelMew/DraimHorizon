@@ -11,19 +11,18 @@ import subprocess
 import tempfile
 import tomllib
 import unittest
+from unittest.mock import patch
 import zipfile
 
 spec = importlib.util.spec_from_file_location("sunrise", Path(__file__).resolve().parents[1] / "sunrise.py")
 sunrise = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sunrise)
 
-
 def write(root, name, text):
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path
-
 
 class RenameTests(unittest.TestCase):
     def test_longest_crate_names_win_and_prefixes_are_untouched(self):
@@ -46,8 +45,20 @@ class RenameTests(unittest.TestCase):
         value = [{"name": "out", "ty": "&mut Vec<horizon_client::mesher::Vertex>", "value": "&mut *out"}]
         self.assertEqual(sunrise.rename_deep(value)[0]["ty"], "&mut Vec<sunrise_client::mesher::Vertex>")
 
-
 class ManifestTests(unittest.TestCase):
+    def test_module_ownership_applies_to_shared_overlay_and_synthetic_paths(self):
+        rules = {"module_file": {
+            "crates/horizon-client/src/game.rs": "crates/sunrise-client-gameplay/src/game.rs",
+            "crates/horizon-client/src/game/remote.rs": "crates/sunrise-client-gameplay/src/game/network/remote/mod_client.rs",
+        }}
+        for path in ("crates/horizon-client/src/game.rs", "crates/sunrise-client/src/game.rs",
+                     "crates/sunrise-client-gameplay/src/game.rs"):
+            self.assertEqual(sunrise.module_destination(path, rules), "crates/sunrise-client-gameplay/src/game.rs")
+        self.assertEqual(sunrise.module_destination("crates/horizon-client/src/game/remote.rs", rules),
+                         "crates/sunrise-client-gameplay/src/game/network/remote/mod_client.rs")
+        self.assertEqual(sunrise.module_destination("crates/sunrise-gameplay-common/src/game.rs", rules),
+                         "crates/sunrise-gameplay-common/src/game.rs")
+
     def test_emitted_manifest_parses_back_unchanged(self):
         manifest = dict(
             mod=dict(id="m", version="1.2.3", priority=100),
@@ -59,8 +70,63 @@ class ManifestTests(unittest.TestCase):
         )
         self.assertEqual(tomllib.loads(sunrise.emit_manifest(manifest)), manifest)
 
-
 class SourceTreeTests(unittest.TestCase):
+    def test_split_gameplay_local_includes_are_pasted_into_their_logical_owner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "crates/sunrise-client-gameplay/src/game/native_hooks"
+            parent = write(src, "cut_merged_render_frame_post.rs", 'include!("render_frame_post_client.rs");\n')
+            child = write(src, "render_frame_post_client.rs", "pub fn finish_render_frame() {}\n")
+            self.assertEqual(sunrise.inline_local_includes(root), 1)
+            self.assertIn("pub fn finish_render_frame()", parent.read_text())
+            self.assertFalse(child.exists())
+
+    def test_frame_bridge_stage_destination_is_not_leaked_to_the_sdk_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sunrise, "OUT", Path(tmp)), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            sunrise.command_generate(argparse.Namespace(sunrise=None, stage=True))
+            manifest = tomllib.loads((Path(tmp) / "mods/draimhorizon/horizon-mixin.toml").read_text(encoding="utf-8"))
+        bridge = next(row for row in manifest["module"] if row["id"] == "frame-bridge-sample")
+        self.assertTrue(bridge["file"].endswith("/native_hooks/cut_merged_render_frame_post.rs"))
+        self.assertNotIn("stage_file", bridge)
+        original = next(row for row in sunrise.load_platform()["module"] if row["id"] == "frame-bridge-sample")
+        self.assertTrue(original["file"].endswith("/native_hooks/render_frame_post_client.rs"))
+
+    def test_client_cfg_specialization_requires_the_actual_compiled_feature(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original, indexed = Path(tmp) / "original", Path(tmp) / "indexed"
+            package = "sunrise-client-gameplay"
+            relative = f"crates/{package}/src/game.rs"
+            source = '#[cfg(feature = "client")]\npub mod extras;\n#[cfg(feature = "unknown")]\npub mod other;\n'
+            write(original, relative, source)
+            copied = write(indexed, relative, source)
+            foreign = write(indexed, "crates/unrelated/src/lib.rs", source)
+            artifact = {"reason": "compiler-artifact", "manifest_path": str(original / "crates" / package / "Cargo.toml"),
+                        "target": {"kind": ["lib"]}, "features": []}
+            self.assertEqual(sunrise.specialize_compiled_client_cfg(original, indexed, json.dumps(artifact)), 0)
+            self.assertEqual(copied.read_text(), source)
+            artifact["features"] = ["client"]
+            self.assertEqual(sunrise.specialize_compiled_client_cfg(original, indexed, json.dumps(artifact)), 1)
+            self.assertTrue(copied.read_text().startswith("pub mod extras;"))
+            self.assertIn('#[cfg(feature = "unknown")]', copied.read_text())
+            self.assertEqual((original / relative).read_text(), source)
+            self.assertEqual(foreign.read_text(), source)
+
+    def test_cfg_specialization_refuses_conflicting_artifacts_and_ignores_foreign_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original, indexed = Path(tmp) / "original", Path(tmp) / "indexed"
+            package = "sunrise-client-gameplay"
+            source = '#[cfg(feature = "client")]\npub mod extras;\n'
+            copied = write(indexed, f"crates/{package}/src/game.rs", source)
+            artifact = {"reason": "compiler-artifact", "manifest_path": str(Path(tmp) / "foreign" / "crates" / package / "Cargo.toml"),
+                        "target": {"kind": ["lib"]}, "features": ["client"]}
+            self.assertEqual(sunrise.specialize_compiled_client_cfg(original, indexed, json.dumps(artifact)), 0)
+            artifact["manifest_path"] = str(original / "crates" / package / "Cargo.toml")
+            opposite = {**artifact, "features": []}
+            with self.assertRaisesRegex(SystemExit, "ambiguous"):
+                sunrise.specialize_compiled_client_cfg(original, indexed, json.dumps(artifact) + "\n" + json.dumps(opposite))
+            self.assertEqual(copied.read_text(), source)
+
     def test_stage_inlines_the_current_clients_generated_host(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -112,6 +178,17 @@ class SourceTreeTests(unittest.TestCase):
             self.assertNotIn("fixture", text)
             self.assertTrue((src / "game/mobs/creatures/__linked/biome.rs").is_file())
 
+    def test_parent_path_modules_in_split_gameplay_crate_are_linked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / "crates/sunrise-gameplay-common/src"
+            write(src, "game/creatures/biome_facts.rs", "pub fn f() {}\n")
+            module = write(src, "game/mobs/creatures/mod_server.rs",
+                           '#[path = "../../creatures/biome_facts.rs"]\npub mod biome_facts;\n')
+            self.assertEqual(sunrise.flatten_paths(root), (1, 0))
+            self.assertIn('#[path = "__linked/biome_facts.rs"]', module.read_text())
+            self.assertTrue((module.parent / "__linked/biome_facts.rs").is_file())
+
     def test_replaceable_markers_are_stripped(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -120,8 +197,76 @@ class SourceTreeTests(unittest.TestCase):
             self.assertEqual(sunrise.strip_markers(root), 1)
             self.assertEqual(file.read_text(), "pub fn f() {}\n")
 
-
 class SmodTests(unittest.TestCase):
+    def test_registry_probe_is_outside_the_workspace_and_keeps_shipping_native_rows(self):
+        compat = sunrise.target_compat()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "workspace"
+            out = root / "target/sunrise"
+            sdk = root / "sdk"
+            generated = out / "smod/draimhorizon"
+            write(root, "Cargo.toml", '[workspace]\nmembers = []\n')
+            write(root, "LICENSE", "fixture")
+            write(sdk, "sdk.json", json.dumps({"build": {"commit": compat["revision"]}}))
+            tool = write(sdk, "tool/cargo-sunrise-mod", "fixture")
+            write(generated, "Cargo.toml", '[package]\nname="mod-draimhorizon"\nversion="1.0.1"\n')
+            write(generated, "src/lib.rs", "// fixture public crate\n")
+            shipping_text = '''[native]
+[[native.mixin]]
+id = "legacy"
+helper = "src/mixins/not-in-probe.rs"
+[[native.mixin]]
+id = "bridge"
+helper = "src/mixins/bridge.rs"
+[[native.module]]
+id = "sample"
+source = "src/modules/sample.rs"
+'''
+            shipping = write(generated, "sunrise-mod.toml", shipping_text)
+            write(generated, "src/mixins/bridge.rs", "// implemented bridge fixture\n")
+            write(generated, "src/modules/sample.rs", "// owned sample fixture\n")
+            write(out, "mods/draimhorizon/horizon-mixin.toml", '[mod]\nid="draimhorizon"\nversion="1.0.1"\n')
+            def build(command, **kwargs):
+                project = kwargs["cwd"]
+                self.assertFalse(project.resolve().is_relative_to(root.resolve()))
+                self.assertEqual(command, [str(tool.resolve()), "sunrise-mod", "build", "--update-lock"])
+                self.assertEqual(kwargs["timeout"], 25 * 60)
+                manifest = tomllib.loads((project / "sunrise-mod.toml").read_text())
+                self.assertRegex(manifest["id"], r"^[a-z0-9_]{1,64}$")
+                self.assertEqual([row["id"] for row in manifest["native"]["mixin"]], ["bridge"])
+                self.assertEqual([row["id"] for row in manifest["native"]["module"]], ["sample"])
+                self.assertEqual((project / "src/mixins/bridge.rs").read_text(), "// implemented bridge fixture\n")
+                self.assertEqual((project / "src/modules/sample.rs").read_text(), "// owned sample fixture\n")
+                self.assertFalse((project / "src/mixins/not-in-probe.rs").exists())
+                self.assertEqual(manifest["native"]["sunrise"], compat["revision"])
+                self.assertNotIn("[workspace]", (project / "Cargo.toml").read_text())
+                (project / "Cargo.lock").write_text("version = 4\n")
+            with patch.object(sunrise, "ROOT", root), patch.object(sunrise, "OUT", out), \
+                    patch.object(sunrise, "command_smod"), patch.object(sunrise, "target_compat", return_value=compat), \
+                    patch.object(sunrise, "load_platform", return_value={"smod": {
+                        "registry_probe_mixins": ["bridge"], "registry_probe_modules": ["sample"]}}), \
+                    patch.object(sunrise, "run", side_effect=build), contextlib.redirect_stdout(io.StringIO()):
+                sunrise.command_registry_check(argparse.Namespace(sdk=sdk, fetch=False))
+            self.assertEqual(shipping.read_text(), shipping_text)
+            self.assertEqual((out / "registry-probe-Cargo.lock").read_text(), "version = 4\n")
+
+    def test_sdk_dependencies_have_one_declaration_and_a_complete_lock_graph(self):
+        for target in ("horizon", "sunrise"):
+            platform = sunrise.ROOT / "platforms" / target
+            with patch.object(sunrise, "S", target), patch.object(sunrise, "PLATFORM", platform):
+                dependencies = tomllib.loads("[dependencies]\n" + sunrise.mod_dependencies())["dependencies"]
+            lock = tomllib.loads((platform / "smod/Cargo.lock").read_text(encoding="utf-8"))["package"]
+            for name, spec in dependencies.items():
+                version = spec["version"] if isinstance(spec, dict) else spec
+                self.assertTrue(version.startswith("="), name)
+                self.assertTrue(any(p["name"] == name and p["version"] == version[1:] for p in lock), name)
+            for package in lock:
+                for dependency in package.get("dependencies", []):
+                    parts = dependency.split()
+                    candidates = [p for p in lock if p["name"] == parts[0]
+                                  and (len(parts) == 1 or p["version"] == parts[1])]
+                    self.assertEqual(len(candidates), 1, (package["name"], dependency))
+
     def test_manifest_keeps_native_fields_and_pins(self):
         bundle = {"mod": {"id": "draimhorizon", "version": "1.2.3"}}
         compat = {"revision": "a" * 40, "mixins_revision": "b" * 40}
@@ -153,21 +298,26 @@ class SmodTests(unittest.TestCase):
     def test_relay_files_become_nested_modules_with_rewritten_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp)
-            write(src, "lib.rs", "//! doc\nmod crypto;\npub mod translation;\nmod websocket;\npub struct Config;\n")
+            write(src, "lib.rs", "//! doc\nmod crypto;\npub mod translation;\npub mod translation_languages;\nmod websocket;\npub struct Config;\n")
             write(src, "crypto.rs", "use crate::Config;\n")
             write(src, "websocket.rs", f"fn r() {{ {sunrise.ROOTS_OLD}; }}\n")
-            write(src, "translation.rs", 'use crate::websocket::Url;\n#[path = "translation_languages.rs"]\nmod languages;\n')
-            write(src, "translation_languages.rs", "use super::Language;\n")
+            write(src, "translation.rs", "use crate::websocket::Url;\n")
+            write(src, "translation_languages.rs", "use crate::translation_text::Language;\n")
             out = sunrise.inline_relay(src)
+            public = sunrise.inline_relay(src, "crate::relay_transport", public=True)
         prefix = "crate::game::claim_borders_relay_client"
         self.assertIn(f"mod crypto {{\nuse {prefix}::Config;", out)
         self.assertIn(f"pub mod translation {{\nuse {prefix}::websocket::Url;", out)
-        self.assertIn("mod languages {\nuse super::Language;", out)
+        self.assertIn(f"pub mod translation_languages {{\nuse {prefix}::translation_text::Language;", out)
         self.assertIn("mod_draimhorizon::tls_roots_der()", out)
         self.assertNotIn("webpki_roots", out)
         self.assertNotIn("mod crypto;", out)
         self.assertNotIn("#[path", out)
         self.assertNotIn("//!", out)
+        self.assertIn("use crate::relay_transport::Config;", public)
+        self.assertIn("crate::tls_roots_der()", public)
+        self.assertNotIn("mod_draimhorizon::", public)
+        self.assertNotIn("crate::game::", public)
 
     def test_counts_report_porting_problems(self):
         modules = [{"file": "crates/sunrise-client/src/game.rs"}, {"file": "crates/sunrise-client/src/mobs/a.rs"}]
@@ -175,7 +325,6 @@ class SmodTests(unittest.TestCase):
         self.assertEqual(counts["modules_outside_game_crate"], 1)
         self.assertEqual(counts["sources_with_impl_game"], ["a.rs"])
         self.assertEqual(counts["sources_with_mod_decl"], ["b.rs"])
-
 
 class TraitifyTests(unittest.TestCase):
     SOURCE = (
@@ -221,7 +370,6 @@ class TraitifyTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             sunrise.traitify("impl Game<'_> {\n    fn a(&self) {\n", "FooGame")
 
-
 class ImportTraitsTests(unittest.TestCase):
     TRAITS = ["crate::game::a::AGame", "crate::game::b::BGame"]
 
@@ -265,7 +413,6 @@ class ImportTraitsTests(unittest.TestCase):
         self.assertEqual(traits, ["crate::game::remote::claim_borders_economy::ClaimBordersEconomyGame"])
         self.assertIn("impl ClaimBordersEconomyGame for Game<'_>", (self.out / "economy.rs").read_text())
 
-
 class PlatformMergeTests(unittest.TestCase):
     def merged(self, base, *extras):
         with tempfile.TemporaryDirectory() as tmp:
@@ -303,7 +450,6 @@ class PlatformMergeTests(unittest.TestCase):
         self.assertTrue(list((sunrise.PLATFORM / "platform.d").glob("*.toml")))
         self.assertIn("map-images", [m["id"] for m in platform.get("module", [])])
 
-
 class PlatformOnlyInjectionTests(unittest.TestCase):
     RULE = dict(target="sunrise_client::game::native_hooks::base::Game<'_>::native_mouse_button_post",
                 helper="h.rs", bindings=[dict(name="key", ty="&str", value="key")])
@@ -334,11 +480,14 @@ class PlatformOnlyInjectionTests(unittest.TestCase):
                 project = Path(tmp) / "mods" / "draimhorizon"
                 bundle = tomllib.loads((project / "horizon-mixin.toml").read_text(encoding="utf-8"))
                 helpers = {i["id"]: (project / i["helper"]).read_text(encoding="utf-8") for i in bundle["injection"]
-                           if i["id"] in ("menu-mouse", "bar-click-mouse")}
+                           if i["id"] in ("menu-mouse",)}
             finally:
                 sunrise.OUT = old
         rows = {i["id"]: i for i in bundle["injection"]}
-        for id, fn in (("menu-mouse", "claim_borders_menu_open_mouse"), ("bar-click-mouse", "baritone_click_key_mouse")):
+        if sunrise.S == "sunrise":
+            self.assertNotIn("menu-mouse", rows)
+            return
+        for id, fn in (("menu-mouse", "claim_borders_menu_open_mouse"),):
             self.assertTrue(rows[id]["target"].endswith("::native_mouse_button_post"), id)
             # Bindings may only be target parameters, so the helper turns the GLFW index into the key name.
             self.assertEqual([(b["name"], b["value"]) for b in rows[id]["bindings"]],
@@ -357,7 +506,6 @@ class PlatformOnlyInjectionTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "no \\(game, key, action\\) helper"):
                 sunrise.derive_mouse_helpers(Path(tmp), {"x": dict(helper="m.rs", helper_from="h.rs")})
 
-
 def usage_accepts(usage, line):
     """Whether Sunrise's client chat tree takes `line` for `usage` (the rules of native_server::usage_nodes)."""
     name, *arguments = usage.split()
@@ -375,7 +523,6 @@ def usage_accepts(usage, line):
         rest = rest[1:]
     return not rest
 
-
 class ClientCommandUsageTests(unittest.TestCase):
     ENTRY = (sunrise.PLATFORM / "overlay" / "crate" / "mod_entry.rs").read_text(encoding="utf-8")
     SHARED = (sunrise.BUNDLE / "commands.rs").read_text(encoding="utf-8")
@@ -388,7 +535,8 @@ class ClientCommandUsageTests(unittest.TestCase):
 
     def test_every_shared_command_has_exactly_one_usage(self):
         shared = re.findall(r'"([a-z]+)"', self.SHARED.split("]")[0])
-        self.assertEqual(sorted(u.split()[0] for u in self.usages()), sorted(shared))
+        # Sunrise-only helper configuration is independent of the shared native commands.
+        self.assertEqual(sorted(u.split()[0] for u in self.usages()), sorted([*shared, "horizonhelpers", "horizonschematic"]))
 
     def test_usages_follow_the_grammar_of_the_client_command_tree(self):
         for usage in self.usages():
@@ -402,8 +550,9 @@ class ClientCommandUsageTests(unittest.TestCase):
         # The forms mixins/draimhorizon/{command,client}.rs read: the words after the name go to the handler.
         lines = ["r", "r hello", "r hello there  world", "reply hi", "reply", "party", "party invite Name",
                  "party accept Name", "friend", "friend add Name", "wp", "wp add #ff0000 Home", "waypoint list",
-                 "dfarm", "dfarm pos1", "dfarm save wheat", "horizonmenu", "claimborders", "claimborders refresh",
-                 "claimborders menu"]
+                 "horizonmenu", "claimborders", "claimborders refresh",
+                 "claimborders menu", "horizonhelpers", "horizonhelpers food add",
+                 "horizonhelpers inventory on", "horizonhelpers tools off"]
         for line in lines:
             self.assertTrue(usage_accepts(usages[line.split()[0]], line), line)
 
@@ -412,9 +561,9 @@ class ClientCommandUsageTests(unittest.TestCase):
         self.assertTrue(usage_accepts("r [message:text]", "r hello"))
         self.assertFalse(usage_accepts("horizonmenu", "horizonmenu now"))
 
-
 class SunriseSuggestTests(unittest.TestCase):
     SOURCE = sunrise.PLATFORM / "overlay" / "crate" / "suggest.rs"
+    MODEL = sunrise.PLATFORM / "overlay" / "crate" / "suggest_state.rs"
 
     def test_nickname_snapshot_logic_in_the_mod_crate(self):
         rustc = shutil.which("rustc")
@@ -422,18 +571,17 @@ class SunriseSuggestTests(unittest.TestCase):
             self.skipTest("no rustc")
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp) / "suggest_tests"
-            build = subprocess.run([rustc, "--edition", "2024", "--test", str(self.SOURCE), "-o", str(binary)],
+            build = subprocess.run([rustc, "--edition", "2024", "--test", str(self.MODEL), "-o", str(binary)],
                                    capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run([str(binary), "--test-threads=1"], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_the_hook_applies_only_a_list_built_for_the_text_it_holds(self):
-        hook = (sunrise.PLATFORM / "overlay" / "baritone" / "hooks" / "suggest_hook.rs").read_text(encoding="utf-8")
+        hook = (sunrise.PLATFORM / "overlay" / "nickname_suggestions_hook.rs").read_text(encoding="utf-8")
         self.assertIn("suggest::nicknames(&input.value)", hook)
         self.assertNotIn("take_nicknames", hook)
         self.assertNotIn("request_nicknames", self.SOURCE.read_text(encoding="utf-8"))
-
 
 class SmodSkipTests(unittest.TestCase):
     def test_skipped_injections_are_left_out_of_the_smod_project(self):
@@ -444,8 +592,60 @@ class SmodSkipTests(unittest.TestCase):
         self.assertLessEqual(set(skip), ids, "[smod.skip] names an injection the bundle does not have")
         self.assertTrue(all(skip.values()), "every skip carries its reason")
 
-
 class SmodCheckTests(unittest.TestCase):
+    def test_preview_selects_real_adapters_without_mutating_the_full_manifest(self):
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            out = Path(temporary)
+            args = argparse.Namespace(sunrise=None)
+            with patch.object(sunrise, "OUT", out), patch.object(sunrise, "PROFILE", "full"):
+                sunrise.command_smod(args)
+                full = tomllib.loads((out / "smod/draimhorizon/sunrise-mod.toml").read_text())
+                native = full["native"]
+                self.assertEqual({row["id"] for row in native["mixin"]}, {"frame-bridge", "chat-nickname-suggestions"})
+                self.assertEqual({row["id"] for row in native["module"]}, {"frame-bridge-sample", "frame-bridge-ops", "nickname-session"})
+                self.assertIn("pub const TEST_PREVIEW: bool = false", (out / "smod/draimhorizon/src/lib.rs").read_text())
+            with patch.object(sunrise, "OUT", out), patch.object(sunrise, "PROFILE", "preview"):
+                sunrise.command_smod(args)
+                preview = tomllib.loads((out / "smod/draimhorizon/sunrise-mod.toml").read_text())
+                self.assertNotIn("pat-arm", {row["id"] for row in full["native"]["mixin"]})
+                entry = (out / "smod/draimhorizon/src/lib.rs").read_text()
+                self.assertIn("pat::begin_player(event.player.id, event.who.local)", entry)
+                self.assertIn("pat::humanoid(event)", entry)
+                self.assertEqual(preview["id"], full["id"])
+                self.assertEqual(preview["version"], full["version"])
+                self.assertEqual(preview["name"], "DraimHorizon Test Preview")
+                self.assertEqual({row["id"] for row in preview["native"]["mixin"]}, {"frame-bridge", "chat-nickname-suggestions"})
+                self.assertEqual({row["id"] for row in preview["native"]["module"]}, {"frame-bridge-sample", "frame-bridge-ops", "nickname-session"})
+                self.assertEqual(full["native"], preview["native"])
+                self.assertNotEqual(full["name"], preview["name"])
+                self.assertFalse(any(row["id"] in {"qol-input-before", "qol-input-after"} for row in full["native"]["mixin"]))
+                self.assertIn("pub const TEST_PREVIEW: bool = true", (out / "smod/draimhorizon/src/lib.rs").read_text())
+                for row in preview["native"]["module"]:
+                    self.assertTrue((out / "smod/draimhorizon" / row["source"]).is_file())
+                sunrise.command_generate(argparse.Namespace(sunrise=None, stage=True))
+                stage = tomllib.loads((out / "mods/draimhorizon/horizon-mixin.toml").read_text())
+                self.assertEqual(stage.get("crate", []), [])
+                self.assertLessEqual(set(stage["mod"]), {"id", "version", "priority"})
+                self.assertEqual(len(stage["injection"]), 2)
+                self.assertTrue(any(row["file"].endswith("cut_merged_render_frame_post.rs") for row in stage["module"]))
+
+    def test_preview_refuses_missing_or_empty_adapter_selections(self):
+        with self.assertRaises(SystemExit):
+            sunrise.preview_rows([], [], {"mixins": ["missing"], "modules": ["missing"]})
+        with self.assertRaises(SystemExit):
+            sunrise.preview_rows([], [], {"mixins": [], "modules": []})
+
+    def test_registry_probe_keeps_only_explicit_adapter_rows_and_refuses_missing_ids(self):
+        accepted = {"id": "frame-bridge", "target": "accepted", "helper": "src/mixins/frame.rs"}
+        module = {"id": "frame-sample", "source": "src/modules/frame.rs"}
+        shipping = {"native": {"mixin": [accepted, {"id": "unsupported", "target": "old"}], "module": [module]}}
+        rules = {"registry_probe_mixins": ["frame-bridge"], "registry_probe_modules": ["frame-sample"]}
+        self.assertEqual(sunrise.registry_probe_rows(shipping, rules), [[accepted], [module]])
+        self.assertEqual(len(shipping["native"]["mixin"]), 2)
+        self.assertEqual(sunrise.registry_probe_rows(shipping, {}), [[], []])
+        with self.assertRaisesRegex(SystemExit, "ids missing"):
+            sunrise.registry_probe_rows(shipping, {"registry_probe_mixins": ["typo"]})
+
     FUNCTIONS = {"sunrise_client::game::Game::tick": {}, "sunrise_mod_render::render::world_drawn": {}}
     REFUSED = {"sunrise_client::game::Game::id": {"code": "E_MIXIN_NOT_REPLACEABLE"}}
     GAME = "crates/sunrise-client/src/game.rs"
@@ -478,6 +678,42 @@ class SmodCheckTests(unittest.TestCase):
         self.assertEqual(self.problems(["sunrise_client::game::Game<'_>::tick", "sunrise_mod_render::render::world_drawn"],
                                        [self.GAME, "crates/sunrise-client/src/game/remote/mod.rs"]), [])
 
+    def test_split_gameplay_destinations_follow_the_sdk_file_catalog(self):
+        files = [f"crates/{name}/src/game.rs" for name in
+                 ("sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common")]
+        crates = {name.replace('-', '_'): {"modules": {"game": [{"path": file}]}}
+                  for name, file in zip(("sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common"), files)}
+        names = {"src/modules/x.rs"}
+        self.assertEqual(sunrise.check_smod_manifest(self.manifest([], files), {}, {}, names, crates=crates), [])
+        for file in (self.GAME, files[0] + "/missing.rs", "crates/sunrise-client-render/src/lib.rs"):
+            problems = sunrise.check_smod_manifest(self.manifest([], [file]), {}, {}, names, crates=crates)
+            self.assertEqual(len(problems), 1)
+            self.assertIn("E_MIXIN_MODULE_DESTINATION", problems[0])
+
+    def test_a_catalogued_lower_crate_is_not_a_gameplay_destination(self):
+        file = "crates/sunrise-client-render/src/lib.rs"
+        crates = {"sunrise_client_render": {"modules": {"render": [{"path": file}]}}}
+        problems = sunrise.check_smod_manifest(self.manifest([], [file]), {}, {}, {"src/modules/x.rs"}, crates=crates)
+        self.assertIn("E_MIXIN_MODULE_DESTINATION", problems[0])
+
+    def test_moved_hook_hints_explain_sdk_refusals_without_accepting_the_target(self):
+        target = "sunrise_client_gameplay::game::native_hooks::client_tick_pre::crate::game::ClientGame::native_client_tick_pre"
+        refused = {target: {"code": "E_MIXIN_NOT_REPLACEABLE", "why": "its impl is cfg-gated"}}
+        manifest = self.manifest(["sunrise_client::game::Game::native_client_tick_pre"], [])
+        problems = sunrise.check_smod_manifest(manifest, {}, refused, {"src/mixins/h.rs"})
+        self.assertEqual(len(problems), 1)
+        self.assertIn(target, problems[0])
+        self.assertIn("its impl is cfg-gated", problems[0])
+        manifest["native"]["mixin"][0]["target"] = target
+        self.assertIn("its impl is cfg-gated", sunrise.check_smod_manifest(
+            manifest, {}, refused, {"src/mixins/h.rs"})[0])
+
+    def test_same_name_replaceable_candidate_does_not_make_an_obsolete_target_valid(self):
+        hints = sunrise.sdk_target_hints("old::tick", self.FUNCTIONS, {})
+        self.assertIn("verify signature and behavior", hints)
+        self.assertIn("sunrise_client::game::Game::tick", hints)
+        self.assertEqual(sunrise.sdk_target_hints("old::missing", self.FUNCTIONS, {}), "")
+
     def test_missing_refused_and_unpackaged_rows_are_reported(self):
         found = self.problems(["sunrise_client::game::Game<'_>::gone", "sunrise_client::game::Game<'_>::id"],
                               ["crates/sunrise-client-render/src/lib.rs"], names=())
@@ -508,15 +744,13 @@ class SmodCheckTests(unittest.TestCase):
             names = {p.relative_to(project).as_posix() for p in project.rglob("*") if p.is_file()}
         catalog = data.parent / "internals.json"
         catalog_data = json.loads(catalog.read_text(encoding="utf-8")) if catalog.is_file() else None
-        self.assertEqual(sunrise.check_smod_manifest(manifest, build["functions"], build["refused"], names, catalog_data), [])
+        self.assertEqual(sunrise.check_smod_manifest(manifest, build["functions"], build["refused"], names, catalog_data,
+                                                   build["crates"]), [])
         ids = {m["id"] for m in manifest["native"]["mixin"]}
         # The engine minimap that claim-minimap filled is gone; the mod draws its own image.
         self.assertNotIn("claim-minimap", ids)
-        self.assertIn("minimap-scan", {m["id"] for m in manifest["native"]["module"]})
-        map_image = next(m for m in manifest["native"]["mixin"] if m["id"] == "claim-map-image")
-        self.assertEqual(map_image["target"],
-                         "sunrise_client::game::native_hooks::render_frame_pre::Game<'_>::native_render_frame_pre")
-        self.assertFalse(map_image.get("cancellable", False))
+        self.assertNotIn("minimap-scan", {m["id"] for m in manifest["native"]["module"]})
+        self.assertNotIn("claim-map-image", ids)
         self.assertNotIn("src/smp_brand/handshake.rs", names)
         catalog = data.parent / "internals.json"
         if catalog.is_file():
@@ -524,6 +758,25 @@ class SmodCheckTests(unittest.TestCase):
                      if not i.get("shape_only", False) and not i.get("cfg", "")}
             for row in manifest.get("internals", []):
                 self.assertEqual(known.get((row["path"], row["kind"])), row["hash"], row["path"])
+
+    def test_all_generated_module_destinations_exist_in_the_pinned_sdk(self):
+        data = sunrise.sdk_directory(sunrise.target_compat()) / "build-data/functions.json"
+        if not data.is_file():
+            self.skipTest("no SDK build data")
+        build = json.loads(data.read_text(encoding="utf-8"))
+        self.assertEqual(build["build"]["commit"], sunrise.target_compat()["revision"])
+        with tempfile.TemporaryDirectory() as tmp, patch.object(sunrise, "OUT", Path(tmp)), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            sunrise.command_smod(argparse.Namespace(sunrise=None))
+            project = Path(tmp) / "smod/draimhorizon"
+            manifest = tomllib.loads((project / "sunrise-mod.toml").read_text(encoding="utf-8"))
+        files = sunrise.sdk_game_files(build["crates"])
+        # Check every emitted row, including platform overlays and the synthetic relay module.
+        # This is deliberately separate from full hook acceptance, which must keep failing until ported.
+        rows = manifest["native"]["module"]
+        self.assertTrue(rows)
+        self.assertEqual([(row["id"], row["file"]) for row in rows if row["file"] not in files], [])
+        self.assertNotIn(sunrise.RELAY, {row["id"] for row in rows})
 
     def test_a_package_for_another_build_is_refused_before_the_tool_compiles_it(self):
         compat = sunrise.target_compat()
@@ -533,7 +786,7 @@ class SmodCheckTests(unittest.TestCase):
             tool = write(tmp, f"sdk/tool/cargo-{sunrise.S}-mod", f"#!/bin/sh\ntouch {ran}\n")
             tool.chmod(0o755)
             write(tmp, "sdk/build-data/functions.json", json.dumps(
-                {"build": {"commit": compat["revision"]}, "functions": {}, "refused": {}}))
+                {"build": {"commit": compat["revision"]}, "functions": {}, "refused": {}, "crates": {}}))
             smod = tmp / "old.smod"
             with zipfile.ZipFile(smod, "w") as archive:
                 archive.writestr(sunrise.MANIFEST, f'[native]\n{sunrise.S} = "{"0" * 40}"\nmixins = "{"0" * 40}"\n'
@@ -543,8 +796,35 @@ class SmodCheckTests(unittest.TestCase):
             self.assertIn("pins differ", str(refused.exception))
             self.assertFalse(ran.exists())
 
+class PublicApiCheckTests(unittest.TestCase):
+    def test_another_sdk_is_refused_before_generating_or_compiling_the_public_crate(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            sdk = Path(temporary)
+            write(sdk, "sdk.json", json.dumps({"build": {"commit": "0" * 40}}))
+            write(sdk, "api/Cargo.toml", "[workspace]\n")
+            with patch.object(sunrise, "command_smod") as generate, patch.object(sunrise, "run") as compile:
+                with self.assertRaisesRegex(SystemExit, "another SDK build"):
+                    sunrise.command_public_check(argparse.Namespace(sdk=sdk, fetch=False))
+                generate.assert_not_called()
+                compile.assert_not_called()
 
 class StageAdaptationTests(unittest.TestCase):
+    def test_split_sunrise_entry_build_keeps_parity_generator_and_refuses_unfrozen_api(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script = write(root, "crates/sunrise-client/build.rs", 'fn main() { sunrise_game_discovery::parity_fixtures::write_crate_table(&manifest, &out); }\n')
+            source = write(root, "crates/sunrise-client/src/lib.rs", "// split entry\n")
+            original = script.read_text()
+            sunrise.prepare_build(root)
+            self.assertEqual(script.read_text(), original)
+            source.write_text('include!(concat!(env!("OUT_DIR"), "/game_modules.rs"));\n')
+            with self.assertRaisesRegex(SystemExit, "generated API includes"):
+                sunrise.prepare_build(root)
+            source.write_text("// split entry\n")
+            script.write_text("fn main() {}\n")
+            with self.assertRaisesRegex(SystemExit, "build.rs changed"):
+                sunrise.prepare_build(root)
+
     def test_launcher_spellings_are_retargeted_for_the_source_stage_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -561,7 +841,6 @@ class StageAdaptationTests(unittest.TestCase):
             self.assertNotIn("forbid", (root / "crates/sunrise-client/src/lib.rs").read_text())
             with self.assertRaises(SystemExit):
                 sunrise.relax_for_launcher_access(root)  # already applied: the source changed shape
-
 
 if __name__ == "__main__":
     unittest.main()

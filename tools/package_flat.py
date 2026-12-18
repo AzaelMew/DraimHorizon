@@ -37,18 +37,12 @@ PLATFORMS = {
 }
 # Licence texts of the ported code: native packages keep only root files with these prefixes.
 LICENSES = {
-    "baritone/LICENSE": "LICENSE-baritone",
-    "baritone/COPYING": "COPYING-baritone",
-    "baritone/LICENSE-Part-2.jpg": "LICENSE-baritone-Part-2.jpg",
-    "baritone/NOTICE.md": "NOTICE-baritone.md",
     "litematica/LICENSE": "LICENSE-litematica",
     "litematica/NOTICE.md": "NOTICE-litematica.md",
 }
 
-
 def project_version():
     return tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
-
 
 def package_files(project):
     """The files a launcher packs, as it selects them: Cargo.toml, src/**, root licence and readme files."""
@@ -61,7 +55,6 @@ def package_files(project):
     if len(files) > MAX_FILES or sum(map(len, files.values())) > MAX_BYTES:
         raise SystemExit("the native package exceeds the launchers' entry or size limit")
     return files
-
 
 def pack(platform, project):
     spec = PLATFORMS[platform]
@@ -80,28 +73,28 @@ def pack(platform, project):
     out.with_suffix(out.suffix + ".sha256").write_text(f"{hashlib.sha256(out.read_bytes()).hexdigest()}  {out.name}\n")
     return out
 
-
-def generated_project(platform):
+def generated_project(platform, preview=False):
     """The package is `tools/sunrise.py smod`'s project, the one built and run by the launcher: it inlines
-    the relay client as game-side code (the launcher refuses ring, rustls and ureq as registry dependencies
-    of a mod crate) and carries the hook and listener adaptations of platforms/<platform>."""
-    environment = {**os.environ, "DRAIM_TARGET": platform}
+    the relay client for the native adapter, exposes a public registry-backed counterpart where configured,
+    and carries the hook/listener adaptations of platforms/<platform>."""
+    if preview and platform != "sunrise":
+        raise SystemExit("the test preview profile is Sunrise-only")
+    environment = {**os.environ, "DRAIM_TARGET": platform, "DRAIM_PROFILE": "preview" if preview else "full"}
     subprocess.run([sys.executable, str(ROOT / "tools" / "sunrise.py"), "smod"], check=True, stdout=subprocess.DEVNULL, env=environment)
-    project = ROOT / "target" / platform / "smod" / "draimhorizon"
+    project = ROOT / "target" / (platform + ("-preview" if preview else "")) / "smod" / "draimhorizon"
     shutil.copyfile(ROOT / "LICENSE", project / "LICENSE")
     for original, target in LICENSES.items():
         shutil.copyfile(BUNDLE / original, project / target)
     return project
 
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("platform", choices=sorted(PLATFORMS))
+    parser.add_argument("--preview", action="store_true", help="Sunrise test profile; unported native features disabled")
     args = parser.parse_args()
-    project = generated_project(args.platform)
+    project = generated_project(args.platform, args.preview)
     artifact = pack(args.platform, project)
     print(json.dumps(dict(project=str(project), artifact=str(artifact), size=artifact.stat().st_size), indent=2))
-
 
 if __name__ == "__main__":
     try:

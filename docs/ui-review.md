@@ -7,7 +7,7 @@
 - **Friends**: friends, online mod users, invitations and important players. Identity verification and consent are unchanged.
 - **Chat**: Style / position (including the translation switches), Notifications, Anti-spam and DeepL.
 - **Trading**: a dedicated navigation destination. General, economy overlay, updates, profit and fees preferences are grouped here; **Open trading workspace** opens prices, auction observations, estimates and sale planning. Trading is not duplicated as a normal Settings category.
-- **QOL** (Russian: Помощники): its own tab, grouped as Survival, Gear and Controls (Auto Resume, Human Look, Auto Click, Auto reconnect); each switch sits with the choices that depend on it and shows a localized on/off state. It also holds Protect glow berry vines, Show invisible entities, Shulker preview and Auto reconnect, which left Settings → General. Switching a helper on, or Show invisible entities on, before the experimental warning is accepted still shows it.
+- **QOL** (Russian: Помощники): its own tab, grouped as Survival, Gear and Controls (Auto Click only); each switch sits with the choices that depend on it and shows a localized on/off state. It also holds Protect glow berry vines, Show invisible entities (Horizon only), Shulker preview and Auto reconnect, which left Settings → General. Switching a helper on, or Show invisible entities on Horizon, before the experimental warning is accepted still shows it.
 - **Experiments**: ore overlay and the Automation section (Farm and Drain); Baritone and Schematics have their own tabs. Explicit experimental consent is preserved; opening a page does not start a task.
 - **Settings**: General, Network, Player list and Sidebar. Existing persistence keys and defaults are unchanged.
 

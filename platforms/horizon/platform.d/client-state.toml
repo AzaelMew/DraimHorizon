@@ -1,0 +1,26 @@
+# Pure state lives beside its existing Horizon models.
+[[rewrite]]
+pattern = 'use crate::\{claims, party, relay_settings, visualization, waypoints\};'
+replace = 'use crate::game::{claim_borders as claims, claim_borders_party as party, claim_borders_relay_settings as relay_settings, claim_borders_visualization as visualization, claim_borders_waypoints as waypoints};'
+files = ["client_state.rs"]
+
+[[rewrite]]
+pattern = 'crate::client_host'
+replace = 'crate::game::claim_borders_client_host'
+files = ["client_state.rs"]
+
+# The shared relay lifecycle beside the same models.
+[[rewrite]]
+pattern = '(?m)^use crate::claims;$'
+replace = 'use crate::game::claim_borders as claims;'
+files = ["relay_dispatch.rs"]
+
+[[rewrite]]
+pattern = '(?m)^use crate::(party|relay_settings|waypoints);$'
+replace = 'use crate::game::claim_borders_\1 as \1;'
+files = ["relay_dispatch.rs"]
+
+[[rewrite]]
+pattern = 'crate::(client_host|client_state)::'
+replace = 'crate::game::claim_borders_\1::'
+files = ["relay_dispatch.rs"]

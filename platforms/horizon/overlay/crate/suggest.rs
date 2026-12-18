@@ -1,14 +1,10 @@
 //! Chat completions the game side hands to the chat screen's hook (a lower crate).
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
-
-/// The text up to the cursor in; where the word to complete starts (a byte index) and the candidates out.
-pub type Provider = fn(&str) -> Option<(usize, Vec<String>)>;
 
 /// The chat input in, and the online names to filter: where the name starts and the matches.
 pub type Nicknames = fn(&str, &[String]) -> Option<(usize, Vec<String>)>;
 
-static PROVIDER: OnceLock<Provider> = OnceLock::new();
 static ONLINE: Mutex<Option<Snapshot>> = Mutex::new(None);
 
 struct Snapshot {
@@ -20,14 +16,6 @@ struct Snapshot {
 /// The game publishes the names every frame the chat is open and allowed to list them; a snapshot older
 /// than this was for a chat screen that is gone, or for a mod that was switched off.
 const FRESH: Duration = Duration::from_secs(1);
-
-pub fn set(provider: Provider) {
-    let _ = PROVIDER.set(provider);
-}
-
-pub fn get() -> Option<Provider> {
-    PROVIDER.get().copied()
-}
 
 /// The online names and the game's filter for them; called from the game's per-frame chat code.
 pub fn publish_nicknames(filter: Nicknames, names: &[String]) {

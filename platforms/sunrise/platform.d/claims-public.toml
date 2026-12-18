@@ -1,0 +1,91 @@
+# Claims on the public Sunrise path (AzaelMew's area of the 814d486 port): the reply to the
+# mod's own background `/claims` is parsed into the claim state and hidden through the same
+# bounded reply window as on Horizon. The window and its economy timing constants are pure, so
+# the mod crate owns them; game-side code keeps its `claim_borders_*` paths through re-exports.
+
+[module_override.claim-replies]
+to_crate = true
+reason = "the public chat capture hides the automatic claims list with the same reply window"
+
+[[module]]
+id = "public-claim-replies"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_claim_replies"
+source = "public_state/claim_replies.rs"
+
+[module_override.economy-requests]
+to_crate = true
+reason = "the claims reply window shares the routine reply budget and expiry"
+
+[[module]]
+id = "public-economy-requests"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_economy_requests"
+source = "public_state/economy_requests.rs"
+
+[[rewrite]]
+pattern = '''super::claim_borders_economy_requests::'''
+replace = '''crate::economy_requests::'''
+files = ["claim_replies.rs"]
+
+[[rewrite]]
+pattern = '''(?:super::)+claim_borders\b'''
+replace = '''crate::runtime'''
+files = ["claim_replies.rs"]
+
+[[rewrite]]
+pattern = '''(?m)^use super::claim_borders_economy as model;$'''
+replace = '''use crate::economy as model;'''
+files = ["economy_requests.rs"]
+
+# Teleport and trade request cards: the request parser is pure; public_teleport draws the cards
+# on the HUD canvas and answers them from the chat screen.
+[module_override.teleport]
+to_crate = true
+reason = "the public request cards parse server lines with the same exact parser"
+
+[[module]]
+id = "public-teleport"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_teleport"
+source = "public_state/teleport.rs"
+
+[[rewrite]]
+pattern = '''super::claim_borders::strip_formatting'''
+replace = '''crate::runtime::strip_formatting'''
+files = ["teleport.rs"]
+
+# Auto /trust of online friends: the grant model is pure; public_trust drives it from the client
+# tick and hides only the acknowledgement of its own request.
+[module_override.auto-trust]
+to_crate = true
+reason = "the public tick trusts online friends with the same grant model and cache file"
+
+[[module]]
+id = "public-auto-trust"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_auto_trust"
+source = "public_state/auto_trust.rs"
+
+# Claim memory: the persistent, owner-key-bound land directory is pure; public_claims_memory
+# loads it on the public tick, restores cached own claims, asks for the background /claims reply
+# when nothing is cached, updates it from claim lists and exchanges [DHC1] pages over the relay.
+[module_override.claim-directory]
+to_crate = true
+reason = "the public claim memory persists and pages the same land directory"
+
+[[module]]
+id = "public-claim-directory"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_claim_directory"
+source = "public_state/claim_directory.rs"
+
+[[rewrite]]
+pattern = '''(?:super::)+claim_borders\b'''
+replace = '''crate::runtime'''
+files = ["claim_directory.rs"]
+
+[[rewrite]]
+pattern = '''claim_borders_relay_client::translation::Language'''
+replace = '''crate::language::Language'''
+files = ["claim_directory.rs"]

@@ -17,6 +17,7 @@ pub const SIDE: usize = 256;
 #[derive(Clone, PartialEq)]
 pub struct Query {
     pub scope: String,
+    pub seed: i64,
     pub view: View,
     pub aspect: f32,
     pub dimension: usize,
@@ -56,7 +57,7 @@ impl Handle {
         std::thread::Builder::new()
             .name("draim-seed-map".into())
             .spawn(move || {
-                let mut engine: Option<Result<Engine, String>> = None;
+                let mut engine: Option<(i64, Result<Engine, String>)> = None;
                 loop {
                     let (query, generation) = {
                         let mut p = inbox.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -72,7 +73,10 @@ impl Handle {
                         let p = inbox.0.lock().unwrap_or_else(|e| e.into_inner());
                         p.stop || p.generation != generation
                     };
-                    let loaded = engine.get_or_insert_with(|| Engine::load(&dir, registry));
+                    if engine.as_ref().is_none_or(|(seed, _)| *seed != query.seed) {
+                        engine = Some((query.seed, Engine::load(&dir, registry, query.seed)));
+                    }
+                    let loaded = &mut engine.as_mut().unwrap().1;
                     let result = match loaded {
                         Ok(engine) => engine.render(&query, &canceled),
                         Err(error) => Err(error.clone()),
@@ -136,6 +140,7 @@ impl Drop for Handle {
     }
 }
 struct Engine {
+    seed: i64,
     data: Arc<GeneratorData>,
     workers: Vec<GeneratorWorker>,
     sets: StructureRegistry,
@@ -144,18 +149,18 @@ struct Engine {
     structure_tiles: model::StructureTiles,
 }
 impl Engine {
-    fn load(dir: &std::path::Path, registry: &'static BlockRegistry) -> Result<Self, String> {
+    fn load(
+        dir: &std::path::Path,
+        registry: &'static BlockRegistry,
+        seed: i64,
+    ) -> Result<Self, String> {
         let data =
             horizon_client::vanillagen::shared_data(dir, registry).map_err(|e| e.to_string())?;
         let mut workers = Vec::new();
         for dim in model::DIMENSIONS {
-            let generator = OverworldGenerator::for_dimension(
-                data.clone(),
-                model::SEED,
-                "minecraft:normal",
-                dim,
-            )
-            .map_err(|e| e.to_string())?;
+            let generator =
+                OverworldGenerator::for_dimension(data.clone(), seed, "minecraft:normal", dim)
+                    .map_err(|e| e.to_string())?;
             workers.push(generator.worker());
         }
         let raw =
@@ -186,6 +191,7 @@ impl Engine {
         })
         .map_err(|e| e.to_string())?;
         Ok(Self {
+            seed,
             data,
             workers,
             sets,
@@ -348,7 +354,7 @@ impl Engine {
                     for rx in lo[0]..=hi[0] {
                         let Some(at) = StructureRegistry::potential_chunk(
                             set,
-                            model::SEED,
+                            self.seed,
                             rx * spacing,
                             rz * spacing,
                         ) else {
@@ -357,7 +363,7 @@ impl Engine {
                         if !in_view(at.x, at.z)
                             || !self
                                 .sets
-                                .is_structure_chunk(set, model::SEED, at.x, at.z, &rings)
+                                .is_structure_chunk(set, self.seed, at.x, at.z, &rings)
                         {
                             continue;
                         }

@@ -2,7 +2,11 @@
 //! UUIDs and names are self-claimed. Callers must pair identity codes out of band.
 mod crypto;
 pub mod language;
+pub mod relay_types;
+pub use relay_types::{Event, Peer};
 pub mod translation;
+pub mod translation_languages;
+pub mod translation_text;
 mod websocket;
 use crypto::{Identity, Verified, string};
 use serde_json::{Value, json};
@@ -26,20 +30,6 @@ pub struct Config {
     pub name: String,
     pub identity_path: PathBuf,
     pub access_token: Option<String>,
-}
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Peer {
-    pub code: String,
-    pub uuid: u128,
-    pub name: String,
-}
-#[derive(Clone, Debug)]
-pub enum Event {
-    Connected { code: String },
-    Peers(Vec<Peer>),
-    Message { peer: Peer, body: String },
-    Disconnected { reason: String },
-    Notice { message: String },
 }
 struct Command {
     peer_code: String,
@@ -135,6 +125,16 @@ impl Handle {
             .map_err(|e| format!("relay queue unavailable: {e}"))
     }
 }
+impl relay_types::Transport for Handle {
+    fn try_event(&self) -> Option<Event> {
+        Handle::try_event(self)
+    }
+
+    fn send(&self, peer_code: &str, body: &str) -> Result<(), String> {
+        Handle::send(self, peer_code, body)
+    }
+}
+
 impl Drop for Handle {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
@@ -181,7 +181,10 @@ fn worker(
         if emit(&events, Event::Disconnected { reason }).is_err() {
             break;
         }
-        for _ in 0..backoff * 10 {
+        // Spread reconnects after a shared outage while preserving the upper bound.
+        let steps = backoff * 10;
+        let jitter = crypto::random::<1>().map_or(0, |[byte]| usize::from(byte) % (steps / 5 + 1));
+        for _ in 0..steps - jitter {
             if stop.load(Ordering::Acquire) {
                 return;
             }

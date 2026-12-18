@@ -1,0 +1,14 @@
+# Protection has a public pre-action cancellation event. Retargeted container use remains separate.
+[module_override.clickthrough-model]
+to_crate = true
+reason = "public interaction cancellation shares Horizon's pure cave-vine policy"
+
+[[rewrite]]
+pattern = '''(?s)/// Cancel initial/held mining and harvesting before either hand sends a use packet\.\npub\(crate\) fn protect_vines\(.*?(?=fn container\()'''
+replace = ''
+files = ["clickthrough_view.rs"]
+
+[[rewrite]]
+pattern = '''(?s)    crate::game::remote::claim_borders_clickthrough_view::protect_vines\(\n.*?\n    \);\n'''
+replace = ''
+files = ["clickthrough_hook.rs"]

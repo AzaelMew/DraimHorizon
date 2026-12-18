@@ -33,15 +33,7 @@ fn preview(menu: &menu::Menu, size: [f32; 2]) -> String {
         shulker_peek: true,
         auto_reconnect: true,
         show_invisible_entities: true,
-        helpers: [false, false, true, false, true, true],
-        navigation_status: menu
-            .language
-            .text(
-                "Нет активной задачи · нажмите клавишу старта",
-                "No task running · press the start key",
-            )
-            .into(),
-        hotkeys: ["KEYPAD 1", "KEYPAD 2", "KEYPAD 3", "KEYPAD 4"].map(str::to_owned),
+        helpers: [false, false, true, true],
         ..menu::ViewModel::default()
     };
     let pw = (width - 16.0).clamp(220.0, 720.0);
@@ -202,20 +194,6 @@ fn main() -> std::io::Result<()> {
     ] {
         for (name, tab, section, experimental_section, size) in [
             (
-                "mining-wide",
-                menu::Tab::Baritone,
-                0,
-                menu::ExperimentalSection::Baritone,
-                [800.0, 500.0],
-            ),
-            (
-                "mining-compact",
-                menu::Tab::Baritone,
-                0,
-                menu::ExperimentalSection::Baritone,
-                [240.0, 216.0],
-            ),
-            (
                 "trading",
                 menu::Tab::Trading,
                 4,
@@ -293,27 +271,6 @@ fn main() -> std::io::Result<()> {
                 [800.0, 500.0],
             ),
             (
-                "experiments-automation",
-                menu::Tab::Experimental,
-                0,
-                menu::ExperimentalSection::Baritone,
-                [800.0, 500.0],
-            ),
-            (
-                "experiments-automation-compact",
-                menu::Tab::Experimental,
-                0,
-                menu::ExperimentalSection::Baritone,
-                [360.0, 280.0],
-            ),
-            (
-                "experiments-automation-minimum",
-                menu::Tab::Experimental,
-                0,
-                menu::ExperimentalSection::Baritone,
-                [240.0, 216.0],
-            ),
-            (
                 "qol-survival-compact",
                 menu::Tab::Helpers,
                 0,
@@ -346,14 +303,11 @@ fn main() -> std::io::Result<()> {
             if let Some(category) = name.strip_prefix("qol-") {
                 menu.helper_category = if category.starts_with("gear") {
                     menu::HelperCategory::Gear
-                } else if category.starts_with("controls") {
-                    menu::HelperCategory::Controls
+                } else if category.starts_with("controls") || category.starts_with("autoclick") {
+                    menu::HelperCategory::AutoClick
                 } else {
                     menu::HelperCategory::Survival
                 };
-            }
-            if name.starts_with("mining-") {
-                menu.baritone_section = menu::BaritoneSection::Mining;
             }
             let file = root.join(format!("{name}-{locale}.svg"));
             std::fs::write(&file, preview(&menu, size))?;

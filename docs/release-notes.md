@@ -1,3 +1,10 @@
-- **Staff badges in chat.** Messages, joins, leaves, deaths and whispers from players tagged `[Mod]` or `[Admin]` are recognised as theirs again, with a small coloured Mod/Admin badge before the name. Before, the tag turned those lines into plain system text.
-- **Market sales with a fee land in the Trade tab.** Receipts like `… for 800 coins (24 coins fee, 776 coins net).` are recognised as sales again.
-- **The custom auction view works with the new `/ah` layout.** The mod recognises the new window, its page arrows, filters and buttons, and the `Review Listing` page. Browse pages no longer show lot numbers, so clicking a lot opens its review page, and buying goes through that page with the usual confirmation. The catalogue keeps collecting lots for search, prices and price watch.
+## DraimHorizon 1.4.2
+
+This release ships the Horizon package (`.hmod`) only. The Sunrise package is paused while its adaptation continues separately.
+
+- On Horizon, paste a world seed with Ctrl+V. Cancel or Esc returns to the map section in J. Applying a blank field disables prediction.
+- Open SMP Teams in J on either launcher. Choose a shortcut to put a server command in chat for review before sending.
+- Open the Teams tab in chat to read and send team messages. Plain text in that tab uses /team chat. Existing incoming and outgoing translation preferences apply to the message body.
+- Server advancement announcements and recognized home, teleport and team replies have their own chat labels. The chat history keeps the full original response.
+- Nearby chat from `/pc` appears as player messages and is translated like other chat. A typed `/pc` message has only its text translated.
+- The teleport request help, the confirmation of a sent `/tpahere` and the chunk border replies of `/claim show` have their own chat labels.

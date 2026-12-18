@@ -1508,10 +1508,8 @@ pub(super) fn scroll(delta: f64, canceled: &mut bool) -> bool {
     true
 }
 pub(super) fn hide_sidebar(game: &Game<'_>) -> bool {
-    game.native_on(claims::ID)
-        && data::read(|_, p, _, _| {
-            p.flag("custom_sidebar") || (p.flag("enabled") && p.flag("hide_sidebar"))
-        })
+    let mod_on = game.native_on(claims::ID);
+    data::read(|_, p, _, _| p.hide_sidebar(mod_on))
 }
 pub(super) fn hud(
     game: &Game<'_>,

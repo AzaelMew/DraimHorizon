@@ -32,7 +32,7 @@ fn claim_borders_menu_key(
     if crate::game::claim_borders_inventory_sort_view::key(game, key, canceled) {
         return;
     }
-    if crate::game::claim_borders_map_view::key(game, key, canceled) {
+    if crate::game::claim_borders_map_view::key(game, key, modifiers, canceled) {
         return;
     }
     crate::game::claim_borders_menu_view::key(game, key, modifiers, canceled);

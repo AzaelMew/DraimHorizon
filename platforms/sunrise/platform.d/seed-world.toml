@@ -1,0 +1,9 @@
+[module_override.seed-world]
+to_crate = true
+reason = "public seed input and the retained native map use one explicit session seed"
+
+[[module]]
+id = "public-seed-world"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_seed_world"
+source = "public_state/seed_world.rs"

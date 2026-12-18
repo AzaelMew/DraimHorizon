@@ -9,6 +9,7 @@ bundle instead of keeping a second copy of the 88k lines:
   generate  write target/sunrise/mods/<id>/ (manifest + translated sources) for horizon-mixins
   smod      write the flat Sunrise native project (the shipping path, packed by tools/package_flat.py)
   smod-check  validation of the packed .smod with the SDK tool (compiles it) and function index
+  public-check  compile and test the public API crate independently of game-side mixins
   stage     generate, then apply it to the pinned Sunrise source with the pinned mixin tool
 
 Source of truth for differences: platforms/sunrise/platform.toml and platforms/sunrise/overlay/.
@@ -37,6 +38,9 @@ TARGET = os.environ.get("DRAIM_TARGET", "sunrise")
 if TARGET not in ("sunrise", "horizon"):
     raise SystemExit(f"DRAIM_TARGET must be sunrise or horizon, not {TARGET}")
 S = TARGET
+PROFILE = os.environ.get("DRAIM_PROFILE", "full")
+if PROFILE not in ("full", "preview") or (PROFILE == "preview" and S != "sunrise"):
+    raise SystemExit("DRAIM_PROFILE must be full, or preview for Sunrise")
 CLIENT = f"{S}-client"
 CLIENT_SRC = f"crates/{CLIENT}/src"
 GAME_ROOTS = (f"crates/{CLIENT}/src/game.rs", f"crates/{CLIENT}/src/game/")
@@ -44,7 +48,7 @@ MANIFEST = f"{S}-mod.toml"
 PLATFORM = ROOT / "platforms" / S
 # DRAIM_OUT (or the older SUNRISE_OUT) lets parallel work trees stage into their own folders.
 _out = os.environ.get("DRAIM_OUT") or os.environ.get("SUNRISE_OUT")
-OUT = Path(_out).resolve() if _out else ROOT / "target" / S
+OUT = Path(_out).resolve() if _out else ROOT / "target" / (S + ("-preview" if PROFILE == "preview" else ""))
 
 
 def target_compat():
@@ -140,6 +144,14 @@ def rename_deep(value):
     if isinstance(value, dict):
         return {k: rename_deep(v) for k, v in value.items()}
     return value
+
+
+def module_destination(file, platform):
+    """Apply explicit source ownership to shared, overlay and synthetic modules alike."""
+    mapping = platform.get("module_file", {})
+    # Overlay rows are already Sunrise-spelled; shared rows retain Horizon paths.
+    renamed_mapping = {rename_crates(old): new for old, new in mapping.items()}
+    return mapping.get(file, renamed_mapping.get(file, rename_crates(file)))
 
 
 def module_path(crate_dir, file):
@@ -312,7 +324,6 @@ def command_generate(args):
     frozen_path = PLATFORM / "targets.toml"
     frozen = tomllib.loads(frozen_path.read_text(encoding="utf-8")).get("target", {}) if frozen_path.exists() else {}
     rules = platform.get("injection", {})
-    relocate = platform.get("module_file", {})
     out = OUT / "mods" / manifest["mod"]["id"]
     if out.exists():
         shutil.rmtree(out)
@@ -361,23 +372,31 @@ def command_generate(args):
             to_crate.append(module["source"])
             continue
         entry = {k: rename_deep(v) for k, v in module.items()}
-        entry["file"] = relocate.get(module["file"], entry["file"])
+        entry["file"] = module_destination(module["file"], platform)
         for key in ("file", "name", "source", "visibility"):
             if key in change:
                 entry[key] = change[key]
+        entry["file"] = module_destination(entry["file"], platform)
         modules.append(entry)
     for module in platform.get("module", []):
         module = dict(module)
+        stage_file = module.pop("stage_file", None)
         # `launcher_only` modules stand in for items the launcher's copied game code cannot reach (the
         # source stage compiles the real tree, where the module already exists).
         if module.pop("launcher_only", False) and getattr(args, "stage", False):
             report.append((module["id"], "launcher-only module skipped", "source stage"))
             continue
+        if stage_file is not None and getattr(args, "stage", False):
+            module["file"] = stage_file
+        module["file"] = module_destination(module["file"], platform)
         modules.append(module)
+    if S == "sunrise":
+        preview = tomllib.loads((PLATFORM / "preview.toml").read_text(encoding="utf-8"))
+        injections, modules = preview_rows(injections, modules, preview)
     manifest_out = dict(
         mod=manifest["mod"],
         compatibility=dict(horizon_revision=compat["revision"]),
-        crate=[{k: rename_crates(v) for k, v in c.items()} for c in manifest.get("crate", [])],
+        crate=[] if S == "sunrise" else [{k: rename_crates(v) for k, v in c.items()} for c in manifest.get("crate", [])],
         module=modules,
         injection=injections,
     )
@@ -405,9 +424,16 @@ def command_generate(args):
     for source in platform.get("crate_move", []):
         (out / "crate").mkdir(exist_ok=True)
         shutil.move(out / source, out / "crate" / Path(source).name)
+    if platform.get("smod", {}).get("public_relay"):
+        (out / "crate" / "relay_transport.rs").write_text(
+            inline_relay(out / "relay_client" / "src", "crate::relay_transport", public=True),
+            encoding="utf-8",
+        )
     derive_mouse_helpers(out, rules)
+    if S == "sunrise" and any(m["id"] == "session-reset" for m in modules):
+        bind_native_session(out, injections, platform.get("independent_sources", []))
     traits = traitify_game_impls(out, modules, args.sunrise)
-    import_traits(out, modules, injections, traits)
+    import_traits(out, modules, injections, traits, platform.get("independent_sources", []))
     print(json.dumps(dict(out=str(out), injections=len(injections), modules=len(modules), dropped=report,
                           game_traits=traits), indent=2))
 
@@ -418,6 +444,11 @@ PLATFORM_MODULE_PATHS = {
     f"{CLIENT_SRC}/game/network/remote/mod.rs": "game::remote",
     f"{CLIENT_SRC}/game/runtime/agent/mod.rs": "game::agent",
 }
+if S == "sunrise":
+    PLATFORM_MODULE_PATHS.update({
+        "crates/sunrise-client-gameplay/src/game/network/remote/mod_client.rs": "game::client_side::remote_client",
+        "crates/sunrise-client-gameplay/src/game/runtime/agent/mod.rs": "game::client_side::agent",
+    })
 GAME_IMPL = re.compile(r"^impl (?P<path>(?:super::)?Game)<'_> \{\n", re.M)
 METHOD = re.compile(r"^(?P<doc>(?:    ///[^\n]*\n)*)    (?:pub(?:\([^)]*\))? )?(?P<sig>fn [^{]*?)\s*\{", re.M | re.S)
 
@@ -467,7 +498,7 @@ def traitify_game_impls(out, modules, sunrise):
         path.write_text(traitify(text, trait), encoding="utf-8")
         file = module["file"]
         known = PLATFORM_MODULE_PATHS.get(file)
-        if file == f"{CLIENT_SRC}/game.rs":
+        if file == f"{CLIENT_SRC}/game.rs" or (S == "sunrise" and file == "crates/sunrise-client-gameplay/src/game.rs"):
             owner = ["game"]
         elif known:
             owner = known.split("::")
@@ -483,17 +514,44 @@ def traitify_game_impls(out, modules, sunrise):
     return sorted(set(traits))
 
 
-def import_traits(out, modules, injections, traits):
+def bind_native_session(out, injections, independent_sources):
+    """Install cleanup before a full game helper first touches its controllers."""
+    bound = set()
+    for row in injections:
+        helper = row["helper"]
+        if helper in independent_sources or helper in bound:
+            continue
+        if not row["target"].startswith(("sunrise_client::game::", "sunrise_client_gameplay::game::")):
+            continue
+        path = out / helper
+        text = path.read_text(encoding="utf-8")
+        body = re.search(r"^fn [^{]*\{\n", text, re.M | re.S)
+        if body is None:
+            raise SystemExit(f"{row['id']}: missing native controller body")
+        enter = ("    mod_draimhorizon::native_session::enter(\n"
+                 "        crate::game::draimhorizon_session::claim_borders_reset,\n"
+                 "        crate::game::draimhorizon_shutdown::claim_borders_map_exit,\n"
+                 "    );\n")
+        path.write_text(text[:body.end()] + enter + text[body.end():], encoding="utf-8")
+        bound.add(helper)
+
+
+def import_traits(out, modules, injections, traits, independent_sources=()):
     """Bring the extension traits into every module (file top) and helper (function body)."""
     if not traits:
         return
     uses = "".join(f"use {path} as _;\n" for path in traits)
     for module in modules:
+        if module["source"] in independent_sources:
+            continue
         path = out / module["source"]
         path.write_text(uses + path.read_text(encoding="utf-8"), encoding="utf-8")
     for injection in injections:
+        if injection["helper"] in independent_sources:
+            continue
         # Helpers below the game crate cannot name `crate::game`.
-        if not injection["target"].startswith(f"{S}_client::"):
+        game_crates = (f"{S}_client::", "sunrise_client_gameplay::") if S == "sunrise" else (f"{S}_client::",)
+        if not injection["target"].startswith(game_crates):
             continue
         path = out / injection["helper"]
         text = path.read_text(encoding="utf-8")
@@ -533,12 +591,9 @@ license = "MIT"
 
 [dependencies]
 {S}-mod-api = {{ path = ".{S}/sdk/api/crates/{S}-mod-api" }}
-webpki-roots = "=1.0.10"
-rustls-pki-types = {{ version = "=1.15.1", features = ["web"] }}
-zeroize = "=1.9.1"
 """
-# Horizon's prebuilt game does not link the relay's key-exchange crates, so the mod crate carries them
-# (exact versions, as relay_client pins them) and the game-side relay module reaches them through it.
+# Horizon's existing adapter links these key-exchange crates through the mod crate
+# (exact versions, as relay_client pins them). Each platform adds the dependencies it actually owns.
 # The lock must keep the game's dependency graph of every pinned package, so curve25519-dalek takes the
 # feature set the game resolves (platforms/horizon/smod/Cargo.lock: the game's lock pruned to this crate).
 HORIZON_CRYPTO = (
@@ -547,26 +602,43 @@ HORIZON_CRYPTO = (
     ("hkdf", '"=0.12.4"'),
     ("sha2", '"=0.10.9"'),
 )
+
+
+def mod_dependencies():
+    dependencies = {
+        "webpki-roots": '"=1.0.10"',
+        "rustls-pki-types": '{ version = "=1.15.1", features = ["web"] }',
+        "zeroize": '"=1.9.1"',
+    }
+    if S == "horizon":
+        dependencies.update(HORIZON_CRYPTO)
+    dependencies.update(load_platform().get("smod", {}).get("dependencies", {}))
+    return "".join(f"{name} = {spec}\n" for name, spec in dependencies.items())
+
+
 CRYPTO_PATH = re.compile(r"(?<![\w:])(curve25519_dalek|chacha20poly1305|hkdf|sha2)::")
 INLINE_DECL = re.compile(r"^(?P<pub>pub\s+)?mod\s+(?P<name>\w+);[ \t]*$", re.M)
 
 
-def inline_relay(src):
-    """The relay_client crate as the items of one game module: files become nested `mod x { }`."""
+def inline_relay(src, relay_path=RELAY_PATH, public=False):
+    """Inline the existing background client into a game module or its public mod counterpart."""
     def load(name):
         text = (src / name).read_text(encoding="utf-8")
         text = re.sub(r"^//!", "//", text, flags=re.M)
-        text = re.sub(r"\bcrate::", RELAY_PATH + "::", text)
+        text = re.sub(r"\bcrate::", relay_path + "::", text)
         text = text.replace(ROOTS_OLD, ROOTS_NEW)
-        if S == "horizon":
+        if public:
+            text = text.replace("mod_draimhorizon::", "crate::")
+        if S == "horizon" and not public:
             text = CRYPTO_PATH.sub(lambda m: f"mod_draimhorizon::{m[1]}::", text)
         return text
 
     nested = {
         "crypto": "crypto.rs", "language": "language.rs", "translation": "translation.rs",
+        "translation_languages": "translation_languages.rs", "translation_text": "translation_text.rs",
+        "relay_types": "relay_types.rs",
         "websocket": "websocket.rs",
     }
-    parts = {"languages": "translation_languages.rs"}
 
     def expand(text, files):
         text = re.sub(r"^#\[path\s*=\s*\"[^\"]+\"\]\n", "", text, flags=re.M)
@@ -574,10 +646,7 @@ def inline_relay(src):
             file = files.get(match["name"])
             if file is None:
                 return match[0]
-            body = load(file)
-            if file == "translation.rs":
-                body = expand(body, parts)
-            return f"{match['pub'] or ''}mod {match['name']} {{\n{body}\n}}"
+            return f"{match['pub'] or ''}mod {match['name']} {{\n{load(file)}\n}}"
         return INLINE_DECL.sub(swap, text)
 
     return expand(load("lib.rs"), nested)
@@ -596,6 +665,9 @@ def smod_counts(modules, sources):
 
 def smod_manifest(bundle, compat, injections, modules):
     mod = bundle["mod"]
+    if PROFILE == "preview":
+        preview = tomllib.loads((PLATFORM / "preview.toml").read_text(encoding="utf-8"))
+        mod = {**mod, "name": "DraimHorizon Test Preview", "description": preview["description"]}
     lines = [
         f"id = {toml_value(mod['id'])}",
         f"name = {toml_value(mod.get('name', 'DraimHorizon'))}",
@@ -669,25 +741,24 @@ def command_smod(args):
         sources[f"src/modules/{row['source']}"] = text
         row["source"] = f"src/modules/{row['source']}"
         modules.append(row)
-    relay = inline_relay(generated / "relay_client" / "src")
-    (out / "src" / "modules" / f"{RELAY}.rs").write_text(relay, encoding="utf-8")
-    sources[f"src/modules/{RELAY}.rs"] = relay
-    modules.append(dict(
-        id=RELAY, file=f"{CLIENT_SRC}/game.rs", name=RELAY,
-        source=f"src/modules/{RELAY}.rs", visibility="pub(crate)",
-    ))
+    if S != "sunrise":
+        relay = inline_relay(generated / "relay_client" / "src")
+        (out / "src" / "modules" / f"{RELAY}.rs").write_text(relay, encoding="utf-8")
+        sources[f"src/modules/{RELAY}.rs"] = relay
+        modules.append(dict(
+            id=RELAY, file=module_destination(f"{CLIENT_SRC}/game.rs", load_platform()), name=RELAY,
+            source=f"src/modules/{RELAY}.rs", visibility="pub(crate)",
+        ))
     (out / MANIFEST).write_text(smod_manifest(bundle, compat, injections, modules), encoding="utf-8")
     cargo = SMOD_CARGO.replace("{version}", bundle["mod"]["version"])
-    if S == "horizon":
-        cargo += "".join(f"{name} = {spec}\n" for name, spec in HORIZON_CRYPTO)
     # Registry crates the platform's moved modules use, pinned as the game's lock pins them.
-    cargo += "".join(f"{name} = {spec}\n" for name, spec in load_platform().get("smod", {}).get("dependencies", {}).items())
+    cargo += mod_dependencies()
     (out / "Cargo.toml").write_text(cargo, encoding="utf-8")
     lock = (PLATFORM / "smod" / "Cargo.lock").read_text(encoding="utf-8")
     lock = re.sub(r'name = "mod-draim-probe"\nversion = "[^"]*"', f'name = "{SMOD_CRATE}"\nversion = "{bundle["mod"]["version"]}"', lock)
     (out / "Cargo.lock").write_text(lock, encoding="utf-8")
     crate_files = sorted((generated / "crate").glob("*.rs"))
-    lib = (PLATFORM / "smod" / "lib.rs").read_text(encoding="utf-8")
+    lib = mod_entry_source()
     lib += "".join(f"pub mod {path.stem};\n" for path in crate_files)
     (out / "src" / "lib.rs").write_text(lib, encoding="utf-8")
     # State and hooks that only need public items (and that lower-crate helpers call) live in the mod crate.
@@ -713,7 +784,7 @@ def sha256_file(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def fetch_sdk(compat, directory):
+def fetch_sdk(compat, directory, include_api=False):
     """The offline-check parts of the SDK release `sdk-<revision>`: sdk.json, the build data and the
     tool for this machine, each verified against the release's SHA256SUMS before it is unpacked."""
     base = f"{SDK_REPOSITORY}/releases/download/sdk-{compat['revision']}"
@@ -726,6 +797,8 @@ def fetch_sdk(compat, directory):
             sums[name.strip().lstrip("*")] = digest
     # Horizon's SDK release carries no prebuilt cargo-horizon-mod: its manifest rules are checked here instead.
     assets = [("sdk.json", None), ("build-data.tar.xz", "build-data")]
+    if include_api:
+        assets.append(("api-source.tar.xz", "api"))
     if S == "sunrise":
         assets.append((f"tool-{SDK_TARGET}.tar.xz", "tool"))
     for name, unpack in assets:
@@ -751,23 +824,64 @@ def function_key(target):
     return re.sub(r"<'[^>]*>", "", target)
 
 
-def check_smod_manifest(manifest, functions, refused, names, internal_catalog=None):
+def sdk_game_files(crates):
+    libraries = {f"{S}_client"}
+    if S == "sunrise":
+        libraries.update(("sunrise_gameplay_common", "sunrise_gameplay", "sunrise_client_gameplay"))
+    return {file["path"] for library in libraries
+            for files in crates.get(library, {}).get("modules", {}).values() for file in files}
+
+
+def sdk_targets_by_name(functions, refused):
+    by_name = {}
+    for key in functions.keys() | refused.keys():
+        by_name.setdefault(key.rsplit("::", 1)[-1], []).append(key)
+    return by_name
+
+
+def sdk_target_hints(target, functions, refused, by_name=None):
+    # A same-named method is evidence for diagnostics only, never an automatic retarget:
+    # the receiver, arguments and behavior may have changed along with its owning crate.
+    function = target.rsplit("::", 1)[-1]
+    if by_name is None:
+        by_name = sdk_targets_by_name(functions, refused)
+    candidates = sorted(by_name.get(function, []))
+    hints = []
+    for key in candidates[:4]:
+        rejection = refused.get(key)
+        status = (f"not replaceable: {rejection.get('why') or rejection.get('code')}"
+                  if rejection is not None else "replaceable; verify signature and behavior")
+        hints.append(f"{key} ({status})")
+    return "; same-name SDK candidates: " + "; ".join(hints) if hints else ""
+
+
+def check_smod_manifest(manifest, functions, refused, names, internal_catalog=None, crates=None):
     """Problems of one package manifest against the SDK's function index and the package's files."""
     problems = []
     if manifest.get("internals"):
         problems.append("internals declarations need a preflight for them (the brand adapter's is gone); "
                         "see platforms/sunrise/smp-compat/README.md")
     native = manifest.get("native", {})
+    by_name = None
     for row in native.get("mixin", []):
         key = function_key(row["target"])
         if key in refused:
-            problems.append(f"mixin {row['id']}: {key} is not replaceable ({refused[key].get('code')})")
+            rejection = refused[key]
+            problems.append(f"mixin {row['id']}: {key} is not replaceable ({rejection.get('code')}): "
+                            f"{rejection.get('why', 'no reason supplied by the SDK')}")
         elif key not in functions:
-            problems.append(f"mixin {row['id']}: {key} is not a replaceable function of this build")
+            if by_name is None:
+                by_name = sdk_targets_by_name(functions, refused)
+            problems.append(f"mixin {row['id']}: {key} is not a replaceable function of this build"
+                            + sdk_target_hints(key, functions, refused, by_name))
         if row["helper"] not in names:
             problems.append(f"mixin {row['id']}: helper {row['helper']} is not in the package")
+    indexed_files = sdk_game_files(crates) if crates is not None else None
     for row in native.get("module", []):
-        if not row["file"].startswith(GAME_ROOTS):
+        if indexed_files is not None and row["file"] not in indexed_files:
+            problems.append(f"module {row['id']}: {row['file']} is not a file in the indexed gameplay sources "
+                            "(E_MIXIN_MODULE_DESTINATION)")
+        elif indexed_files is None and not row["file"].startswith(GAME_ROOTS):
             problems.append(f"module {row['id']}: {row['file']} is outside the {S}_client game crate")
         if row["source"] not in names:
             problems.append(f"module {row['id']}: source {row['source']} is not in the package")
@@ -797,7 +911,8 @@ def command_smod_check(args):
         names = set(archive.namelist())
     internal_path = data.parent / "internals.json"
     internal_catalog = json.loads(internal_path.read_text(encoding="utf-8")) if internal_path.is_file() else None
-    problems = check_smod_manifest(manifest, build["functions"], build["refused"], names, internal_catalog)
+    problems = check_smod_manifest(manifest, build["functions"], build["refused"], names, internal_catalog,
+                                   build["crates"])
     if internal_catalog is not None and internal_catalog.get("build", {}).get("commit") != compat["revision"]:
         problems.append("the internals catalog belongs to another SDK build")
     native = manifest.get("native", {})
@@ -818,6 +933,110 @@ def command_smod_check(args):
             raise SystemExit(f"cargo-{S}-mod check refused {smod.name}:\n{result.stderr.strip()}")
     native = manifest["native"]
     print(f"{smod.name}: {len(native['mixin'])} mixins replaceable, {len(native['module'])} modules in the game crate")
+
+
+def command_public_check(args):
+    compat = target_compat()
+    sdk = args.sdk or sdk_directory(compat)
+    if args.fetch:
+        fetch_sdk(compat, sdk, include_api=True)
+    metadata = sdk / "sdk.json"
+    if not metadata.is_file() or not (sdk / "api" / "Cargo.toml").is_file():
+        raise SystemExit(f"no SDK API sources at {sdk}: pass --fetch")
+    if json.loads(metadata.read_text(encoding="utf-8"))["build"]["commit"] != compat["revision"]:
+        raise SystemExit("public API sources belong to another SDK build")
+    command_smod(argparse.Namespace(sunrise=None))
+    # Keep the shipping manifest and its complete native checks intact. This separate project
+    # checks only code registered through public Hooks; it is not acceptance of the package.
+    with tempfile.TemporaryDirectory(prefix="public-api-", dir=OUT) as temporary:
+        project = Path(temporary) / "mod"
+        shutil.copytree(OUT / "smod" / SMOD_ID, project)
+        cargo = project / "Cargo.toml"
+        cargo.write_text(cargo.read_text(encoding="utf-8") + "\n[workspace]\n", encoding="utf-8")
+        shutil.copytree(sdk / "api", project / f".{S}" / "sdk" / "api")
+        # The shipping lock covers the SDK's prebuilt API. Source API dependencies have a
+        # different graph: preserve the SDK source lock's versions and add this mod locally.
+        shutil.copyfile(sdk / "api" / "Cargo.lock", project / "Cargo.lock")
+        run(["cargo", "test", "--manifest-path", str(cargo),
+             "--target-dir", str(OUT / "check-public")])
+    print("Public API crate tests passed; complete native package validation is still required.")
+
+
+
+def registry_probe_rows(manifest, rules):
+    """Only explicitly selected, implemented adapters enter the diagnostic probe."""
+    selected = []
+    for kind, setting in (("mixin", "registry_probe_mixins"), ("module", "registry_probe_modules")):
+        wanted = set(rules.get(setting, []))
+        rows = [row for row in manifest.get("native", {}).get(kind, []) if row["id"] in wanted]
+        missing = wanted - {row["id"] for row in rows}
+        if missing:
+            raise SystemExit(f"registry probe {kind} ids missing: {sorted(missing)}")
+        selected.append(rows)
+    return selected
+
+
+def preview_rows(injections, modules, preview):
+    """An explicit installable test feature set; the full manifest remains the default."""
+    result = []
+    for kind, rows in (("mixins", injections), ("modules", modules)):
+        wanted = set(preview[kind])
+        selected = [row for row in rows if row["id"] in wanted]
+        if not wanted or wanted != {row["id"] for row in selected}:
+            raise SystemExit(f"preview {kind} selection is empty or contains missing ids")
+        result.append(selected)
+    return result
+
+
+def mod_entry_source():
+    return ((PLATFORM / "smod" / "lib.rs").read_text(encoding="utf-8")
+            + f"\npub const TEST_PREVIEW: bool = {'true' if PROFILE == 'preview' else 'false'};\n")
+
+
+def command_registry_check(args):
+    """Build the public crate and explicitly implemented native adapters through the SDK."""
+    if S != "sunrise":
+        raise SystemExit("registry-check currently targets Sunrise only")
+    compat = target_compat()
+    sdk = args.sdk or sdk_directory(compat)
+    if args.fetch:
+        fetch_sdk(compat, sdk)
+    metadata = json.loads((sdk / "sdk.json").read_text(encoding="utf-8"))
+    if metadata["build"]["commit"] != compat["revision"]:
+        raise SystemExit("registry probe SDK belongs to another build")
+    tool = sdk / "tool" / "cargo-sunrise-mod"
+    if not tool.is_file():
+        raise SystemExit("no SDK tool: pass --fetch")
+    command_smod(argparse.Namespace(sunrise=None))
+    generated = OUT / "smod" / SMOD_ID
+    bundle = tomllib.loads((OUT / "mods" / SMOD_ID / "horizon-mixin.toml").read_text(encoding="utf-8"))
+    shipping = tomllib.loads((generated / MANIFEST).read_text(encoding="utf-8"))
+    mixins, modules = registry_probe_rows(shipping, load_platform().get("smod", {}))
+    # This diagnostic probe includes only explicit implemented adapters, never failed legacy hooks.
+    # The complete shipping manifest and its mandatory acceptance gates stay intact.
+    probe = {**bundle, "mod": {**bundle["mod"], "id": "draimhorizon_registry_probe"}}
+    # Native projects cannot declare [workspace], so keep the probe outside the repository workspace.
+    with tempfile.TemporaryDirectory(prefix="draimhorizon-registry-probe-") as temporary:
+        project = Path(temporary)
+        (project / "src").mkdir()
+        for path in (generated / "src").glob("*.rs"):
+            shutil.copyfile(path, project / "src" / path.name)
+        for row in [*mixins, *modules]:
+            source = row["helper"] if "helper" in row else row["source"]
+            relative = Path(source)
+            if relative.is_absolute() or ".." in relative.parts or relative.parts[0] != "src":
+                raise SystemExit(f"registry probe source must be inside src: {source}")
+            destination = project / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(generated / relative, destination)
+        shutil.copyfile(generated / "Cargo.toml", project / "Cargo.toml")
+        shutil.copyfile(ROOT / "LICENSE", project / "LICENSE")
+        (project / MANIFEST).write_text(smod_manifest(probe, compat, mixins, modules), encoding="utf-8")
+        # A fresh isolated lock lets the official tool resolve its registry/SDK graph. Never overwrite the shipping lock.
+        run([str(tool.resolve()), "sunrise-mod", "build", "--update-lock"], cwd=project, timeout=25 * 60)
+        shutil.copyfile(project / "Cargo.lock", OUT / "registry-probe-Cargo.lock")
+    print(f"Isolated registry build passed ({len(mixins)} implemented native mixins, {len(modules)} modules); "
+          "complete native package validation is still required.")
 
 
 def run(command, **kwargs):
@@ -911,9 +1130,14 @@ PATH_MOD = re.compile(
 def flatten_paths(root):
     """The mixin tool refuses `#[path]` with `..`. Sunrise uses it to pull sibling folders into a module:
     copy those files next to the includer; modules reaching outside the crate (test fixtures) are dropped."""
-    src = (root / CLIENT_SRC).resolve()
+    sources = [(root / CLIENT_SRC).resolve()]
+    if S == "sunrise":
+        sources.extend((root / "crates" / crate / "src").resolve() for crate in (
+            "sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common",
+        ))
     copied = dropped = 0
-    for path in sorted(src.rglob("*.rs")):
+    rust_sources = ((path, src) for src in sources for path in sorted(src.rglob("*.rs")))
+    for path, src in rust_sources:
         text = path.read_text(encoding="utf-8")
         if '#[path = "' not in text:
             continue
@@ -923,8 +1147,7 @@ def flatten_paths(root):
             target = match["path"]
             if ".." not in Path(target).parts:
                 return match[0]
-            base = path.parent if path.name == "mod.rs" or path.parent == src else path.parent / path.stem
-            resolved = (base / target).resolve()
+            resolved = (path.parent / target).resolve()
             if not resolved.is_relative_to(src) or not resolved.is_file():
                 dropped += 1
                 return ""
@@ -945,17 +1168,21 @@ LOCAL_INCLUDE = re.compile(r'^[ \t]*include!\("(?P<file>[^"]+\.rs)"\);[ \t]*$', 
 
 def inline_local_includes(root):
     """`include!("file.rs")` is invisible to the mixin tool; paste the file where it is included."""
-    src = root / CLIENT_SRC
+    sources = [root / CLIENT_SRC]
+    if S == "sunrise":
+        sources.extend(root / "crates" / name / "src" for name in (
+            "sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common",
+        ))
     pasted = 0
-    for path in sorted(src.rglob("*.rs")):
+    for path, src in ((path, src) for src in sources for path in sorted(src.rglob("*.rs"))):
         if path.name.endswith("_tests.rs") or not path.exists():
             continue
         text = path.read_text(encoding="utf-8")
 
         def replace(match):
             nonlocal pasted
-            target = path.parent / match["file"]
-            if not target.is_file():
+            target = (path.parent / match["file"]).resolve()
+            if not target.is_relative_to(src.resolve()) or not target.is_file():
                 return match[0]
             pasted += 1
             body = target.read_text(encoding="utf-8")
@@ -997,6 +1224,53 @@ def strip_parity_fixture_attributes(root):
     )
     if updated != text:
         crate_root.write_text(updated, encoding="utf-8")
+
+
+def specialize_compiled_client_cfg(original, indexed, messages):
+    """Expose known-active client modules to the conservative source index, using rustc evidence.
+
+    Only the indexed copy changes. Unknown cfgs and the SDK replacement gate remain untouched.
+    A source name or a declared/default feature is not evidence that the checked build enabled it.
+    """
+    gameplay = {"sunrise-client-gameplay", "sunrise-gameplay", "sunrise-gameplay-common"}
+    resolved = {}
+    for line in messages.splitlines():
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(message, dict):
+            continue
+        if message.get("reason") != "compiler-artifact" or "lib" not in message.get("target", {}).get("kind", []):
+            continue
+        manifest = message.get("manifest_path")
+        if not manifest:
+            continue
+        try:
+            relative = Path(manifest).resolve().relative_to(original.resolve())
+        except ValueError:
+            continue
+        if len(relative.parts) != 3 or relative.parts[0] != "crates" or relative.parts[2] != "Cargo.toml":
+            continue
+        package = relative.parts[1]
+        if package not in gameplay:
+            continue
+        enabled = "client" in message.get("features", [])
+        if package in resolved and resolved[package] != enabled:
+            raise SystemExit(f"ambiguous compiled client feature for {package}")
+        resolved[package] = enabled
+    pattern = re.compile(r'(?m)^[ \t]*#\[cfg\(\s*feature\s*=\s*"client"\s*\)\][ \t]*\n')
+    removed = 0
+    for package, enabled in resolved.items():
+        if not enabled:
+            continue
+        for path in sorted((indexed / "crates" / package / "src").rglob("*.rs")):
+            text = path.read_text(encoding="utf-8")
+            updated, count = pattern.subn("", text)
+            if count:
+                path.write_text(updated, encoding="utf-8")
+                removed += count
+    return removed
 
 
 def ensure_mixins_tool(compat):
@@ -1048,11 +1322,13 @@ def command_stage(args):
     if not original.exists():
         export_sunrise(args.sunrise, revision, original)
     check_target = OUT / "check-original"
+    compiler_messages = ""
     if args.generated is None:
         result = run(["cargo", "check", "-p", CLIENT, "--lib", "--locked", "-j", str(args.jobs),
                       "--target-dir", str(check_target), "--message-format=json-render-diagnostics"],
                      cwd=original, stdout=subprocess.PIPE, text=True)
         generated = generated_directory(result.stdout, original / "crates" / CLIENT / "Cargo.toml")
+        compiler_messages = result.stdout
     else:
         generated = args.generated
     if indexed.exists():
@@ -1063,6 +1339,8 @@ def command_stage(args):
     print(f"stripped {strip_markers(indexed)} replaceable markers", file=sys.stderr)
     if S == "sunrise":
         strip_parity_fixture_attributes(indexed)
+        print(f"specialized {specialize_compiled_client_cfg(original, indexed, compiler_messages)} "
+              "client cfg attributes from compiler artifacts", file=sys.stderr)
     print("linked/dropped #[path] modules: %d/%d" % flatten_paths(indexed), file=sys.stderr)
     command_generate(argparse.Namespace(sunrise=indexed, stage=True))
     # The launcher names the mod-render crate by its package; in source it is the `mod_render` library.
@@ -1082,14 +1360,15 @@ def command_stage(args):
     cli = cli_target / "debug" / "horizon-mixins"
     base = ["--workspace", str(indexed), "--mods", str(OUT / "mods")]
     run([str(cli), "plan", *base, "--out", str(OUT / "plan.json")])
-    result = run([str(cli), "apply", *base, "--out", str(OUT / "modded")], capture_output=True, text=True)
-    print(result.stdout)
+    run([str(cli), "apply", *base, "--out", str(OUT / "modded")])
     prepare_build(OUT / "modded")
     add_mod_crate(OUT / "modded", OUT / "mods" / "draimhorizon", compat)
     relax_for_launcher_access(OUT / "modded")
     if args.check:
         # Not --locked: the staged workspace gains the mod crate, so its lock file changes.
-        run(["cargo", "check", "-p", CLIENT, "--lib", "-j", str(args.jobs),
+        # Render adapters are injected into a separate crate, outside CLIENT's dependency graph.
+        render = ["-p", "horizon-mod-render"] if S == "horizon" else []
+        run(["cargo", "check", "-p", CLIENT, *render, "--lib", "-j", str(args.jobs),
              "--target-dir", str(OUT / "check-modded")], cwd=OUT / "modded")
         print(f"{CLIENT} compiles with the bundle applied")
 
@@ -1123,6 +1402,8 @@ LAUNCHER_ACCESS = [
 if S == "horizon":
     # The Horizon terrain bridge still reads the engine minimap.
     LAUNCHER_ACCESS += [
+        ("crates/horizon-client/src/game/blocks/maps/mod.rs", r"^fn packed_rgba\(", "pub(crate) fn packed_rgba(",
+         "the SDK lists the map color helper used by map_art_view.rs"),
         ("crates/horizon-client-render/src/minimap.rs", r"^    tiles: FxHashMap", "    pub tiles: FxHashMap",
          "the launcher's internals expose Minimap::tiles to terrain_bridge.rs"),
         ("crates/horizon-client-render/src/minimap.rs", r"^struct Tile \{", "pub struct Tile {", "...and its Tile type"),
@@ -1150,12 +1431,10 @@ def add_mod_crate(modded, bundle, compat):
     (crate / "Cargo.toml").write_text(
         f'[package]\nname = "mod-draimhorizon"\nversion = "{version}"\nedition = "2024"\npublish = false\n\n'
         '[dependencies]\nmod_api = { package = "' + f'{S}-mod-api", path = "../{S}-mod-api" }}\n'
-        'webpki-roots = "1"\nrustls-pki-types = { version = "1", features = ["web"] }\nzeroize = "1"\n'
-        + ("".join(f"{name} = {spec}\n" for name, spec in HORIZON_CRYPTO) if S == "horizon" else "")
-        + "".join(f"{name} = {spec}\n" for name, spec in load_platform().get("smod", {}).get("dependencies", {}).items()),
+        + mod_dependencies(),
         encoding="utf-8")
     files = sorted((bundle / "crate").glob("*.rs"))
-    lib = (PLATFORM / "smod" / "lib.rs").read_text(encoding="utf-8") + "".join(f"pub mod {f.stem};\n" for f in files)
+    lib = mod_entry_source() + "".join(f"pub mod {f.stem};\n" for f in files)
     (crate / "src" / "lib.rs").write_text(lib, encoding="utf-8")
     for path in files:
         shutil.copyfile(path, crate / "src" / path.name)
@@ -1182,6 +1461,15 @@ def prepare_build(modded):
     source for the mixin tool; the pasted copies are the source of truth for this check."""
     script = modded / "crates" / CLIENT / "build.rs"
     text = script.read_text(encoding="utf-8")
+    if S == "sunrise" and "sunrise_mod_api_gen::generate" not in text:
+        # Split Dev keeps API generation in the gameplay crates. This entry crate
+        # only generates parity fixtures; none of its pasted includes need freezing.
+        if "sunrise_game_discovery::parity_fixtures::write_crate_table" not in text:
+            raise SystemExit("sunrise-client/build.rs changed: update prepare_build")
+        for path in (modded / CLIENT_SRC).rglob("*.rs"):
+            if any(match["name"] in INLINED for match in INCLUDE.finditer(path.read_text(encoding="utf-8"))):
+                raise SystemExit("Sunrise entry crate still has generated API includes")
+        return
     call = re.search(rf"    {S}_mod_api_gen::generate\([^;]*\)\s*\.expect\(\"generating native mod API\"\);\n", text)
     if call is None:
         raise SystemExit(f"{CLIENT}/build.rs changed: update prepare_build")
@@ -1211,6 +1499,14 @@ def main():
     check_parser.add_argument("--sdk", type=Path, help="default: .local/sdk-<revision[:7]>")
     check_parser.add_argument("--fetch", action="store_true", help="download the SDK release sdk-<revision> first (SHA-256 verified)")
     check_parser.set_defaults(run=command_smod_check)
+    public_parser = sub.add_parser("public-check", help="compile and test public Hooks without game-side mixins")
+    public_parser.add_argument("--sdk", type=Path)
+    public_parser.add_argument("--fetch", action="store_true", help="fetch verified SDK API sources")
+    public_parser.set_defaults(run=command_public_check)
+    registry_parser = sub.add_parser("registry-check", help="build the public crate and explicit native adapters through the official SDK registry route")
+    registry_parser.add_argument("--sdk", type=Path)
+    registry_parser.add_argument("--fetch", action="store_true", help="fetch the verified SDK tool/build data")
+    registry_parser.set_defaults(run=command_registry_check)
     resolve_parser = sub.add_parser("resolve")
     resolve_parser.add_argument("--sunrise", type=Path, required=True)
     resolve_parser.set_defaults(run=command_resolve)

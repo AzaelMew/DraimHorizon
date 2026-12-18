@@ -1,0 +1,31 @@
+# The public tick owns Totem/Fill; retain native Auto Tools and Auto Click separately.
+# No acceptance row is retired: qol-input also owns eating and manual schematic keys.
+[[rewrite]]
+pattern = '(?s)const TOTEM:.*?(?=/// Runs every tick before the game handles input\.)'
+replace = '''fn on(game: &Game<'_>, helper: Helper) -> bool {
+    game.native_setting(claims::SETTINGS_ID, helper.key()).as_deref() == Some("true")
+}
+'''
+files = ["helpers.rs"]
+
+[[rewrite]]
+pattern = '''(?s)pub\(super\) fn tick\(game: &mut Game<'_>\) \{.*?(?=/// When the auto-clicker's clock started)'''
+replace = '''pub(super) fn tick(game: &mut Game<'_>) {
+    if game.native_on(claims::ID) && game.native_playing() && game.player.is_some()
+        && on(game, Helper::Tools) {
+        crate::game::claim_borders_qol_input::auto_tool(game);
+    }
+}
+'''
+files = ["helpers.rs"]
+
+# The old inventory helper imports are no longer used by the retained input controller.
+[[rewrite]]
+pattern = '(?m)^use sunrise_client::menu::Input;\n'
+replace = ''
+files = ["helpers.rs"]
+
+[[rewrite]]
+pattern = 'time::\{Duration, Instant\}'
+replace = 'time::Instant'
+files = ["helpers.rs"]

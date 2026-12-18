@@ -1,0 +1,6 @@
+# Sunrise runs single player through the same packet client as a server: the client gameplay crate
+# never calls `use_item_as_player` (only server code and sunrise-client cut-layout tests do), so the
+# remote clickthrough path covers single player and this local row has no caller to attach to.
+[injection.clickthrough-local]
+drop = true
+reason = "no Sunrise client caller; single player uses the remote interaction path"

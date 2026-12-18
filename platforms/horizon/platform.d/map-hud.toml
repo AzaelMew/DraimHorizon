@@ -1,0 +1,15 @@
+# The shared HUD marker builder beside the native models.
+[[rewrite]]
+pattern = '(?m)^use crate::claims;$'
+replace = 'use crate::game::claim_borders as claims;'
+files = ["hud_markers.rs"]
+
+[[rewrite]]
+pattern = '(?m)^use crate::(overlay|waypoints);$'
+replace = 'use crate::game::claim_borders_\1 as \1;'
+files = ["hud_markers.rs"]
+
+[[rewrite]]
+pattern = 'crate::(client_state|relay_dispatch)::'
+replace = 'crate::game::claim_borders_\1::'
+files = ["hud_markers.rs"]

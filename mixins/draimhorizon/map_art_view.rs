@@ -23,7 +23,7 @@ struct State {
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 fn scope(game: &Game<'_>) -> String {
-    crate::game::claim_borders_navigation_view::scope(game).unwrap_or_default()
+    crate::game::claim_borders_qol_input::scope(game).unwrap_or_default()
 }
 pub(super) fn snapshot(game: &mut Game<'_>) -> View {
     let current = scope(game);
@@ -60,7 +60,7 @@ pub(super) fn snapshot(game: &mut Game<'_>) -> View {
                 Ok(Reply::Saved(name)) => {
                     s.view.status = format!("Saved / Сохранено: {name}");
                     crate::game::claim_borders_schematic_view::preview(game, name, s.origin, 0);
-                    let _ = crate::game::claim_borders_workshop_view::refresh(game);
+                    let _ = crate::game::claim_borders_schematic_library::refresh(game);
                 }
                 Err(error) => s.view.status = error,
             }
@@ -72,7 +72,7 @@ pub(super) fn snapshot(game: &mut Game<'_>) -> View {
     s.view.clone()
 }
 pub(super) fn folder(game: &Game<'_>) -> PathBuf {
-    crate::game::claim_borders_workshop_view::folder(game).join("map-art-images")
+    crate::game::claim_borders_schematic_library::folder(game).join("map-art-images")
 }
 fn material(game: &Game<'_>, name: &str) -> Result<art::Material, String> {
     let state = schema::BlockState::parse(name)?;
@@ -201,7 +201,7 @@ pub(super) fn place(game: &Game<'_>, request: &art::Request) -> Result<(), Strin
         p.y.floor() as i32,
         ((p.z.floor() as i32 + 64).div_euclid(128)) * 128 - 64,
     ];
-    let folder = crate::game::claim_borders_workshop_view::folder(game);
+    let folder = crate::game::claim_borders_schematic_library::folder(game);
     let version = horizon_world::DATA_VERSION;
     let (tx, rx) = mpsc::sync_channel(1);
     std::thread::Builder::new()

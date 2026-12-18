@@ -29,14 +29,67 @@ pub fn line_hidden_by_global_off(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Message,
+    TeamMessage,
     Whisper(Whisper),
     Presence,
     Death,
     System,
+    Notice(Notice),
 }
 impl Kind {
     pub fn is_chat(self) -> bool {
-        matches!(self, Self::Message | Self::Whisper(_))
+        matches!(self, Self::Message | Self::TeamMessage | Self::Whisper(_))
+    }
+    pub fn is_system(self) -> bool {
+        matches!(self, Self::System | Self::Notice(_))
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notice {
+    Advancement,
+    Home,
+    Teleport,
+    Team,
+    Claims,
+}
+impl Notice {
+    pub fn label(self, language: Language) -> &'static str {
+        match self {
+            Self::Advancement => language.text("Достижение", "Advancement"),
+            Self::Home => language.text("Дома", "Homes"),
+            Self::Teleport => language.text("Телепорт", "Teleport"),
+            Self::Team => language.text("Команда SMP", "SMP team"),
+            Self::Claims => language.text("Приваты", "Claims"),
+        }
+    }
+
+    fn from_server_line(line: &str) -> Option<Self> {
+        let line = line.lines().next()?.trim();
+        if line.starts_with("Team homes (")
+            || line.starts_with("No team home \"")
+            || (line.starts_with("Team ") && line.contains(" (PvP between members: "))
+        {
+            Some(Self::Team)
+        } else if line.starts_with("Homes (")
+            || line.starts_with("No home \"")
+            || line.starts_with("Teleported to home \"")
+        {
+            Some(Self::Home)
+        } else if (line.starts_with("Teleporting in ") && line.ends_with("s: don't move."))
+            || line == "Teleport Requests"
+            || (line.starts_with("Asked ")
+                && line.contains(" to teleport to you (")
+                && line.ends_with(" to answer)."))
+            || ["/tpa ", "/tpahere ", "/tpaccept ", "/tpdeny "]
+                .iter()
+                .any(|command| line.starts_with(command) && line.contains(" — "))
+        {
+            Some(Self::Teleport)
+        } else if line.starts_with("Chunk borders on: ") || line.starts_with("Chunk borders off") {
+            Some(Self::Claims)
+        } else {
+            None
+        }
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,21 +104,44 @@ pub enum Channel {
     Whisper,
     Party,
     Trade,
+    Team,
 }
 impl Channel {
-    pub const TABS: [Self; 4] = [Self::All, Self::Whisper, Self::Party, Self::Trade];
+    pub const TABS: [Self; 5] = [
+        Self::All,
+        Self::Whisper,
+        Self::Party,
+        Self::Trade,
+        Self::Team,
+    ];
+    pub fn tabs(smp: bool) -> &'static [Self] {
+        &Self::TABS[..Self::TABS.len() - usize::from(!smp)]
+    }
+    pub fn label(self, language: Language) -> &'static str {
+        match self {
+            Self::All => language.text("Все", "All"),
+            Self::Whisper => language.text("ЛС", "DM"),
+            Self::Party => language.text("Пати", "Party"),
+            Self::Trade => language.text("Торги", "Trade"),
+            Self::Team => language.text("Команда", "Teams"),
+        }
+    }
     pub fn shows(self, entry: &Entry) -> bool {
         self == Self::All || entry.channel == self
     }
     /// Friends is a view of existing chat, not a replacement for DM/trade channels.
     pub fn shows_with_friends(self, entry: &Entry, important: bool) -> bool {
-        self.shows(entry) || self == Self::Party && important && entry.kind.is_chat()
+        self.shows(entry)
+            || self == Self::Party
+                && important
+                && entry.kind.is_chat()
+                && entry.channel != Self::Team
     }
 }
 #[derive(Default)]
 pub struct Tabs {
     pub selected: Channel,
-    unread: [u16; 4],
+    unread: [u16; Channel::TABS.len()],
 }
 impl Tabs {
     pub fn record(&mut self, channel: Channel) {
@@ -181,7 +257,7 @@ fn auction_notice(line: &str) -> Option<AuctionNotice> {
         .then_some(AuctionNotice::Sold)
 }
 /// A server staff tag written before a player's name (`<[Admin] Name> hi`, `[Mod] Name joined the game`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Rank {
     Mod,
     Admin,
@@ -650,6 +726,19 @@ fn semantic_event(value: &Value, line: &str) -> Option<(Kind, String, String, Op
         return parts.iter().take(32).find_map(|v| semantic_event(v, line));
     }
     if let Some(key) = value["translate"].as_str() {
+        if matches!(
+            key,
+            "chat.type.advancement.task"
+                | "chat.type.advancement.goal"
+                | "chat.type.advancement.challenge"
+        ) {
+            return Some((
+                Kind::Notice(Notice::Advancement),
+                String::new(),
+                line.to_owned(),
+                None,
+            ));
+        }
         // Player chat bodies cannot impersonate a system event via nested components.
         if key.starts_with("chat.type.") {
             return None;
@@ -704,6 +793,30 @@ impl Feed {
         now: u64,
         preferences: Preferences,
     ) -> Option<u64> {
+        let line = &line[..line
+            .char_indices()
+            .nth(2048)
+            .map_or(line.len(), |(index, _)| index)];
+        for (prefix, kind, channel) in [
+            ("[Team] ", Kind::TeamMessage, Channel::Team),
+            ("[Nearby] ", Kind::Message, Channel::All),
+        ] {
+            if let Some((name, body)) = line
+                .trim()
+                .strip_prefix(prefix)
+                .and_then(|line| line.split_once(": "))
+                .filter(|(name, body)| player_name(name) && !body.trim().is_empty())
+            {
+                return self.push_decoded(
+                    line,
+                    now,
+                    preferences,
+                    Some((kind, name.to_owned(), body.to_owned(), None)),
+                    None,
+                    channel,
+                );
+            }
+        }
         let auction = auction_notice(line);
         let channel = if auction.is_some() || trade_notice(line) {
             Channel::Trade
@@ -714,7 +827,12 @@ impl Feed {
             line,
             now,
             preferences,
-            whisper_event(line, component, true).or_else(|| semantic_event(component, line)),
+            whisper_event(line, component, true)
+                .or_else(|| semantic_event(component, line))
+                .or_else(|| {
+                    Notice::from_server_line(line)
+                        .map(|notice| (Kind::Notice(notice), String::new(), line.to_owned(), None))
+                }),
             auction,
             channel,
         )
@@ -750,6 +868,7 @@ impl Feed {
         self.touch();
         let bounded: String = line.chars().take(2048).collect();
         let (kind, name, body, joined) = event.unwrap_or_else(|| classify(&bounded));
+        let rank = sender_rank(&bounded, kind, &name);
         let channel = if matches!(kind, Kind::Whisper(_)) {
             Channel::Whisper
         } else {
@@ -765,6 +884,7 @@ impl Feed {
                 .rev()
                 .find(|e| !e.archived && e.kind == kind && e.name == name)
             && old.joined == joined
+            && old.rank == rank
             && now.saturating_sub(old.at) < 5000
         {
             if body == "Впервые на сервере" {
@@ -773,7 +893,9 @@ impl Feed {
             return None;
         }
         let comparison = comparison_key(&bounded, preferences.ignore_prefix);
-        if matches!(kind, Kind::Message | Kind::System) && preferences.repeats != RepeatMode::Off {
+        if (matches!(kind, Kind::Message | Kind::TeamMessage) || kind.is_system())
+            && preferences.repeats != RepeatMode::Off
+        {
             let candidate = self
                 .entries
                 .iter()
@@ -790,6 +912,7 @@ impl Feed {
                         && e.auction == auction
                         && e.channel == channel
                         && e.name == name
+                        && e.rank == rank
                         && e.comparison == comparison
                         && now >= e.at
                         && now - e.at <= u64::from(preferences.repeat_window) * 1000
@@ -811,7 +934,7 @@ impl Feed {
             auction,
             kind,
             channel,
-            rank: sender_rank(&bounded, kind, &name),
+            rank,
             name,
             source_language: kind
                 .is_chat()
@@ -844,7 +967,15 @@ impl Feed {
     /// The archive contains display data only; runtime IDs and reply targets are session-local.
     pub fn archive(&self) -> Value {
         Value::Array(self.entries.iter().map(|e| serde_json::json!({
-            "kind": match e.kind { Kind::Message => "message", Kind::Whisper(Whisper::Incoming) => "incoming", Kind::Whisper(Whisper::Outgoing) => "outgoing", Kind::Presence => "presence", Kind::Death => "death", Kind::System => "system" },
+            "kind": match e.kind { Kind::Message | Kind::TeamMessage => "message", Kind::Whisper(Whisper::Incoming) => "incoming", Kind::Whisper(Whisper::Outgoing) => "outgoing", Kind::Presence => "presence", Kind::Death => "death", Kind::System | Kind::Notice(_) => "system" },
+            "notice": match e.kind {
+                Kind::Notice(Notice::Advancement) => Some("advancement"),
+                Kind::Notice(Notice::Home) => Some("home"),
+                Kind::Notice(Notice::Teleport) => Some("teleport"),
+                Kind::Notice(Notice::Team) => Some("team"),
+                Kind::Notice(Notice::Claims) => Some("claims"),
+                _ => None,
+            },
             "channel": e.channel as u8,
             "auction": e.auction.map(|a| match a { AuctionNotice::Listed => "listed", AuctionNotice::Sold => "sold" }),
             "name": e.name, "original": e.original, "translated": e.translated,
@@ -878,7 +1009,14 @@ impl Feed {
                 Some("outgoing") => Kind::Whisper(Whisper::Outgoing),
                 Some("presence") => Kind::Presence,
                 Some("death") => Kind::Death,
-                Some("system") => Kind::System,
+                Some("system") => match row["notice"].as_str() {
+                    Some("advancement") => Kind::Notice(Notice::Advancement),
+                    Some("home") => Kind::Notice(Notice::Home),
+                    Some("teleport") => Kind::Notice(Notice::Teleport),
+                    Some("team") => Kind::Notice(Notice::Team),
+                    Some("claims") => Kind::Notice(Notice::Claims),
+                    _ => Kind::System,
+                },
                 _ => return Err("Invalid archived chat kind".into()),
             };
             let channel = match row["channel"].as_u64() {
@@ -886,7 +1024,13 @@ impl Feed {
                 Some(1) => Channel::Whisper,
                 Some(2) => Channel::Party,
                 Some(3) => Channel::Trade,
+                Some(4) => Channel::Team,
                 _ => return Err("Invalid chat channel".into()),
+            };
+            let kind = if channel == Channel::Team && kind == Kind::Message {
+                Kind::TeamMessage
+            } else {
+                kind
             };
             let auction = match row["auction"].as_str() {
                 Some("listed") => Some(AuctionNotice::Listed),
@@ -1059,6 +1203,101 @@ pub fn wrap(text: &str, width: f32, measure: impl Fn(&str) -> f32) -> Vec<String
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn team_lines_translate_as_player_text_and_keep_their_own_archive_channel() {
+        let preferences = Preferences {
+            hide_global: true,
+            ..Preferences::default()
+        };
+        let mut feed = Feed::default();
+        let line = "[Team] LatvianGooSe: Вы чего строите?";
+        let component = serde_json::json!({"text": line});
+        feed.push_player_component(line, &component, 1, preferences);
+        let id = feed
+            .push_component(line, &component, 2, preferences)
+            .unwrap();
+        assert_ne!(feed.entries[0].channel, Channel::Team);
+        let entry = &feed.entries[1];
+        assert_eq!(entry.kind, Kind::TeamMessage);
+        assert_eq!(entry.name, "LatvianGooSe");
+        assert_eq!(entry.original, "Вы чего строите?");
+        assert!(Channel::Team.shows(entry));
+        assert!(!Channel::Party.shows_with_friends(entry, true));
+        assert!(!hidden_by_global_off(preferences, entry.kind, false));
+        feed.translate(id, "What are you building?".into(), Language::English);
+        let mut restored = Feed::default();
+        restored.restore(&feed.archive(), preferences).unwrap();
+        let entry = &restored.entries[1];
+        assert_eq!(entry.kind, Kind::TeamMessage);
+        assert_eq!(entry.body(true), "What are you building?");
+        assert_eq!(entry.body(false), "Вы чего строите?");
+    }
+
+    #[test]
+    fn nearby_lines_are_player_messages_in_the_main_channel() {
+        let preferences = Preferences::default();
+        let mut feed = Feed::default();
+        let line = "[Nearby] LatvianGooSe: test";
+        let component = serde_json::json!({"text": line});
+        feed.push_player_component(line, &component, 1, preferences);
+        feed.push_component(line, &component, 2, preferences);
+        assert_ne!(feed.entries[0].name, "LatvianGooSe");
+        let entry = &feed.entries[1];
+        assert_eq!(entry.kind, Kind::Message);
+        assert_eq!(entry.name, "LatvianGooSe");
+        assert_eq!(entry.original, "test");
+        assert_eq!(entry.channel, Channel::All);
+        for line in ["Usage: /pc <message>", "[Nearby] Not a name!: hi"] {
+            feed.push_component(line, &serde_json::json!({"text": line}), 3, preferences);
+            assert_eq!(feed.entries.back().unwrap().kind, Kind::System);
+        }
+    }
+
+    #[test]
+    fn server_notices_preserve_the_complete_multiline_reply_and_ignore_player_lookalikes() {
+        let preferences = Preferences::default();
+        let mut feed = Feed::default();
+        let line = "Alex получил достижение «Алмазы!»";
+        let component = serde_json::json!({"translate": "chat.type.advancement.task", "with": ["Alex", "Алмазы!"]});
+        feed.push_player_component(line, &component, 1, preferences);
+        feed.push_component(line, &component, 2, preferences);
+        assert_ne!(feed.entries[0].kind, Kind::Notice(Notice::Advancement));
+        assert_eq!(feed.entries[1].kind, Kind::Notice(Notice::Advancement));
+        for (line, notice) in [
+            ("Homes (2):\nbase\nhome", Notice::Home),
+            ("No home \"base\"; /homes lists yours.", Notice::Home),
+            ("Teleporting in 2 s: don't move.", Notice::Teleport),
+            ("Teleported to home \"home\".", Notice::Home),
+            (
+                "Team homes (0 of 22): none yet. /team sethome <name>",
+                Notice::Team,
+            ),
+            ("Team Team (PvP between members: off)", Notice::Team),
+            ("Teleport Requests", Notice::Teleport),
+            (
+                "Asked Azael_Nyaa to teleport to you (60 s to answer).",
+                Notice::Teleport,
+            ),
+            (
+                "/tpahere <player> — Ask a player to teleport to you.",
+                Notice::Teleport,
+            ),
+            (
+                "/tpdeny [player] — Decline an incoming request.",
+                Notice::Teleport,
+            ),
+            (
+                "Chunk borders on: green banners are yours, red someone else's, white free. /claim show turns them off.",
+                Notice::Claims,
+            ),
+        ] {
+            feed.push_component(line, &serde_json::json!({"text": line}), 3, preferences);
+            let entry = feed.entries.back().unwrap();
+            assert_eq!(entry.kind, Kind::Notice(notice));
+            assert_eq!(entry.original, line);
+        }
+    }
+
     #[test]
     fn original_badge_follows_ui_language_without_changing_message_or_translation() {
         let mut feed = Feed::default();
@@ -1461,6 +1700,23 @@ mod tests {
         }
         assert_eq!(classify("<Steve> [Admin] Alex joined the game").1, "Steve");
         assert_eq!(classify("<[Owner] Steve> hi").0, Kind::System);
+    }
+    #[test]
+    fn repeat_grouping_does_not_transfer_staff_rank_between_messages() {
+        let mut f = Feed::default();
+        let preferences = Preferences {
+            repeats: RepeatMode::Consecutive,
+            ..Preferences::default()
+        };
+        f.push_with("<Alex> hello", 0, preferences);
+        f.push_with("<[Admin] Alex> hello", 1, preferences);
+        f.push_with("<[Admin] Alex> hello", 2, preferences);
+        assert_eq!(f.entries.len(), 2);
+        assert_eq!((f.entries[0].rank, f.entries[0].repetitions), (None, 1));
+        assert_eq!(
+            (f.entries[1].rank, f.entries[1].repetitions),
+            (Some(Rank::Admin), 2)
+        );
     }
     #[test]
     fn staff_badge_is_part_of_the_measured_label() {

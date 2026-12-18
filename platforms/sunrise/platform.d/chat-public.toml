@@ -1,0 +1,163 @@
+# Public chat (AzaelMew's area of the 814d486 port): the chat models are pure, so the mod crate
+# owns them for the public client_chat_received / gui_layer_pre path. Game-side code keeps its
+# `claim_borders_*` paths through re-export modules, as client-state.toml does for the session
+# models. Translation text rules (language detection, eligibility, results) move with them; the
+# provider workers in translation.rs stay with the relay transport.
+
+crate_move = [
+  "relay_client/src/translation_text.rs",
+  "relay_client/src/translation_languages.rs",
+]
+
+# The old draw helper contains exactly the modern feed draw and teleport/trade cards.
+# Both now have public canvas owners; capture, command and layout hooks stay separate.
+[injection.chat-cards]
+drop = true
+reason = "public gui_layer_pre draws the modern feed and render_gui_post draws session-bound request cards"
+
+[injection.chat-nickname-completion]
+drop = true
+reason = "session-owned bridge names and ChatScreen update hook preserve current-input suggestions and native Tab navigation"
+
+[injection.chat-input-layout]
+drop = true
+reason = "screen_init_post reserves translation-button space through ScreenWidgets; native bridge replaces its nickname observer"
+
+# This helper only drew the outgoing direction button. Its public screen_render_post path
+# already draws the same target label, toggle state, provider-error colour and tooltip;
+# public mouse input opens the language editor or toggles the same saved preference.
+# Other chat hooks also run claim/teleport/completion observers and are not retired here.
+[injection.chat-outgoing-toggle]
+drop = true
+reason = "Hooks::screen_render_post draws public_outgoing::draw; public mouse hooks supply its toggle/editor actions"
+
+[[rewrite]]
+pattern = '''(?m)^pub mod (translation_text|translation_languages);$'''
+replace = '''pub use mod_draimhorizon::\1;'''
+files = ["relay_client/src/lib.rs"]
+
+# Inside the moved files, sibling models are crate modules and the translation types come from
+# the moved text rules.
+[[rewrite]]
+pattern = '''\bclaim_borders_(chat_feed|chat_preferences|chat_priority|chat_archive|card_layout|economy)\b'''
+replace = '''\1'''
+files = ["chat_feed.rs", "chat_preferences.rs", "chat_priority.rs", "chat_archive.rs", "card_layout.rs", "economy.rs"]
+
+[[rewrite]]
+pattern = '''(?:super::)+(chat_feed|chat_preferences|chat_priority|chat_archive|card_layout|economy)\b'''
+replace = '''crate::\1'''
+files = ["chat_feed.rs", "chat_preferences.rs", "chat_priority.rs", "chat_archive.rs", "card_layout.rs", "economy.rs"]
+
+[[rewrite]]
+pattern = '''(?m)^use super::\{$'''
+replace = '''use crate::{'''
+files = ["card_layout.rs"]
+
+[[rewrite]]
+pattern = '''claim_borders_relay_client::translation::'''
+replace = '''crate::translation_text::'''
+files = ["chat_feed.rs", "chat_preferences.rs", "chat_priority.rs", "chat_archive.rs", "card_layout.rs", "economy.rs"]
+
+[module_override.chat-feed]
+to_crate = true
+reason = "public chat capture and cards share the feed model"
+
+[[module]]
+id = "public-chat-feed"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_chat_feed"
+source = "public_state/chat_feed.rs"
+
+[module_override.chat-preferences]
+to_crate = true
+reason = "public chat capture and cards share the chat preferences"
+
+[[module]]
+id = "public-chat-preferences"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_chat_preferences"
+source = "public_state/chat_preferences.rs"
+
+[module_override.chat-priority]
+to_crate = true
+reason = "public chat capture reads the important-player rules"
+
+[[module]]
+id = "public-chat-priority"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_chat_priority"
+source = "public_state/chat_priority.rs"
+
+[module_override.chat-archive]
+to_crate = true
+reason = "the public chat path restores and saves the same local history"
+
+[[module]]
+id = "public-chat-archive"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_chat_archive"
+source = "public_state/chat_archive.rs"
+
+[module_override.card-layout]
+to_crate = true
+reason = "public chat cards wrap rows with the same layout"
+
+[[module]]
+id = "public-card-layout"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_card_layout"
+source = "public_state/card_layout.rs"
+
+[module_override.economy]
+to_crate = true
+reason = "the chat feed classifies auction lines with the economy parser"
+
+[[module]]
+id = "public-economy"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_economy"
+source = "public_state/economy.rs"
+
+# The shared look (palette, Lucide strokes, appearance preferences) for cards drawn on the public
+# canvas.
+[module_override.ui-style]
+to_crate = true
+reason = "public cards and controls draw with the same palette and icon strokes"
+
+[[module]]
+id = "public-ui-style"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_ui_style"
+source = "public_state/ui_style.rs"
+
+[[rewrite]]
+pattern = '''claim_borders_relay_client::translation::Language'''
+replace = '''crate::language::Language'''
+files = ["ui_style.rs"]
+
+# Translation in the cards: the request plan and the saved translation targets are pure; the
+# provider workers come from the public relay transport (public-network.toml).
+[module_override.translation-plan]
+to_crate = true
+reason = "the public chat schedules card translations with the same plan"
+
+[[module]]
+id = "public-translation-plan"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_translation_plan"
+source = "public_state/translation_plan.rs"
+
+[module_override.outgoing]
+to_crate = true
+reason = "the public chat reads the same saved translation targets"
+
+[[module]]
+id = "public-outgoing"
+file = "crates/sunrise-client-gameplay/src/game.rs"
+name = "claim_borders_outgoing"
+source = "public_state/outgoing.rs"
+
+[[rewrite]]
+pattern = '''claim_borders_relay_client::translation::'''
+replace = '''crate::translation_text::'''
+files = ["translation_plan.rs", "outgoing.rs"]

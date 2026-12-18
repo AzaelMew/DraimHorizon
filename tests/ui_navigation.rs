@@ -2,8 +2,8 @@ use claim_borders::{
     economy,
     economy_ui::{DetailScroll, Panel},
     menu::{
-        self, Action, BaritoneMode, Control, ExperimentalSection, FarmSection, Helper,
-        HelperCategory, Language, Menu, Tab, ViewModel,
+        self, Action, Control, ExperimentalSection, Helper, HelperCategory, Language, Menu, Tab,
+        ViewModel,
     },
     outgoing::{TranslationControl, TranslationField, TranslationScreen, TranslationTargets},
     ui_style::{DialogLayout, PagedPanel},
@@ -57,82 +57,6 @@ fn click(menu: &mut Menu, model: &ViewModel, size: [f32; 2], control: Control) -
         .unwrap()
         .rect;
     menu.click(model, size, [r[0] + r[2] * 0.5, r[1] + r[3] * 0.5])
-}
-
-#[test]
-fn baritone_footer_text_and_controls_have_separate_rows_in_both_languages() {
-    for language in [Language::Russian, Language::English] {
-        for assigned in [false, true] {
-            let model = ViewModel {
-                language,
-                navigation_status: "No task running · press the start key".into(),
-                hotkeys: if assigned {
-                    ["KEYPAD 1", "KEYPAD 2", "KEYPAD 3", "KEYPAD 4"].map(str::to_owned)
-                } else {
-                    Default::default()
-                },
-                farm_storage: [Some([120, 64, -350]), None, None],
-                schematic_places: (0..6)
-                    .map(|index| (index, format!("Preview {index}"), true, false))
-                    .collect(),
-                ..ViewModel::default()
-            };
-            for size in [
-                [240.0, 216.0],
-                [320.0, 240.0],
-                [400.0, 280.0],
-                [536.0, 260.0],
-                [800.0, 500.0],
-                [1280.0, 720.0],
-            ] {
-                {
-                    for page in 0..4 {
-                        let mut menu = Menu::default();
-                        menu.language = language;
-                        menu.tab = Tab::Schematics;
-                        let _ = page;
-                        let widgets = menu.layout(&model, size[0], size[1]);
-                        let mut footer_count = 0;
-                        for (i, widget) in widgets.iter().enumerate() {
-                            let hint = widget.text.starts_with("Preview KEYPAD")
-                                || widget.text.starts_with("Просмотр KEYPAD")
-                                || widget.text.starts_with("No keys assigned:")
-                                || widget.text.starts_with("Клавиши не назначены:");
-                            let footer = hint
-                                || widget.text == model.navigation_status
-                                || matches!(
-                                    widget.control,
-                                    Some(Control::AutoEat | Control::FarmStorage(_))
-                                );
-                            if !footer {
-                                continue;
-                            }
-                            footer_count += 1;
-                            bounded(widget.rect, size);
-                            for (j, other) in widgets.iter().enumerate() {
-                                if i != j && !other.text.is_empty() {
-                                    assert!(
-                                        separate(widget.rect, other.rect),
-                                        "footer {:?} {:?} overlaps {:?} {:?} at {size:?}, {language:?}",
-                                        widget.control,
-                                        widget.text,
-                                        other.control,
-                                        other.text
-                                    );
-                                }
-                            }
-                        }
-                        // The Schematics tab has its folder and materials buttons in its own panel.
-                        let expected = 3;
-                        assert_eq!(
-                            footer_count, expected,
-                            "actions, status, auto-eat and key hint must all remain visible"
-                        );
-                    }
-                }
-            }
-        }
-    }
 }
 
 #[test]
@@ -255,25 +179,10 @@ fn qol_controls() -> Vec<Control> {
         Control::Helper(Helper::Totem),
         Control::Helper(Helper::Fill),
         Control::Helper(Helper::Tools),
-        Control::Helper(Helper::Resume),
-        Control::Helper(Helper::HumanLook),
         Control::Helper(Helper::AutoClick),
         Control::AutoClickButton,
         Control::AutoClickRate,
     ]
-}
-/// What Experiments → Automation (Farm and Drain), the Baritone tab and the Schematics tab own.
-/// None of it belongs in QOL.
-fn upstream_automation_controls() -> Vec<Control> {
-    let mut all = vec![
-        Control::BaritoneMode(BaritoneMode::Farm),
-        Control::BaritoneMode(BaritoneMode::Drain),
-        Control::DrainRadius,
-        Control::DrainPattern,
-        Control::BaritoneEnable,
-    ];
-    all.extend(FarmSection::ALL.map(Control::FarmSection));
-    all
 }
 /// Walks every category and page of the Helpers tab through the real Back/Next actions.
 fn walk_helpers(
@@ -341,7 +250,7 @@ fn helpers_are_a_top_level_tab_and_no_longer_an_experiments_section() {
             );
             click(&mut menu, &model, size, Control::Tab(Tab::Helpers));
             assert_eq!(menu.tab, Tab::Helpers);
-            // Experiments keeps its own sections: Ores and Automation (Farm, Drain).
+            // Experiments keeps its own section: Ores (Automation was retired).
             menu.tab = Tab::Experimental;
             let sections: Vec<_> = menu
                 .layout(&model, size[0], size[1])
@@ -351,19 +260,15 @@ fn helpers_are_a_top_level_tab_and_no_longer_an_experiments_section() {
                 .collect();
             assert_eq!(
                 sections,
-                [ExperimentalSection::Ores, ExperimentalSection::Baritone]
-                    .map(|s| Some(Control::ExperimentalTab(s)))
+                [ExperimentalSection::Ores].map(|s| Some(Control::ExperimentalTab(s)))
             );
-            // No QOL helper is listed under Experiments (the Baritone footer's own "Eat"
-            // switch was always there).
-            for section in [ExperimentalSection::Ores, ExperimentalSection::Baritone] {
+            // No QOL helper is listed under Experiments.
+            for section in [ExperimentalSection::Ores] {
                 menu.experimental_section = section;
                 for w in menu.layout(&model, size[0], size[1]) {
                     let control = w.control.unwrap_or(Control::Close);
-                    let footer_eat =
-                        control == Control::AutoEat && section == ExperimentalSection::Baritone;
                     assert!(
-                        !qol_controls().contains(&control) || footer_eat,
+                        !qol_controls().contains(&control),
                         "{:?} in {section:?}",
                         w.control
                     );
@@ -419,12 +324,6 @@ fn every_original_helper_control_is_reachable_by_category_and_page_at_all_sizes(
                     "lost {control:?} at {size:?} in {language:?}"
                 );
             }
-            for control in upstream_automation_controls() {
-                assert!(
-                    !found.contains(&control),
-                    "{control:?} belongs to Automation, found in QOL at {size:?}"
-                );
-            }
             // A category row is always among the controls, never paged away.
             for category in HelperCategory::ALL {
                 assert!(found.contains(&Control::HelperCategory(category)));
@@ -467,22 +366,14 @@ fn helper_categories_keep_each_switch_with_the_choices_that_depend_on_it() {
             ],
         ),
         (
-            HelperCategory::Controls,
+            HelperCategory::AutoClick,
             vec![
                 Control::Helper(Helper::AutoClick),
                 Control::AutoClickButton,
                 Control::AutoClickRate,
             ],
         ),
-        (
-            HelperCategory::Controls,
-            vec![Control::Helper(Helper::Resume)],
-        ),
-        (
-            HelperCategory::Controls,
-            vec![Control::Helper(Helper::HumanLook)],
-        ),
-        (HelperCategory::Controls, vec![Control::ToggleReconnect]),
+        (HelperCategory::AutoClick, vec![Control::ToggleReconnect]),
     ];
     for (category, controls) in groups {
         let (_, _, widgets) = pages.iter().find(|(c, _, _)| *c == category).unwrap();
@@ -521,7 +412,7 @@ fn helper_categories_keep_each_switch_with_the_choices_that_depend_on_it() {
         held.text
     );
     let on = ViewModel {
-        helpers: [true; 6],
+        helpers: [true; 4],
         ..ViewModel::default()
     };
     menu.helper_category = HelperCategory::Gear;
@@ -654,7 +545,7 @@ fn helpers_keyboard_walks_categories_pages_and_leaves_the_picker() {
     assert_eq!(menu.helper_category, HelperCategory::Gear);
     assert!(menu.key("key.keyboard.tab", 1));
     assert!(menu.key("key.keyboard.tab", 1));
-    assert_eq!(menu.helper_category, HelperCategory::Controls);
+    assert_eq!(menu.helper_category, HelperCategory::AutoClick);
     assert!(menu.key("key.keyboard.tab", 0));
     assert_eq!(menu.helper_category, HelperCategory::Survival);
     assert!(menu.focus.is_none());
@@ -1058,133 +949,6 @@ fn claims_next_reaches_every_claim_at_each_size() {
 }
 
 #[test]
-fn farm_plots_are_listed_without_overlap_and_their_buttons_act() {
-    for language in [Language::Russian, Language::English] {
-        let model = ViewModel {
-            language,
-            experiments_accepted: true,
-            navigation_status: "No task running · press the start key".into(),
-            farm_storage: [Some([120, 64, -350]), None, None],
-            farm_plots: (0..8)
-                .map(|i| {
-                    (
-                        i * 2,
-                        format!("Field {i} · 24×16 · 100 64 -300"),
-                        i % 2 == 0,
-                        i % 3 != 0,
-                    )
-                })
-                .collect(),
-            ..ViewModel::default()
-        };
-        for size in [
-            [240.0, 216.0],
-            [320.0, 240.0],
-            [400.0, 280.0],
-            [536.0, 260.0],
-            [640.0, 360.0],
-            [800.0, 500.0],
-            [1280.0, 720.0],
-        ] {
-            let mut menu = Menu::default();
-            menu.language = language;
-            menu.tab = Tab::Experimental;
-            menu.experimental_section = ExperimentalSection::Baritone;
-            menu.baritone_mode = BaritoneMode::Farm;
-            menu.farm_section = FarmSection::Plots;
-            let widgets = menu.layout(&model, size[0], size[1]);
-            let plot = |c: Option<Control>| {
-                matches!(
-                    c,
-                    Some(
-                        Control::FarmPlotFarm(_)
-                            | Control::FarmPlotShow(_)
-                            | Control::FarmPlotRemove(_)
-                            | Control::FarmPlotPage(_)
-                    )
-                )
-            };
-            for (i, w) in widgets.iter().enumerate() {
-                if !plot(w.control) {
-                    continue;
-                }
-                let r = w.rect;
-                assert!(
-                    r[0] >= 0.0 && r[1] >= 0.0 && r[0] + r[2] <= size[0] && r[1] + r[3] <= size[1]
-                );
-                for (j, other) in widgets.iter().enumerate() {
-                    if i != j && !other.text.is_empty() {
-                        assert!(
-                            separate(r, other.rect),
-                            "{:?} {:?} overlaps {:?} {:?} at {size:?} {language:?}",
-                            w.control,
-                            w.text,
-                            other.control,
-                            other.text
-                        );
-                    }
-                }
-            }
-            // Every plot can be reached, paging when they do not fit, and its buttons act on
-            // it.
-            let mut seen = BTreeSet::new();
-            for _ in 0..8 {
-                let widgets = menu.layout(&model, size[0], size[1]);
-                seen.extend(widgets.iter().filter_map(|w| match w.control {
-                    Some(Control::FarmPlotFarm(i)) => Some(i),
-                    _ => None,
-                }));
-                if widgets
-                    .iter()
-                    .any(|w| w.control == Some(Control::FarmPlotPage(1)))
-                {
-                    click(&mut menu, &model, size, Control::FarmPlotPage(1));
-                } else {
-                    break;
-                }
-            }
-            // From a 640×360 screen (1280×720 at GUI scale 2) up, every plot is reachable.
-            if size[1] >= 360.0 {
-                assert_eq!(seen.len(), 8, "{size:?} {language:?}: {seen:?}");
-            }
-            if let Some(&index) = seen.iter().next() {
-                let mut menu = Menu::default();
-                menu.language = language;
-                menu.tab = Tab::Experimental;
-                menu.experimental_section = ExperimentalSection::Baritone;
-                menu.baritone_mode = BaritoneMode::Farm;
-                menu.farm_section = FarmSection::Plots;
-                for (control, action) in [
-                    (Control::FarmPlotFarm(index), Action::FarmPlotFarm(index)),
-                    (Control::FarmPlotShow(index), Action::FarmPlotShow(index)),
-                    (
-                        Control::FarmPlotRemove(index),
-                        Action::FarmPlotRemove(index),
-                    ),
-                ] {
-                    assert_eq!(click(&mut menu, &model, size, control), Some(action));
-                }
-            }
-        }
-        // Without plots: how to mark one, and no limit control any more.
-        let empty = ViewModel {
-            language,
-            experiments_accepted: true,
-            ..ViewModel::default()
-        };
-        let mut menu = Menu::default();
-        menu.language = language;
-        menu.tab = Tab::Experimental;
-        menu.experimental_section = ExperimentalSection::Baritone;
-        menu.baritone_mode = BaritoneMode::Farm;
-        menu.farm_section = FarmSection::Plots;
-        let widgets = menu.layout(&empty, 800.0, 500.0);
-        assert!(widgets.iter().any(|w| w.text.contains("/dfarm pos1")));
-        assert!(!widgets.iter().any(|w| w.text.contains("0 = ∞")));
-    }
-}
-
-#[test]
 fn friends_previews_are_listed_after_own_ones_with_only_show_and_hide() {
     for language in [Language::Russian, Language::English] {
         let model = ViewModel {
@@ -1369,7 +1133,7 @@ const MOVED: [(Control, HelperCategory); 4] = [
     (Control::ProtectGlowBerries, HelperCategory::Survival),
     (Control::ShowInvisibleEntities, HelperCategory::Survival),
     (Control::ToggleShulkerPeek, HelperCategory::Gear),
-    (Control::ToggleReconnect, HelperCategory::Controls),
+    (Control::ToggleReconnect, HelperCategory::AutoClick),
 ];
 
 #[test]
@@ -1401,7 +1165,7 @@ fn qol_is_named_in_english_only_and_the_four_moved_settings_live_there() {
                 m.tab = Tab::Experimental;
                 m.language = language;
             });
-            for section in [ExperimentalSection::Ores, ExperimentalSection::Baritone] {
+            for section in [ExperimentalSection::Ores] {
                 exp.experimental_section = section;
                 for w in exp.layout(&model, size[0], size[1]) {
                     assert!(!MOVED.iter().any(|(c, _)| w.control == Some(*c)));
@@ -1448,7 +1212,7 @@ fn every_boolean_in_qol_is_a_switch_with_a_localized_state() {
             show_invisible_entities: on,
             shulker_peek: on,
             auto_reconnect: on,
-            helpers: [on; 6],
+            helpers: [on; 4],
             ..ViewModel::default()
         };
         for language in [Language::Russian, Language::English] {
@@ -1696,124 +1460,40 @@ fn default_on_auto_eat_is_inactive_without_consent_but_foods_can_be_chosen_ahead
 }
 
 #[test]
-fn upstream_automation_baritone_and_schematics_stay_where_they_were_and_apart_from_qol() {
-    let model = ViewModel {
-        experiments_accepted: true,
-        baritone_enabled: true,
-        ..ViewModel::default()
-    };
-    for language in [Language::Russian, Language::English] {
-        for size in [[800.0_f32, 500.0], [240.0, 216.0]] {
-            let has_rail = menu::rail_width(
-                (size[0] - 16.0).clamp(220.0, 720.0),
-                (size[1] - 16.0).clamp(200.0, 400.0),
-            ) > 0.0;
-            let mut menu = menu_with(|m| m.language = language);
-            let open = |menu: &mut Menu, tab: Tab| {
-                if !has_rail {
-                    click(menu, &model, size, Control::NavigationMenu);
-                }
-                click(menu, &model, size, Control::Tab(tab))
-            };
-            // Experiments → Automation is still Farm and Drain, under its own name.
-            open(&mut menu, Tab::Experimental);
-            let widgets = menu.layout(&model, size[0], size[1]);
-            let label = match language {
-                Language::Russian => "Автоматизация",
-                Language::English => "Automation",
-            };
-            assert!(widgets.iter().any(|w| {
-                w.control == Some(Control::ExperimentalTab(ExperimentalSection::Baritone))
-                    && w.text == label
-            }));
-            click(
-                &mut menu,
-                &model,
-                size,
-                Control::ExperimentalTab(ExperimentalSection::Baritone),
-            );
-            for mode in [BaritoneMode::Farm, BaritoneMode::Drain] {
-                click(&mut menu, &model, size, Control::BaritoneMode(mode));
-                assert_eq!(menu.baritone_mode, mode);
-            }
-            click(
-                &mut menu,
-                &model,
-                size,
-                Control::BaritoneMode(BaritoneMode::Farm),
-            );
-            for section in FarmSection::ALL {
-                click(&mut menu, &model, size, Control::FarmSection(section));
-                assert_eq!(menu.farm_section, section);
-            }
-            // Baritone and Schematics keep their own top-level tabs.
-            open(&mut menu, Tab::Baritone);
-            assert_eq!(menu.tab, Tab::Baritone);
-            assert!(
-                menu.layout(&model, size[0], size[1])
-                    .iter()
-                    .any(|w| w.control == Some(Control::BaritoneEnable))
-            );
-            let refresh = open(&mut menu, Tab::Schematics);
-            assert_eq!(menu.tab, Tab::Schematics);
-            assert_eq!(refresh, Some(Action::RefreshSchematics));
-            // QOL hosts helpers only: no Farm, Drain or Baritone control is in it.
-            open(&mut menu, Tab::Helpers);
-            for (_, _, widgets) in walk_helpers(&mut menu, &model, size) {
-                for w in widgets {
-                    let control = w.control.unwrap_or(Control::Close);
-                    assert!(
-                        !upstream_automation_controls().contains(&control),
-                        "{control:?} in QOL"
-                    );
-                    assert!(
-                        !matches!(
-                            control,
-                            Control::BaritoneCmd(_) | Control::BaritoneSection(_)
-                        ),
-                        "{control:?} in QOL"
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[test]
 fn saved_views_restore_the_new_tab_and_the_old_helpers_path() {
     // The current format keeps the QOL tab and its category.
     let mut kept = menu_with(|m| {
         m.tab = Tab::Helpers;
-        m.helper_category = HelperCategory::Controls;
+        m.helper_category = HelperCategory::AutoClick;
     });
     let text = kept.view_state();
     assert!(
-        text.contains("tab=helpers") && text.contains("hc=controls"),
+        text.contains("tab=helpers") && text.contains("hc=autoclick"),
         "{text}"
     );
     let mut fresh = Menu::default();
     fresh.restore_view(&text);
     assert_eq!(
         (fresh.tab, fresh.helper_category),
-        (Tab::Helpers, HelperCategory::Controls)
+        (Tab::Helpers, HelperCategory::AutoClick)
     );
+    // The former Controls category opens Auto Click, where its remaining switches live.
+    let mut controls = Menu::default();
+    controls.restore_view("tab=helpers;hc=controls");
+    assert_eq!(controls.helper_category, HelperCategory::AutoClick);
     assert_eq!(fresh.view_state(), text);
     // What the published version saved for Experiments → Helpers opens the QOL tab.
     let mut old = Menu::default();
     old.restore_view("tab=experimental;exp=helpers;bs=tasks;bm=farm;fs=crops;set=0;chat=0;claims=0;party=1;trade=0");
     assert_eq!(old.tab, Tab::Helpers);
-    // The other published views are untouched, including Automation (Farm, Drain).
+    // A saved view of the retired Automation section opens Experiments on Ores, and one of the
+    // retired Baritone tab opens Friends.
     let mut automation = Menu::default();
     automation.restore_view("tab=experimental;exp=automation;bm=drain;fs=plots");
     assert_eq!(automation.tab, Tab::Experimental);
-    assert_eq!(
-        automation.experimental_section,
-        ExperimentalSection::Baritone
-    );
-    assert_eq!(automation.baritone_mode, BaritoneMode::Drain);
-    assert_eq!(automation.farm_section, FarmSection::Plots);
+    assert_eq!(automation.experimental_section, ExperimentalSection::Ores);
     for (saved, tab) in [
-        ("tab=baritone", Tab::Baritone),
+        ("tab=baritone", Tab::Party),
         ("tab=schematics", Tab::Schematics),
         ("tab=trading", Tab::Trading),
     ] {

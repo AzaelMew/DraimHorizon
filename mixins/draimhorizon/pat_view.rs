@@ -273,19 +273,5 @@ pub(super) fn hand_pose(game: &Game<'_>, hand: Hand, values: [&mut f32; 7]) {
     }) else {
         return;
     };
-    let offsets = pat::hand_offsets(p);
-    let left = game.settings.main_hand_left;
-    for (i, value) in values.into_iter().enumerate() {
-        // A left hand mirrors sideways movement, yaw and roll.
-        let offset = if left && matches!(i, 0 | 4 | 5) {
-            -offsets[i]
-        } else {
-            offsets[i]
-        };
-        if i == 6 {
-            *value *= offset;
-        } else {
-            *value += offset;
-        }
-    }
+    pat::apply_hand_pose(p, game.settings.main_hand_left, values);
 }

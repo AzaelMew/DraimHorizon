@@ -2,27 +2,16 @@
 # Every injection not listed resolves automatically (tools/sunrise.py resolve).
 
 [module_file]
-"crates/horizon-client/src/game/extras.rs" = "crates/sunrise-client/src/game/interface/extras.rs"
-"crates/horizon-client/src/game/scoreboard.rs" = "crates/sunrise-client/src/game/interface/scoreboard/mod.rs"
-"crates/horizon-client/src/game/remote.rs" = "crates/sunrise-client/src/game/network/remote/mod.rs"
-"crates/horizon-client/src/game/agent.rs" = "crates/sunrise-client/src/game/runtime/agent/mod.rs"
+"crates/horizon-client/src/game.rs" = "crates/sunrise-client-gameplay/src/game.rs"
+"crates/horizon-client/src/game/extras.rs" = "crates/sunrise-client-gameplay/src/game/interface/extras.rs"
+"crates/horizon-client/src/game/scoreboard.rs" = "crates/sunrise-client-gameplay/src/game/interface/scoreboard/mod.rs"
+"crates/horizon-client/src/game/remote.rs" = "crates/sunrise-client-gameplay/src/game/network/remote/mod_client.rs"
+"crates/horizon-client/src/game/agent.rs" = "crates/sunrise-client-gameplay/src/game/runtime/agent/mod.rs"
 
 # Horizon's Native* records are Sunrise's mod_api records with the same fields (aliased in the shim).
 [[rewrite]]
 pattern = 'native_hooks::(Native(?:Zoom|Minimap|ScreenView|Mod))\b'
 replace = 'claim_borders_platform::\1'
-
-[injection.navigation-input]
-# Not a MovementInput listener: that would set `sprint_suppressed` for everybody. The keys the
-# local player moves with come back from update_movement_input (after any typed listener), and
-# the navigation steers them with the same logic as Horizon's movement input.
-target = "sunrise_client::game::native_hooks::movement_input::Game<'_>::update_movement_input"
-kind = "RETURN"
-helper = "sunrise/navigation_keys_hook.rs"
-bindings = [
-  { name = "keys", ty = "Keys", value = "$value" },
-  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
-]
 
 [injection.menu-render]
 params = { batch = "draw" }
@@ -62,79 +51,34 @@ bindings = [
   { name = "content", ty = "&sunrise_client::text::Text", value = "&content" },
   { name = "source", ty = "sunrise_client::chat::ChatSource", value = "source" },
 ]
-# show_queued_chat's body uses serde_json::json!, which a call-site row cannot patch; its player
-# lines pass chat_received (system = false) just before they are recorded.
-[injection.chat-capture-player]
-target = "sunrise_client::game::remote::chat_received::Game<'_>::chat_received"
-kind = "RETURN"
-helper = "sunrise/chat_capture_player_hook.rs"
-bindings = [
-  { name = "value", ty = "bool", value = "$value" },
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "system", ty = "bool", value = "system" },
-  { name = "line", ty = "&sunrise_client::text::Text", value = "&*line" },
-]
-# The validation error line: show_queued_chat answers it as not shown, unnarrated and without a
-# Chat Delay restart when the capture takes it, as Horizon's signed_chat_line did. HEAD, since the
-# body's serde_json::json! refuses call-site rows.
-[injection.chat-capture-error]
-target = "sunrise_client::game::remote::chat::Game<'_>::show_queued_chat"
-kind = "HEAD"
-cancellable = true
-helper = "sunrise/chat_capture_error_hook.rs"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "chat", ty = "&crate::game::remote::chat_received::QueuedChat", value = "&chat" },
-]
-# mob_geometry is test-only in Sunrise; other_creature_geometry runs once a frame from entity_geometry.
-[injection.visibility-models]
-target = "sunrise_client::game::creatures::Game<'_>::other_creature_geometry"
 # Sunrise's draw_inventory returns whether the inventory painter ran.
 [injection.live-commerce-inventory]
 helper = "sunrise/commerce_inventory_hook.rs"
 # Sunrise's chat_key_code returns whether it handled the key.
 [injection.chat-nickname-completion]
 helper = "sunrise/chat_completion_hook.rs"
-# Sunrise's end_predictions returns a Result: the helper hands it back unchanged.
-[injection.mining-ack]
-helper = "sunrise/mining_ack_hook.rs"
-bindings = [
-  { name = "value", ty = "Result<()>", value = "$value" },
-  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
-  { name = "sequence", ty = "i32", value = "sequence" },
-]
-
-[[rewrite]]
-pattern = 'sunrise_client::mobs::render::claim_borders_visibility_model::'
-replace = 'crate::game::claim_borders_visibility_model::'
 
 # Modules whose Horizon file lives in a lower Sunrise crate must sit in the game crate
 # (E_MIXIN_MODULE_DESTINATION). Per-module overrides: `drop` removes the row (its code moved to
 # the mod crate: overlay/crate/*.rs), `file` relocates it into game.rs.
-[module_override.visibility-model]
-file = "crates/sunrise-client/src/game.rs"
+[module_override.data-storage]
+to_crate = true
+reason = "launcher settings and typed hooks share one instance data directory"
+
 [module_override.ghost-render]
 file = "crates/sunrise-client/src/game.rs"
 [module_override.terrain-bridge]
 drop = true
 reason = "the engine's Minimap is gone: the mod's own scanner (claim_borders_minimap_scan) owns its tiles"
-[module_override.bar-mod_unload_stash]
-file = "crates/sunrise-client/src/game.rs"
 [module_override.pat-pose]
 drop = true
-reason = "state and arm selection live in the mod crate (pat.rs); the pose maths is inlined in the pat-arm helper"
+reason = "state and arm selection live in the mod crate (pat.rs); the public humanoid listener blends the selected arm"
 [module_override.pat-arms]
 drop = true
 reason = "moved to the mod crate (pat.rs)"
-[module_override.bar-mod_lines_store]
-drop = true
-reason = "line store moved to the mod crate (lines.rs); the helper runs in sunrise_client_lib"
-[module_override.bar-mod_suggest_bridge]
-drop = true
-reason = "completion provider moved to the mod crate (suggest.rs); the helper runs in sunrise_client_render"
 [module_override.chat-nickname-list]
 drop = true
-reason = "needs ChatScreen's private fields: the request goes through the mod crate (suggest.rs) and the bar-suggest helper applies it"
+reason = "needs ChatScreen's private fields: the request goes through the mod crate (suggest.rs) and the chat-nickname-suggestions helper applies it"
 [module_override.brand-policy]
 drop = true
 reason = "only the two Horizon login-brand hooks use it; Sunrise drops both (see injection.brand-gate)"
@@ -143,32 +87,6 @@ reason = "only the two Horizon login-brand hooks use it; Sunrise drops both (see
 [[rewrite]]
 pattern = 'sunrise_client::mobs::anim::claim_borders_pat_pose as pose'
 replace = 'mod_draimhorizon::pat as pose'
-[[rewrite]]
-pattern = 'sunrise_client::streaming::baritone_unload::'
-replace = 'crate::game::baritone_unload::'
-[[rewrite]]
-pattern = 'sunrise_client::gizmos::baritone_lines::set\(Vec::new\(\), Vec::new\(\)\)'
-replace = 'mod_draimhorizon::lines::set(Vec::new(), Vec::new())'
-[[rewrite]]
-pattern = 'sunrise_client::gizmos::baritone_lines::set\(out\.depth, out\.top\)'
-replace = 'mod_draimhorizon::lines::set(\n        out.depth.iter().map(|l| mod_draimhorizon::lines::Line { start: l.start, end: l.end, color: l.color, width: l.width }).collect(),\n        out.top.iter().map(|l| mod_draimhorizon::lines::Line { start: l.start, end: l.end, color: l.color, width: l.width }).collect(),\n    )'
-[[rewrite]]
-pattern = 'sunrise_client::chat::baritone_suggest::set'
-replace = 'mod_draimhorizon::suggest::set'
-[[rewrite]]
-# Sunrise 2026-11-26 gives the system toast's update a clock; the real one keeps the previous behaviour.
-pattern = 'toast\.update\(f64::from\(game\.settings\.notification_display_time\)\)'
-replace = 'toast.update(crate::toasts::ToastClock::Real, f64::from(game.settings.notification_display_time))'
-files = ["baritone/baritone.rs"]
-[[rewrite]]
-# Sunrise applies the list inside the chat screen's own update (the bar-suggest hook), computed from the
-# text it holds then: the game only publishes the online names and its filter while the chat may list them.
-pattern = 'let Some\(names\) = game\.remote_online_names\(\) else \{\s*return;\s*\};'
-replace = '''let Some(names) = game.remote_online_names() else {
-        return;
-    };
-    mod_draimhorizon::suggest::publish_nicknames(model::nickname_suggestions, &names);'''
-files = ["chat_view.rs"]
 [[rewrite]]
 pattern = 'screen\.draimhorizons_nickname_list\(&Measure\(&game\.gui\.atlas\.font\), start, names, force\);'
 replace = 'let _ = (&Measure(&game.gui.atlas.font), screen, start, names, force);'
@@ -288,40 +206,14 @@ files = ["menu.rs"]
 # Nightly 520fc48 turned `DryPlace` from a tuple alias into a struct (`pos`, `changes`, and a
 # private `matches_candidate`): the module is injected into `game`, where the struct's fields are
 # visible, but its name is not, so the fields are read rather than destructured.
-[[rewrite]]
-pattern = '''let Some\(\(at, changes\)\) = dry else \{\n            why = "refused";\n            continue;\n        \};\n'''
-replace = '''let Some(placed) = dry else {\n            why = "refused";\n            continue;\n        };\n        let at = placed.pos;\n        let changes = placed.changes;\n'''
-files = ["construction_view.rs"]
-
-# forget_columns (lower crate, not replaceable) runs after take_remote_columns has already taken the
-# chunks out of the world, so the hook goes before that call in the game-crate caller instead
-# (since Dev f8aa80e, free_remote_columns).
-[injection.bar-unload]
-target = "sunrise_client::game::remote::kept_columns::Game<'_>::free_remote_columns"
-kind = "BEFORE_CALL"
-selector = "sunrise_client::streaming::Streaming::take_remote_columns"
-require = 1
-ordinal = 0
-helper = "baritone/hooks/unload.rs"
-bindings = [
-  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
-  { name = "gone", ty = "&sunrise_client::fast_hash::FxHashSet<(i32, i32)>", value = "&*gone" },
-]
-
-# Replaceable functions live in sunrise_client_lib (files under crates/sunrise-client/src that are not game/).
 [injection.chat-local]
 drop = true
 reason = "native_chat is a shim over add_chat_line, already observed by chat-capture"
-[injection.bar-lines]
-target = "sunrise_client_lib::gizmos::camera_relative"
-
-# Horizon's Game::native_* host helpers, spelled the Sunrise way.
 [[module]]
 id = "sunrise-platform"
 file = "crates/sunrise-client/src/game.rs"
 name = "claim_borders_platform"
 source = "sunrise_platform.rs"
-
 
 [[rewrite]]
 pattern = 'sunrise_world::nbt\b'
@@ -362,71 +254,11 @@ replace = '''sunrise_threads'''
 # Horizon's held-button fields are the `key.attack` / `key.use` mappings' `isDown` (SunriseGame).
 # Assignments first, so the reads below don't take their left-hand sides.
 [[rewrite]]
-pattern = '''\bgame\.left = ([^;]+);'''
-replace = '''game.sunrise_set_held(false, \1);'''
-files = ["navigation_view.rs", "baritone/behavior/input.rs"]
-[[rewrite]]
-pattern = '''\bgame\.right = ([^;]+);'''
-replace = '''game.sunrise_set_held(true, \1);'''
-files = ["navigation_view.rs", "baritone/behavior/input.rs"]
-[[rewrite]]
-pattern = '''\bgame\.left\b'''
-replace = '''game.sunrise_held(false)'''
-files = ["navigation_view.rs", "baritone/behavior/input.rs"]
-[[rewrite]]
-pattern = '''\bgame\.right\b'''
-replace = '''game.sunrise_held(true)'''
-files = ["navigation_view.rs", "baritone/behavior/input.rs"]
-
-# Since Dev f8aa80e the movement reads the key mappings, not the key set: Baritone's movement keys
-# (their default keys) hold and release those mappings, and the player's own state comes back after.
-[[rewrite]]
-pattern = '''\bgame\.keys\.remove\(key\)'''
-replace = '''game.sunrise_move_key(key, false)'''
-files = ["baritone/behavior/input.rs"]
-[[rewrite]]
-pattern = '''\bgame\.keys\.insert\(\*key\)'''
-replace = '''game.sunrise_move_key(key, true)'''
-files = ["baritone/behavior/input.rs"]
-# The walker's sprint holds the `key.sprint` mapping while its key is held by the agent; letting go
-# releases the mapping only when no other source still holds the key.
-[[rewrite]]
-pattern = '''game\.keys\.press\(code, (\w+)::held::Source::Agent\);'''
-replace = '''game.keys.press(code, \1::held::Source::Agent);
-        game.set_mapping_held("key.sprint", true);'''
-files = ["navigation_view.rs"]
-[[rewrite]]
-pattern = '''game\.keys\s*\.release\(&code, (\w+)::held::Source::Agent\);'''
-replace = '''if game.keys.release(&code, \1::held::Source::Agent) {
-            game.set_mapping_held("key.sprint", false);
-        }'''
-files = ["navigation_view.rs"]
-
-# remote_use_item_on takes the attempt and an optional hit; the forced hit still picks the block.
-[[rewrite]]
 pattern = '''game\.remote_use_item_on\(Hand::Main\)'''
 replace = '''game.remote_use_item_on(Hand::Main, mod_api::InteractionAttempt::Press, None)'''
 files = ["clickthrough_view.rs"]
 
 # state_for_placement answers a Result (a directional refusal is no state).
-[[rewrite]]
-pattern = '''b\.state_for_placement\(level, ticks, block, &ctx\)\)\?'''
-replace = '''b.state_for_placement(level, ticks, block, &ctx).ok().flatten())?'''
-files = ["baritone/game/player_context.rs"]
-
-# A player's placement carries its rotation and sneaking as its PlacementSource.
-[[rewrite]]
-pattern = '''yaw: rotation\.yaw,\s*pitch: rotation\.pitch,\s*sneaking,'''
-replace = '''source: sunrise_world::level::PlacementSource::Player { yaw: rotation.yaw, pitch: rotation.pitch, sneaking },'''
-files = ["baritone/game/player_context.rs"]
-
-# ItemEntity keeps its ground flags in GroundState.
-[[rewrite]]
-pattern = '''\bitem\.on_ground\b'''
-replace = '''item.ground.on_ground'''
-files = ["baritone/process/farm.rs"]
-
-# HeldKeys::contains is HeldKeys::raw
 [[rewrite]]
 pattern = '''\.keys\.contains\(&'''
 replace = '''.keys.raw(&'''
@@ -443,19 +275,6 @@ replace = '''b.placement_preview(level, ticks, &ctx).map(|p| (p.pos, p.state))''
 
 # block_drops takes a BlockLootRoll
 [[rewrite]]
-pattern = '''\.block_drops_by_player\(game\.pack\.assets\.registry, id, Some\(&pickaxe\), &\[\], &mut random\)'''
-replace = '''
-        .block_drops(
-            game.pack.assets.registry,
-            id,
-            crate::items::BlockLootRoll { held: Some(&pickaxe), breaker: true, ..Default::default() },
-            &mut random,
-            None,
-        )'''
-files = ["baritone/game/scanner.rs"]
-
-# SystemToast takes Text
-[[rewrite]]
 pattern = '''Some\(up\) => up\.reset\(title, Some\(message\)\)'''
 replace = '''Some(up) => up.reset(Text::literal(&title), Some(Text::literal(&message)))'''
 
@@ -464,12 +283,6 @@ pattern = '''SystemToast::new\(title, Some\(message\)\)'''
 replace = '''SystemToast::new(Text::literal(&title), Some(Text::literal(&message))).into()'''
 
 # Sunrise's SystemToast has no slot of its own: the Baritone toast keeps it beside the toast.
-[[rewrite]]
-pattern = '''RefCell<Option<sunrise_client::toasts::SystemToast>>'''
-replace = '''RefCell<Option<crate::game::claim_borders_platform::SlotToast>>'''
-files = ["baritone/baritone.rs"]
-
-# Game::translate(key, fallback) is translate_with_fallback
 [[rewrite]]
 pattern = '''(\bgame\s*)\.translate\('''
 replace = '''\1.translate_with_fallback('''
@@ -514,8 +327,6 @@ replace = '''let mut local = *screen;
 # Hooks Horizon calls `native_*` and Sunrise spells differently or hands different arguments.
 [injection.social-tick]
 target = "sunrise_client::game::native_hooks::client_tick_pre::Game<'_>::native_client_tick_pre"
-[injection.bar-tick]
-target = "sunrise_client::game::native_hooks::client_tick_pre::Game<'_>::native_client_tick_pre"
 [injection.menu-frame]
 target = "sunrise_client::game::native_hooks::render_frame_pre::Game<'_>::native_render_frame_pre"
 
@@ -533,18 +344,6 @@ bindings = [
   { name = "batch", ty = "&mut sunrise_client::hud::HudBatch", value = "&mut *batch" },
   { name = "corners", ty = "&mut sunrise_client::extras_hud::Corners", value = "$local_mut:corners:0" },
 ]
-[injection.bar-toast_draw]
-# Right after the PvP HUD and before the registered layers, as before.
-target = "sunrise_client::game::extras::Game<'_>::draw_extras"
-kind = "BEFORE_CALL"
-selector = "sunrise_hooks::hud::engine::all"
-require = 1
-ordinal = 0
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "batch", ty = "&mut sunrise_client::hud::HudBatch", value = "&mut *batch" },
-]
-
 [injection.menu-open]
 target = "sunrise_client::game::native_hooks::input_key::Game<'_>::native_input_key"
 bindings = [
@@ -552,55 +351,9 @@ bindings = [
   { name = "key", ty = "&str", value = "key" },
   { name = "action", ty = "mod_api::KeyAction", value = "action" },
 ]
-[injection.bar-click_key]
-target = "sunrise_client::game::native_hooks::input_key::Game<'_>::native_input_key"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "key", ty = "&str", value = "key" },
-  { name = "action", ty = "mod_api::KeyAction", value = "action" },
-]
-
-# Mouse buttons reach the key hooks as key.mouse.* (Horizon's native_key), only while playing.
-# Platform-only rows (the shared manifest has none): tools/sunrise.py appends them and derives each
-# `helper` from `helper_from`, a shared key helper, taking the GLFW `button` index and `pressed`
-# (bindings accept only target parameters, so the key name is computed inside the helper).
-[injection.menu-mouse]
-target = "sunrise_client::game::native_hooks::base::Game<'_>::native_mouse_button_post"
-helper = "sunrise/mouse_menu_open_hook.rs"
-helper_from = "menu_open_hook.rs"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "button", ty = "i32", value = "button" },
-  { name = "pressed", ty = "bool", value = "pressed" },
-]
-[injection.bar-click-mouse]
-target = "sunrise_client::game::native_hooks::base::Game<'_>::native_mouse_button_post"
-helper = "sunrise/mouse_click_key_hook.rs"
-helper_from = "baritone/hooks/click_key.rs"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "button", ty = "i32", value = "button" },
-  { name = "pressed", ty = "bool", value = "pressed" },
-]
-
-[injection.clickthrough-remote]
-target = "sunrise_client::game::native_hooks::interaction::Game<'_>::native_interaction_key_mapping_triggered"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "key", ty = "mod_api::InteractionKey", value = "key" },
-  { name = "hand", ty = "sunrise_client::first_person::Hand", value = "hand" },
-  { name = "swing", ty = "&mut bool", value = "&mut *swing_hand" },
-  { name = "canceled", ty = "&mut bool", value = "&mut *canceled" },
-]
-
 [injection.pat-hand]
-target = "sunrise_client::game::native_hooks::render_hand::Game<'_>::native_render_hand"
-kind = "HEAD"
-helper = "sunrise/pat_hand_hook.rs"
-bindings = [
-  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
-  { name = "render", ty = "&mut mod_api::HandRender<'_>", value = "&mut *render" },
-]
+drop = true
+reason = "the first-person gesture uses the public render_hand hook"
 
 [[rewrite]]
 pattern = '''fn claim_borders_menu_open\(game: &mut crate::game::Game<'_>, key: &str, pressed: bool\) \{'''
@@ -617,22 +370,6 @@ replace = '''fn claim_borders_menu_open(
         return;
     }'''
 files = ["menu_open_hook.rs"]
-
-[[rewrite]]
-pattern = '''fn baritone_click_key\(game: &mut crate::game::Game<'_>, key: &str, pressed: bool\) \{'''
-replace = '''fn baritone_click_key(
-    game: &mut crate::game::Game<'_>,
-    key: &str,
-    action: mod_api::KeyAction,
-) {
-    if matches!(action, mod_api::KeyAction::Repeat) {
-        return;
-    }
-    let pressed = !matches!(action, mod_api::KeyAction::Release);
-    if key == "key.keyboard.unknown" || key == "key.mouse.none" {
-        return;
-    }'''
-files = ["baritone/hooks/click_key.rs"]
 
 [[rewrite]]
 pattern = '''fn draimhorizons_clickthrough\(\s*game: &mut crate::game::Game<'_>,\s*button: i32,\s*hand: sunrise_client::first_person::Hand,\s*swing: &mut bool,\s*canceled: &mut bool,\s*\) \{'''
@@ -664,12 +401,6 @@ files = ["seed_worker.rs"]
 
 # Sunrise has modded fluids; the Baritone port treats them as none
 [[rewrite]]
-pattern = '''(Fluid::Lava => FluidKind::FlowingLava,)'''
-replace = '''\1\n            Fluid::Modded => FluidKind::None,'''
-files = ["baritone/game/state_factory.rs"]
-
-# TintSource is non-exhaustive in Sunrise
-[[rewrite]]
 pattern = '''None => 0,(\s*\};\s*Material \{ rgb, tint \})'''
 replace = '''_ => 0,\1'''
 files = ["terrain_colors.rs"]
@@ -692,7 +423,6 @@ files = ["commerce_view.rs"]
 [injection.chat]
 target = "sunrise_client::game::remote::chat::Game<'_>::add_chat_line"
 
-
 # Horizon ran the mod tick only in an unpaused world (Game::tick); Sunrise fires it every tick.
 [[rewrite]]
 pattern = '''fn claim_borders_tick\(game: &mut crate::game::Game<'_>\) \{'''
@@ -702,10 +432,12 @@ replace = '''fn claim_borders_tick(game: &mut crate::game::Game<'_>) {
     }'''
 files = ["tick.rs"]
 
-[[rewrite]]
-pattern = '''fn baritone_tick\(game: &mut crate::game::Game<'_>\) \{'''
-replace = '''fn baritone_tick(game: &mut crate::game::Game<'_>) {
-    if game.title.is_some() || game.pause {
-        return;
-    }'''
-files = ["baritone/hooks/tick.rs"]
+[injection.chat-nickname-suggestions]
+kind = "HEAD"
+cancellable = true
+target = "sunrise_client_render::chat::ChatScreen::update_command_info"
+helper = "nickname_suggestions_hook.rs"
+bindings = [
+  { name = "screen", ty = "&mut ChatScreen", value = "&mut *self" },
+  { name = "m", ty = "&Measure", value = "m" },
+]

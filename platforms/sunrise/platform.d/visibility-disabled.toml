@@ -1,0 +1,35 @@
+# Owner-approved removal on Sunrise only. Horizon retains its renderer and controls.
+[injection.visibility-models]
+drop = true
+reason = "owner removed Show Invisible Entities from Sunrise; no metadata/effect mutation fallback"
+
+[module_override.visibility]
+drop = true
+reason = "Sunrise no longer offers the invisible-body renderer"
+
+[module_override.visibility-view]
+drop = true
+reason = "Sunrise no longer offers the invisible-body renderer"
+
+[module_override.visibility-model]
+drop = true
+reason = "Sunrise no longer offers the invisible-body renderer"
+
+# Keep the shared model's legacy field/enum shape, but remove its user control.
+[[rewrite]]
+pattern = '(?ms)^ {16}vec!\[toggle\(\n(?:(?!^ {16}\)\],).)*?Control::ShowInvisibleEntities.*?^ {16}\)\],\n'
+replace = ''
+files = ["menu.rs"]
+
+# Retain the saved setting for Horizon; Sunrise neither reads nor writes it.
+[[rewrite]]
+pattern = '(?m)^ {12}show_invisible_entities: game\n {16}\.native_setting\(claims::SETTINGS_ID, "show_invisible_entities"\)\n {16}\.as_deref\(\)\n {16}== Some\("true"\),'
+replace = '            show_invisible_entities: false,'
+files = ["client.rs"]
+
+[[rewrite]]
+pattern = '(?ms)^ {8}Action::SetShowInvisibleEntities\(on\) => \{\n.*?^ {8}\}\n'
+replace = '''        Action::SetShowInvisibleEntities(_) => Err(crate::game::claim_borders_chat_view::language(game)
+            .text("Эта функция отключена в Sunrise.", "This feature is disabled on Sunrise.").into()),
+'''
+files = ["client.rs"]
