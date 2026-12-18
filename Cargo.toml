@@ -1,5 +1,5 @@
 [package]
-name = "claim-borders"
+name = "draimhorizon"
 version = "1.3.3"
 edition = "2024"
 rust-version = "1.95"
@@ -8,6 +8,7 @@ description = "Client-side claim boundaries from Horizon SMP /claims responses"
 repository = "https://github.com/DraimCiDo/DraimHorizon"
 
 [lib]
+name = "claim_borders"
 path = "src/lib.rs"
 
 [profile.dev]

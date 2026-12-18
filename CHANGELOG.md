@@ -2,6 +2,7 @@
 
 ## 1.3.3
 
+- Name the workspace package `draimhorizon` and preserve the existing Rust library imports.
 - Clear Sunrise claim data when the player leaves or changes account or server.
 - Defer Sunrise block-break starts until the game has a chance to send the hotbar slot selected by Auto Tools.
 
