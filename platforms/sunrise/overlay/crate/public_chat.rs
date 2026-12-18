@@ -159,7 +159,7 @@ impl State {
     pub fn main_entry(&self, entry: &model::Entry) -> bool {
         let p = self.settings.preferences;
         entry.kind.is_chat()
-            || entry.kind == model::Kind::System
+            || entry.kind.is_system()
             || (p.notifications == options::NotificationStyle::Inline
                 && match entry.kind {
                     model::Kind::Presence => p.presence,
@@ -212,7 +212,7 @@ impl State {
             {
                 let channel = entry.channel;
                 self.tabs.record(channel);
-                if important && channel != model::Channel::Party {
+                if important && !matches!(channel, model::Channel::Party | model::Channel::Team) {
                     self.tabs.record(model::Channel::Party);
                 }
             }
@@ -367,7 +367,7 @@ impl State {
             .take(64)
             .filter(|e| {
                 !e.archived
-                    && (e.kind == model::Kind::Message
+                    && (matches!(e.kind, model::Kind::Message | model::Kind::TeamMessage)
                         || (show_players && matches!(e.kind, model::Kind::Whisper(_)))
                         || (e.kind == model::Kind::Death && events))
                     && !e.has_translation(target)
@@ -459,6 +459,12 @@ pub fn translation_settings(
 
 /// The local history's key for this connection: the server and the account, as on Horizon.
 /// `None` in singleplayer and before the player exists.
+pub fn on_horizon(host: &dyn ClientHost) -> bool {
+    host.client_session().client_server().is_some_and(|server| {
+        !server.integrated_local && server.address.is_some_and(crate::runtime::is_horizon_smp)
+    })
+}
+
 fn archive_scope(host: &dyn ClientHost) -> Option<String> {
     let server = host.client_session().client_server()?;
     let address = server.address?;
@@ -659,7 +665,7 @@ pub fn reply_command(host: &mut dyn ClientHost, invocation: &CommandInvocation) 
     }
     // With outgoing translation the text waits for the provider and goes out after `/msg name`,
     // bound now so a newer whisper cannot change the recipient.
-    if crate::public_outgoing::reply(host, &format!("/msg {name} "), &body) {
+    if crate::public_outgoing::command_text(host, &format!("/msg {name} "), &body, false) {
         return Some(1);
     }
     // No lock is held here: the command path runs every mod's command hooks.

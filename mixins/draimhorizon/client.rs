@@ -397,6 +397,7 @@ pub(super) fn frame(game: &mut Game<'_>) {
     if crate::game::claim_borders_map_view::take_close() {
         game.native_mod_screen_close(claims::ID);
     }
+    (|| crate::game::claim_borders_seed_view::frame(game))();
 }
 pub(super) fn entity_position(game: &Game<'_>, uuid: u128) -> Option<[f64; 3]> {
     let entity = game.remote.as_ref()?.player_entity(uuid)?;
@@ -1005,6 +1006,7 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
         });
         let settings = &c.visual;
         menu::ViewModel {
+            on_horizon_smp: on_horizon(game),
             map_art,
             schematic_files: crate::game::claim_borders_schematic_library::filenames_read(game),
             schematic_layers: crate::game::claim_borders_schematic_view::layers(game),
@@ -1528,6 +1530,17 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
             Ok(Vec::new())
         }
         Action::RelayConnect => party_command(game, &["relay", "on"]),
+        Action::TeamDraft(draft) => {
+            if !on_horizon(game) || !game.chat_abilities().send_commands {
+                return Err(tr!(
+                    "Команды SMP недоступны",
+                    "SMP commands are unavailable"
+                ));
+            }
+            game.native_mod_screen_close(claims::ID);
+            game.begin_chat_screen(draft, false);
+            Ok(Vec::new())
+        }
         Action::OpenMap => {
             let source = map_snapshot(game);
             crate::game::claim_borders_map_view::open(game, source, None, true);

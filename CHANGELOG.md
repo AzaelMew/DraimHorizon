@@ -1,5 +1,11 @@
 # История версий
 
+## 1.4.0
+
+- Add SMP Teams command shortcuts to J and a Teams chat channel with incoming and outgoing translation on Horizon and Sunrise.
+- Give server advancement, home, teleport and team replies dedicated chat labels and preserve the original text in history.
+- On Horizon, paste signed world seeds from the clipboard and return to the map settings in J when closing the seed editor.
+
 ## 1.3.3
 
 - Name the workspace package `draimhorizon` and preserve the existing Rust library imports.

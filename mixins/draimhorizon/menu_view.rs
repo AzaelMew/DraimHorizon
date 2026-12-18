@@ -389,6 +389,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         "Друзья, приглашения и игроки мода",
                         "Friends, invitations and mod users",
                     ),
+                    model::Tab::Teams => ("Команды Horizon SMP", "Horizon SMP teams"),
                     model::Tab::Claims => (
                         "Список приватов, карта, 3D-границы и память",
                         "Claims list, map, 3D borders and storage",
@@ -968,6 +969,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                             let (ru, en) = match s.menu.tab {
                                 model::Tab::Waypoints => ("Мои метки", "My waypoints"),
                                 model::Tab::Party => ("Друзья и игроки", "Friends and players"),
+                                model::Tab::Teams => ("Команды SMP", "SMP Teams"),
                                 model::Tab::Claims => ("Карта и приваты", "Map and claims"),
                                 model::Tab::Chat => ("Чат", "Chat"),
                                 model::Tab::Helpers => ("Помощники", "QOL"),

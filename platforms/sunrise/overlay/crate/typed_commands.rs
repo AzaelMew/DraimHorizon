@@ -29,13 +29,13 @@ pub fn clear() {
     typed(|t| *t = None);
 }
 
-pub fn submitted() -> Option<String> {
-    typed(Option::take).and_then(|t| line(&t.value, t.commands, t.messages))
+pub fn submitted(team: bool) -> Option<String> {
+    typed(Option::take).and_then(|t| line(&t.value, t.commands, t.messages, team))
 }
 
-fn line(value: &str, commands: bool, messages: bool) -> Option<String> {
+fn line(value: &str, commands: bool, messages: bool, team: bool) -> Option<String> {
     let line = normalize(value);
-    let allowed = if line.starts_with('/') { commands } else { messages };
+    let allowed = if line.starts_with('/') || team { commands } else { messages };
     (!line.is_empty() && allowed).then_some(line)
 }
 
@@ -85,16 +85,20 @@ mod tests {
     #[test]
     fn submitted_follows_chat_abilities_and_is_taken_once() {
         observe(" /tell Alex hi ", true, false);
-        assert_eq!(submitted().as_deref(), Some("/tell Alex hi"));
-        assert_eq!(submitted(), None);
+        assert_eq!(submitted(false).as_deref(), Some("/tell Alex hi"));
+        assert_eq!(submitted(false), None);
         observe("/msg Alex hi", false, true);
-        assert_eq!(submitted(), None);
+        assert_eq!(submitted(false), None);
         observe("hello", true, false);
-        assert_eq!(submitted(), None);
+        assert_eq!(submitted(false), None);
         observe("   ", true, true);
-        assert_eq!(submitted(), None);
+        assert_eq!(submitted(false), None);
+        observe("hello", true, false);
+        assert_eq!(submitted(true).as_deref(), Some("hello"));
+        observe("hello", false, true);
+        assert_eq!(submitted(true), None);
         observe("/claims", true, true);
         clear();
-        assert_eq!(submitted(), None);
+        assert_eq!(submitted(false), None);
     }
 }

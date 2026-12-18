@@ -109,6 +109,7 @@ pub fn gui_layer(host: &dyn ClientHost, layer: &str, draw: &mut dyn DrawContext)
     let measure = HostMeasure(host);
     let prefs = appearance(host);
     let mouse = host.cursor();
+    let smp = public_chat::on_horizon(host);
     let _ = draw.draw_gui(&mut |canvas| {
         let mut recording = Canvas::new(canvas.size());
         paint(
@@ -118,6 +119,7 @@ pub fn gui_layer(host: &dyn ClientHost, layer: &str, draw: &mut dyn DrawContext)
             &settings,
             show_players,
             mouse,
+            smp,
         );
         gui_canvas::replay(&recording.finish(), canvas);
         Ok(())
@@ -173,6 +175,10 @@ struct PaintContext {
 fn label(entry: &model::Entry, language: Language) -> Cow<'_, str> {
     card::label(entry, language)
 }
+pub fn team_selected(host: &dyn ClientHost) -> bool {
+    active(host).is_some()
+        && public_chat::state(|s| s.tabs.selected == model::Channel::Team)
+}
 
 fn paint(
     canvas: &mut Canvas,
@@ -181,6 +187,7 @@ fn paint(
     settings: &Settings,
     show_players: bool,
     cursor: [f32; 2],
+    smp: bool,
 ) {
     let focused = view(|v| v.focused);
     let language = settings.language;
@@ -238,7 +245,7 @@ fn paint(
     };
     let main_entry = |e: &model::Entry| {
         e.kind.is_chat()
-            || e.kind == model::Kind::System
+            || e.kind.is_system()
             || (p.notifications == options::NotificationStyle::Inline && event_entry(e, p))
     };
     let mut ui = Ui {
@@ -256,15 +263,11 @@ fn paint(
         .push_scale([0.0, 0.0], [layout.scale, layout.scale]);
     let mut region = layout.main;
     if focused && region[3] >= 34.0 {
-        let width = region[2] / 4.0;
+        let tabs = model::Channel::tabs(smp);
+        let width = region[2] / tabs.len() as f32;
         let mouse = cursor.map(|n| n / layout.scale);
-        for (i, tab) in model::Channel::TABS.into_iter().enumerate() {
-            let name = [
-                language.text("Все", "All"),
-                language.text("ЛС", "DM"),
-                language.text("Пати", "Party"),
-                language.text("Торги", "Trade"),
-            ][i];
+        for (i, &tab) in tabs.iter().enumerate() {
+            let name = tab.label(language);
             let caption = match unread[i] {
                 0 => name.to_owned(),
                 1..=99 => format!("{name} {}", unread[i]),
@@ -813,7 +816,7 @@ mod tests {
             motion: false,
             ..style::Preferences::default()
         };
-        paint(&mut canvas, &Fixed, appearance, &settings, true, [0.0, 0.0]);
+        paint(&mut canvas, &Fixed, appearance, &settings, true, [0.0, 0.0], false);
         let ops = canvas.finish();
         let mut drawn = Vec::new();
         texts(&ops, &mut drawn);
@@ -852,7 +855,7 @@ mod tests {
             s.settings.clone()
         });
         let mut canvas = Canvas::new([480.0, 270.0]);
-        paint(&mut canvas, &Fixed, appearance, &settings, true, [0.0, 0.0]);
+        paint(&mut canvas, &Fixed, appearance, &settings, true, [0.0, 0.0], false);
         let mut drawn = Vec::new();
         texts(&canvas.finish(), &mut drawn);
         assert!(drawn.iter().any(|t| t.contains("привет всем")), "{drawn:?}");

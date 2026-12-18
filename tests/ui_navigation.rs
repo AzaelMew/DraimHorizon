@@ -665,7 +665,7 @@ fn helper_rail_and_compact_navigation_keep_usable_targets_for_every_destination(
             tabs.iter()
                 .filter(|w| matches!(w.control, Some(Control::Tab(_))))
                 .count(),
-            9,
+            10,
             "{size:?}"
         );
         for (i, a) in tabs.iter().enumerate() {

@@ -8,7 +8,7 @@ pub const ID: &str = "draimhorizon";
 /// The mod's launcher data directory.
 pub const SETTINGS_ID: &str = ID;
 pub const NAME: &str = "DraimHorizon";
-pub const VERSION: &str = "1.3.3";
+pub const VERSION: &str = "1.4.0";
 pub const DESCRIPTION: &str = "M: друзья, карта, чат. B: торги. J: карта, X: метка. /horizonmenu";
 pub fn description_in(language: Language) -> &'static str {
     language.text(
@@ -31,6 +31,54 @@ pub fn is_horizon_smp(address: &str) -> bool {
             .strip_suffix(HORIZON_SMP_HOST)
             .is_some_and(|prefix| prefix.ends_with('.'))
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TeamShortcut {
+    pub draft: &'static str,
+    pub ru: &'static str,
+    pub en: &'static str,
+}
+pub const TEAM_SHORTCUTS: [TeamShortcut; 8] = [
+    TeamShortcut {
+        draft: "/team create ",
+        ru: "Создать команду",
+        en: "Create team",
+    },
+    TeamShortcut {
+        draft: "/team invite ",
+        ru: "Пригласить игрока",
+        en: "Invite player",
+    },
+    TeamShortcut {
+        draft: "/team homes",
+        ru: "Список домов",
+        en: "List team homes",
+    },
+    TeamShortcut {
+        draft: "/team setHome ",
+        ru: "Добавить дом",
+        en: "Set team home",
+    },
+    TeamShortcut {
+        draft: "/team pvp on",
+        ru: "Включить PvP",
+        en: "Enable team PvP",
+    },
+    TeamShortcut {
+        draft: "/team pvp off",
+        ru: "Выключить PvP",
+        en: "Disable team PvP",
+    },
+    TeamShortcut {
+        draft: "/claim trust-team true",
+        ru: "Открыть доступ к привату",
+        en: "Allow team claim access",
+    },
+    TeamShortcut {
+        draft: "/claim trust-team false",
+        ru: "Закрыть доступ к привату",
+        en: "Revoke team claim access",
+    },
+];
 const MAX_CLAIMS: usize = 4096;
 const MAX_MESSAGE_BYTES: usize = 262_144;
 const WORLD_LIMIT: i32 = 30_000_000;

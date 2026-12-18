@@ -97,6 +97,11 @@ fn kind_code(kind: Kind) -> u8 {
         Kind::Presence => 3,
         Kind::Death => 4,
         Kind::System => 5,
+        Kind::Notice(model::Notice::Advancement) => 6,
+        Kind::Notice(model::Notice::Home) => 7,
+        Kind::Notice(model::Notice::Teleport) => 8,
+        Kind::Notice(model::Notice::Team) => 9,
+        Kind::TeamMessage => 10,
     }
 }
 impl<'a> Inputs<'a> {
@@ -311,6 +316,15 @@ pub fn label(entry: &Entry, ui_language: Language) -> Cow<'_, str> {
         notice.label_in(ui_language).into()
     } else if let Kind::Whisper(direction) = entry.kind {
         format!("{} {}", direction.label_in(ui_language), entry.name).into()
+    } else if let Kind::Notice(notice) = entry.kind {
+        notice.label(ui_language).into()
+    } else if entry.kind == Kind::TeamMessage {
+        format!(
+            "{} · {}",
+            model::Channel::Team.label(ui_language),
+            entry.name
+        )
+        .into()
     } else if entry.name.is_empty() {
         ui_language.text("Система", "System").into()
     } else {

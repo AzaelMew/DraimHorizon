@@ -212,7 +212,7 @@ pub fn typed(host: &mut dyn ClientHost, message: &str) -> bool {
 
 /// `/r` with outgoing translation: queue the reply's text after its bound `/msg` prefix. Returns
 /// false when the reply should be sent as typed.
-pub fn reply(host: &mut dyn ClientHost, prefix: &str, body: &str) -> bool {
+pub fn command_text(host: &mut dyn ClientHost, prefix: &str, body: &str, force: bool) -> bool {
     let (targets, key, language) = public_chat::translation_settings(&*host);
     let translate = translates(&*host, targets, body);
     let scope = public_chat::session_scope(&*host);
@@ -223,7 +223,7 @@ pub fn reply(host: &mut dyn ClientHost, prefix: &str, body: &str) -> bool {
                 ..State::default()
             };
         }
-        if !translate && !s.busy() {
+        if !force && !translate && !s.busy() {
             return None;
         }
         Some(s.push(prefix, body, translate, targets, key, language))

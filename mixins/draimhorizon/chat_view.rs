@@ -566,7 +566,7 @@ fn capture_inner(
             let channel = entry.channel;
             let friend = s.friend_message(entry);
             s.tabs.record(channel);
-            if friend && channel != model::Channel::Party {
+            if friend && !matches!(channel, model::Channel::Party | model::Channel::Team) {
                 s.tabs.record(model::Channel::Party);
             }
         }
@@ -601,7 +601,7 @@ fn event_entry_kind(kind: model::Kind, p: options::Preferences) -> bool {
 }
 fn main_entry(entry: &model::Entry, p: options::Preferences) -> bool {
     entry.kind.is_chat()
-        || entry.kind == model::Kind::System
+        || entry.kind.is_system()
         || (p.notifications == options::NotificationStyle::Inline && event_entry(entry, p))
 }
 /// Who `/r` answers right now; outgoing translation binds a queued reply to it.
@@ -680,6 +680,11 @@ pub(super) fn complete_nickname(game: &mut Game<'_>, key: winit::keyboard::KeyCo
 }
 fn label(entry: &model::Entry) -> Cow<'_, str> {
     card::label(entry, current_language())
+}
+pub(super) fn team_selected(game: &Game<'_>) -> bool {
+    game.screen == Screen::Chat
+        && settings(game).modern
+        && state(|s| s.tabs.selected == model::Channel::Team)
 }
 fn in_chat_area(game: &Game<'_>, point: [f32; 2], viewport: [f32; 2]) -> bool {
     if game.screen != Screen::Chat || !game.native_on(claims::ID) || !settings(game).modern {
@@ -1191,7 +1196,7 @@ pub(super) fn draw(game: &mut Game<'_>, batch: &mut HudBatch) -> bool {
                 .take(64)
                 .filter(|e| {
                     !e.archived
-                        && (e.kind == model::Kind::Message
+                        && (matches!(e.kind, model::Kind::Message | model::Kind::TeamMessage)
                             || (show_players && matches!(e.kind, model::Kind::Whisper(_)))
                             || (e.kind == model::Kind::Death && events))
                         && !e.has_translation(target_language)
@@ -1285,15 +1290,11 @@ pub(super) fn draw(game: &mut Game<'_>, batch: &mut HudBatch) -> bool {
     let mut tab_hits = Vec::new();
     if focused && region[3] >= 34.0 {
         let language = current_language();
-        let width = region[2] / 4.0;
+        let tabs = model::Channel::tabs(crate::game::claim_borders_client::on_horizon(game));
+        let width = region[2] / tabs.len() as f32;
         let mouse = game.native_cursor().map(|n| n / layout.scale);
-        for (i, tab) in model::Channel::TABS.into_iter().enumerate() {
-            let label = [
-                language.text("Все", "All"),
-                language.text("ЛС", "DM"),
-                language.text("Пати", "Party"),
-                language.text("Торги", "Trade"),
-            ][i];
+        for (i, &tab) in tabs.iter().enumerate() {
+            let label = tab.label(language);
             let caption = match unread[i] {
                 0 => label.to_owned(),
                 1..=99 => format!("{label} {}", unread[i]),

@@ -212,6 +212,7 @@ pub enum BorderOption {
 }
 #[derive(Clone, Debug, Default)]
 pub struct ViewModel {
+    pub on_horizon_smp: bool,
     pub map_art: super::claim_borders_map_art::View,
     /// The contents of a shulker box in its tooltip (on by default).
     pub shulker_peek: bool,
@@ -467,6 +468,7 @@ pub enum Action {
     ToggleAutoRelay,
     CopyText(String),
     OpenMap,
+    TeamDraft(&'static str),
     FocusClaim {
         dimension: String,
         x: i32,
@@ -558,6 +560,7 @@ impl std::fmt::Debug for Action {
             Self::Decline { uuid } => f.debug_tuple("Decline").field(uuid).finish(),
             Self::ToggleAutoRelay => f.write_str("ToggleAutoRelay"),
             Self::OpenMap => f.write_str("OpenMap"),
+            Self::TeamDraft(_) => f.write_str("TeamDraft"),
             Self::FocusClaim { dimension, x, z } => f
                 .debug_tuple("FocusClaim")
                 .field(dimension)
@@ -632,6 +635,7 @@ enum HelperRow {
 pub enum Tab {
     Waypoints,
     Party,
+    Teams,
     Claims,
     Chat,
     Helpers,
@@ -646,6 +650,7 @@ impl Tab {
         match self {
             Self::Waypoints => language.text("Метки", "Waypoints"),
             Self::Party => language.text("Друзья", "Friends"),
+            Self::Teams => language.text("Команды SMP", "SMP Teams"),
             Self::Claims => language.text("Карта и приваты", "Map and claims"),
             Self::Chat => language.text("Чат", "Chat"),
             Self::Helpers => language.text("Помощники", "QOL"),
@@ -793,6 +798,7 @@ pub enum ChatOption {
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Control {
+    TeamDraft(&'static str),
     NavigationMenu,
     /// Absolute page for an editor that would otherwise shrink its controls to fit.
     SettingsContentPage(usize),
@@ -1177,6 +1183,7 @@ impl Menu {
         let tab = match self.tab {
             Tab::Waypoints => "waypoints",
             Tab::Party => "party",
+            Tab::Teams => "teams",
             Tab::Claims => "claims",
             Tab::Chat => "chat",
             Tab::Helpers => "helpers",
@@ -1211,6 +1218,7 @@ impl Menu {
                     self.tab = match value {
                         "waypoints" => Tab::Waypoints,
                         "party" => Tab::Party,
+                        "teams" => Tab::Teams,
                         "claims" => Tab::Claims,
                         "chat" => Tab::Chat,
                         "helpers" => Tab::Helpers,
@@ -1336,7 +1344,8 @@ impl Menu {
                     }
                 })
             }),
-            Tab::Claims
+            Tab::Teams
+            | Tab::Claims
             | Tab::Chat
             | Tab::Helpers
             | Tab::Experimental
@@ -1385,7 +1394,8 @@ impl Menu {
                 self.important_names(model).len()
             }
             Tab::Party => self.party_indices(model).len(),
-            Tab::Claims
+            Tab::Teams
+            | Tab::Claims
             | Tab::Chat
             | Tab::Helpers
             | Tab::Experimental
@@ -1417,7 +1427,7 @@ impl Menu {
         let panel_w = (width - 16.0).clamp(220.0, 720.0);
         let panel_h = (height - 16.0).clamp(200.0, 400.0);
         let sidebar = rail_width(panel_w, panel_h);
-        let nav_step = ((panel_h - 104.0) / 8.0).min(28.0);
+        let nav_step = ((panel_h - 104.0) / 9.0).min(28.0);
         let x = (width - panel_w) * 0.5;
         let y = (height - panel_h) * 0.5;
         let mut widgets = self.legacy_layout(model, panel_w - sidebar, panel_h);
@@ -1441,7 +1451,8 @@ impl Menu {
                     Tab::Experimental => 6,
 
                     Tab::Schematics => 7,
-                    Tab::Settings => 8,
+                    Tab::Teams => 8,
+                    Tab::Settings => 9,
                 };
                 widget.rect = [
                     x + 6.0,
@@ -1474,7 +1485,7 @@ impl Menu {
                     .count()
                     .div_ceil(2)
                     .max(1);
-                let row_step = ((panel_h - 64.0) / rows as f32).floor().min(30.0);
+                let row_step = ((panel_h - 84.0) / rows as f32).floor().min(30.0);
                 widgets.retain_mut(|widget| {
                     if navigation(widget.control) {
                         widget.rect = [
@@ -2310,12 +2321,13 @@ impl Menu {
                 Control::Tab(Tab::Trading),
                 self.language.text("Торговля", "Trading"),
             ),
+            (Control::Tab(Tab::Teams), Tab::Teams.label(self.language)),
         ]
         .into_iter()
         .enumerate()
         {
             out.push(widget(
-                [x + i as f32 * w / 7.0, y + 22.0, w / 7.0 - 3.0, 20.0],
+                [x + i as f32 * w / 9.0, y + 22.0, w / 9.0 - 3.0, 20.0],
                 label,
                 Some(control),
                 matches!(control,Control::Tab(tab)if self.tab==tab),
@@ -2351,6 +2363,36 @@ impl Menu {
         }
         if self.tab == Tab::Party {
             return self.party_layout(model, width, height, out);
+        }
+        if self.tab == Tab::Teams {
+            let l = self.language;
+            let status = if !model.on_horizon_smp {
+                l.text("Доступно на Horizon SMP", "Available on Horizon SMP")
+            } else if self.notice.is_empty() {
+                l.text(
+                    "Команда откроется в чате. Проверьте её перед отправкой.",
+                    "Review the command in chat before sending.",
+                )
+            } else {
+                &self.notice
+            };
+            out.push(widget([x, 56.0, w, 14.0], status, None, false));
+            if model.on_horizon_smp {
+                for (i, shortcut) in super::claim_borders::TEAM_SHORTCUTS.iter().enumerate() {
+                    out.push(widget(
+                        [
+                            x + (i % 2) as f32 * w / 2.0,
+                            74.0 + (i / 2) as f32 * 25.0,
+                            w / 2.0 - 3.0,
+                            22.0,
+                        ],
+                        l.text(shortcut.ru, shortcut.en),
+                        Some(Control::TeamDraft(shortcut.draft)),
+                        false,
+                    ));
+                }
+            }
+            return out;
         }
         {
             let per = Self::rows_per_page(height);
@@ -5172,6 +5214,7 @@ impl Menu {
                 None
             }
             Control::OpenMap => Some(Action::OpenMap),
+            Control::TeamDraft(draft) => model.on_horizon_smp.then_some(Action::TeamDraft(draft)),
             Control::ClaimRow(index) => model.claim_rows.get(index).map(|c| Action::FocusClaim {
                 dimension: c.dimension.clone(),
                 x: c.x,
@@ -8488,7 +8531,7 @@ mod tests {
         }
     }
     #[test]
-    fn rail_keeps_eight_destinations_and_settings_apart_at_its_smallest_height() {
+    fn rail_keeps_nine_destinations_and_settings_apart_at_its_smallest_height() {
         let model = ViewModel::default();
         // The rail is only used where every destination keeps a readable target height.
         for height in [RAIL_MIN_HEIGHT + 16.0, 400.0 + 16.0] {
@@ -8497,7 +8540,7 @@ mod tests {
                 .iter()
                 .filter(|w| matches!(w.control, Some(Control::Tab(_))))
                 .collect();
-            assert_eq!(tabs.len(), 9);
+            assert_eq!(tabs.len(), 10);
             for (i, a) in tabs.iter().enumerate() {
                 assert!(a.rect[3] >= 18.0, "{:?}", a.rect);
                 for b in &tabs[i + 1..] {

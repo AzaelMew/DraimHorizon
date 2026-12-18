@@ -20,10 +20,10 @@ struct Stamp {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tab { Friends, Requests, Find, Network, Chat, Helpers, Waypoints, Settings, Experiments }
+enum Tab { Friends, Requests, Find, Network, Chat, Helpers, Waypoints, Settings, Experiments, Teams }
 
 impl Tab {
-    const ALL: [Self; 8] = [Self::Friends, Self::Requests, Self::Find, Self::Network, Self::Chat, Self::Helpers, Self::Waypoints, Self::Experiments];
+    const ALL: [Self; 9] = [Self::Friends, Self::Requests, Self::Find, Self::Network, Self::Chat, Self::Helpers, Self::Waypoints, Self::Experiments, Self::Teams];
     fn label(self, l: Language) -> &'static str {
         match self {
             Self::Friends => l.text("Друзья", "Friends"),
@@ -35,6 +35,7 @@ impl Tab {
             Self::Waypoints => l.text("Точки", "Points"),
             Self::Settings => l.text("Настройки", "Settings"),
             Self::Experiments => l.text("Эксперименты", "Experiments"),
+            Self::Teams => l.text("Команды SMP", "SMP Teams"),
         }
     }
 }
@@ -68,6 +69,7 @@ impl BoundWaypoint {
 #[derive(Clone)]
 enum Action {
     Tab(Tab), Page(isize), Search, Close, Friend(BoundAction), Relay(bool), Auto(bool),
+    TeamDraft(Stamp, &'static str),
     Setting(&'static str, bool), Language(Language), Languages, Confirm(BoundAction), CancelConfirm,
     CreateWaypoint(Stamp, u64), DeleteWaypoint(BoundWaypoint), ConfirmWaypoint(BoundWaypoint),
     EditWaypoint(BoundWaypoint),
@@ -88,6 +90,7 @@ struct Row {
 
 struct Snapshot {
     stamp: Option<Stamp>,
+    smp: bool,
     language: Language,
     rows: Vec<Row>,
     status: String,
@@ -267,7 +270,7 @@ fn snapshot(host: &dyn ClientHost, tab: Tab) -> Snapshot {
             }
         }
         rows.sort_by(|a, b| a.name.to_ascii_lowercase().cmp(&b.name.to_ascii_lowercase()));
-        Snapshot { stamp: expected.filter(|_| current), language, rows,
+        Snapshot { stamp: expected.filter(|_| current), smp: public_chat::on_horizon(host), language, rows,
             status: if current && (c.party.is_none() || c.pins.is_none()) {
                 language.text("Хранилище друзей недоступно. Проверьте ошибку загрузки.", "Friends storage is unavailable. Check the startup error.").into()
             } else if current { c.network_status.text(language) } else { language.text("Войдите на сервер; ожидается профиль игрока.", "Join a server; waiting for your player profile.").into() },
@@ -333,10 +336,11 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
     let (left, inner, mut top) = if w >= 424.0 && height >= 252.0 {
         ui.rounded([x + 6.0, 34.0, 128.0, height - 48.0], 5.0, 0xff000000 | style::SURFACE);
         use style::Icon;
-        let icons = [Icon::People, Icon::Clock, Icon::Search, Icon::Signal, Icon::Chat, Icon::Shield, Icon::Pin, Icon::Gauge];
+        let icons = [Icon::People, Icon::Clock, Icon::Search, Icon::Signal, Icon::Chat, Icon::Shield, Icon::Pin, Icon::Gauge, Icon::People];
+        let step = ((height - 55.0) / Tab::ALL.len() as f32).min(24.0);
         for (i, (tab, icon)) in Tab::ALL.into_iter().zip(icons).enumerate() {
-            let y = 40.0 + i as f32 * 24.0;
-            let rect = [x + 10.0, y, 120.0, 21.0];
+            let y = 40.0 + i as f32 * step;
+            let rect = [x + 10.0, y, 120.0, step - 2.0];
             if m.tab == tab || style::contains(rect, mouse) {
                 ui.rounded(rect, 4.0, 0xff000000 | style::RAISED);
             }
@@ -348,10 +352,10 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         ui.text(m.tab.label(l), [x + 146.0, 42.0], accent, 1.0);
         (x + 146.0, w - 160.0, 64.0)
     } else {
-        let tab_width = (w - 16.0) / 4.0;
+        let tab_width = (w - 16.0) / 5.0;
         for (i, tab) in Tab::ALL.into_iter().enumerate() {
             let label = ui.clip(tab.label(l), tab_width - 10.0);
-            button(ui, &mut m.hits, [x + 8.0 + (i % 4) as f32 * tab_width, 32.0 + (i / 4) as f32 * 22.0, tab_width - 2.0, 18.0], &label, m.tab == tab, mouse, Some(Action::Tab(tab)));
+            button(ui, &mut m.hits, [x + 8.0 + (i % 5) as f32 * tab_width, 32.0 + (i / 5) as f32 * 22.0, tab_width - 2.0, 18.0], &label, m.tab == tab, mouse, Some(Action::Tab(tab)));
         }
         (x + 8.0, w - 16.0, 80.0)
     };
@@ -364,6 +368,20 @@ fn paint(m: &mut Menu, s: &Snapshot, ui: &mut Ui<'_>, mouse: [f32; 2]) {
         button(ui, &mut m.hits, [left, top, inner, 20.0], &format!("Language / Язык: {}", l.code().to_ascii_uppercase()), false, mouse, Some(Action::Language(l.other())));
         for (i, tab) in [Tab::Chat, Tab::Helpers, Tab::Network].into_iter().enumerate() {
             button(ui, &mut m.hits, [left, top + 24.0 * (i + 1) as f32, inner, 20.0], tab.label(l), false, mouse, Some(Action::Tab(tab)));
+        }
+    } else if m.tab == Tab::Teams {
+        let Some(stamp) = s.stamp.as_ref().filter(|_| s.smp) else {
+            ui.text(l.text("Доступно на Horizon SMP", "Available on Horizon SMP"), [left, top], style::MUTED, 1.0);
+            return;
+        };
+        let hint = l.text("Проверьте команду в чате перед отправкой.", "Review the command in chat before sending.");
+        ui.text(&ui.clip(hint, inner), [left, top], style::MUTED, 1.0);
+        let half = inner * 0.5;
+        let step = ((height - top - 34.0) / 4.0).clamp(16.0, 24.0);
+        for (i, shortcut) in crate::runtime::TEAM_SHORTCUTS.iter().enumerate() {
+            let label = ui.clip(l.text(shortcut.ru, shortcut.en), half - 12.0);
+            let rect = [left + (i % 2) as f32 * half, top + 16.0 + (i / 2) as f32 * step, half - 3.0, step - 2.0];
+            button(ui, &mut m.hits, rect, &label, false, mouse, Some(Action::TeamDraft(stamp.clone(), shortcut.draft)));
         }
     } else if m.tab == Tab::Waypoints {
         let Some(points) = &s.waypoints else {
@@ -677,6 +695,14 @@ pub fn pressed(host: &mut dyn ClientHost, screen: &ScreenView<'_>, button: i32) 
         Action::Page(step) => { menu(|m| if let Some(m) = m { m.page_by(step); }); Ok(()) }
         Action::Search => { menu(|m| if let Some(m) = m { m.search = true; }); Ok(()) }
         Action::Close => { reset(); host.mod_screen_close(ID); Ok(()) }
+        Action::TeamDraft(expected, draft) => {
+            if stamp(&*host).as_ref() != Some(&expected) || !public_chat::on_horizon(&*host) {
+                Err(public_chat::settings(&*host).language.text("Команды SMP недоступны.", "SMP commands are unavailable.").into())
+            } else {
+                host.mod_screen_close(ID);
+                host.open_chat(draft).map_err(|error| error.to_string())
+            }
+        }
         Action::Friend(action) if matches!(action.action, FriendAction::Invite | FriendAction::Accept) => {
             menu(|m| if let Some(m) = m { m.confirm = Some(action); });
             Ok(())
@@ -791,7 +817,7 @@ mod tests {
                 m.page = usize::MAX;
                 m.query = "Player1".into();
                 let mut s = Snapshot {
-                    stamp: Some(stamp.clone()), language,
+                    stamp: Some(stamp.clone()), language, smp: true,
                     rows: (0..12).map(|i| Row { uuid: i, name: format!("Player{i}"), code: Some("a".repeat(24)),
                         online: true, changed: false, incoming: tab == Tab::Requests, outgoing: false }).collect(),
                     status: "Connected".into(), own_code: "b".repeat(24), connected: true,

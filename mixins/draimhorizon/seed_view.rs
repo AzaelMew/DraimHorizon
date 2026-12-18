@@ -6,12 +6,13 @@ use crate::game::{
     claim_borders_seed_world as world, claim_borders_ui_view as ui,
 };
 use claim_borders_relay_client::translation::Language;
-use horizon_client::{hud::HudBatch, items::ItemStack};
+use horizon_client::{clipboard::Clipboard, hud::HudBatch, items::ItemStack};
 use std::sync::{Mutex, OnceLock};
 struct State {
     seed: Option<i64>,
     seed_edit: bool,
     seed_text: String,
+    paste_requested: bool,
     active: bool,
     loaded: bool,
     preferences: model::Preferences,
@@ -42,6 +43,7 @@ impl Default for State {
             seed: None,
             seed_edit: false,
             seed_text: String::new(),
+            paste_requested: false,
             active: false,
             loaded: false,
             preferences: model::Preferences::default(),
@@ -99,6 +101,8 @@ pub(super) fn reset() {
         s.seed = None;
         s.seed_edit = false;
         s.seed_text.clear();
+        s.paste_requested = false;
+        s.error = None;
     });
 }
 /// Opening M prepares the seed atlas in the background for the player's world; the map view then
@@ -108,6 +112,7 @@ pub(super) fn open(source: &map::Snapshot, _focus: &Option<(String, i32, i32)>) 
         s.poi_click = None;
         s.poi_hits.clear();
         s.active = false;
+        s.paste_requested = false;
         s.drag = None;
         s.right_click = None;
         s.search_focus = false;
@@ -209,17 +214,18 @@ fn seed_form(size: [f32; 2]) -> [[f32; 4]; 3] {
         [x + (width + 8.0) * 0.5, y + 62.0, (width - 8.0) * 0.5, 22.0],
     ]
 }
-fn apply_seed(s: &mut State) {
+fn seed_input_error() -> String {
+    language()
+        .text(
+            "Введите целое число от −2^63 до 2^63−1.",
+            "Enter a signed 64-bit integer.",
+        )
+        .into()
+}
+fn apply_seed(s: &mut State) -> bool {
     if world::apply(&s.scope, &s.seed_text).is_err() {
-        s.error = Some(
-            language()
-                .text(
-                    "Введите целое число от −2^63 до 2^63−1.",
-                    "Enter a signed 64-bit integer.",
-                )
-                .into(),
-        );
-        return;
+        s.error = Some(seed_input_error());
+        return false;
     }
     if let Some(worker) = &s.worker {
         worker.cancel();
@@ -232,6 +238,27 @@ fn apply_seed(s: &mut State) {
     s.drag = None;
     s.error = None;
     s.seed_edit = false;
+    s.seed.is_none()
+}
+pub(super) fn frame(game: &mut Game<'_>) {
+    let paste = state(|s| std::mem::take(&mut s.paste_requested));
+    if !paste || !terrain::visible() || game.native_mod_screen() != Some(claims::ID) {
+        return;
+    }
+    let text = game.clipboard.get();
+    let text = text.trim();
+    state(|s| {
+        if s.active && (s.seed.is_none() || s.seed_edit) {
+            match world::parse(text) {
+                Ok(Some(_)) => {
+                    s.seed_text = text.to_owned();
+                    s.error = None;
+                }
+                Ok(None) => {}
+                Err(_) => s.error = Some(seed_input_error()),
+            }
+        }
+    });
 }
 #[derive(Clone, Copy)]
 enum Control {
@@ -1172,15 +1199,11 @@ pub(super) fn mouse(
     }
     if state(|s| s.seed.is_none() || s.seed_edit) {
         if pressed && button == 0 {
-            let close = state(|s| {
-                let [_, apply, cancel] = seed_form(s.size);
-                if model::contains(apply, screen.mouse) {
-                    apply_seed(s);
-                }
-                model::contains(cancel, screen.mouse)
-            });
-            if close {
-                terrain::seed_close(game);
+            let [_, apply, cancel] = seed_form([screen.rect[2], screen.rect[3]]);
+            if model::contains(cancel, screen.mouse)
+                || (model::contains(apply, screen.mouse) && state(apply_seed))
+            {
+                terrain::seed_settings(game);
             }
         }
         return true;
@@ -1458,8 +1481,11 @@ pub(super) fn scroll(
 pub(super) fn character(c: char) -> bool {
     state(|s| {
         if s.active && (s.seed.is_none() || s.seed_edit) {
-            if !c.is_control() && s.seed_text.chars().count() < 20 {
+            if s.seed_text.len() < 20
+                && (c.is_ascii_digit() || (s.seed_text.is_empty() && matches!(c, '+' | '-')))
+            {
                 s.seed_text.push(c);
+                s.error = None;
             }
             return true;
         }
@@ -1473,16 +1499,28 @@ pub(super) fn character(c: char) -> bool {
         true
     })
 }
-pub(super) fn key(game: &Game<'_>, key: &str) -> bool {
+pub(super) fn key(game: &Game<'_>, key: &str, modifiers: u32) -> bool {
     if !active() {
         return false;
     }
     if state(|s| s.seed.is_none() || s.seed_edit) {
+        if key == game.native_mod_key(claims::ID, "menu", "key.keyboard.j") {
+            terrain::seed_settings(game);
+            return true;
+        }
         match key {
-            "key.keyboard.escape" => terrain::seed_close(game),
-            "key.keyboard.enter" | "key.keyboard.kp.enter" => state(apply_seed),
+            "key.keyboard.escape" => terrain::seed_settings(game),
+            "key.keyboard.enter" | "key.keyboard.kp.enter" => {
+                if state(apply_seed) {
+                    terrain::seed_settings(game);
+                }
+            }
+            "key.keyboard.v" if modifiers & (2 | 8) != 0 => {
+                state(|s| s.paste_requested = true);
+            }
             "key.keyboard.backspace" => state(|s| {
                 s.seed_text.pop();
+                s.error = None;
             }),
             _ => {}
         }

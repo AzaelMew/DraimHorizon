@@ -1,4 +1,4 @@
-use crate::{outgoing, public_claims, public_claims_memory, public_outgoing, public_teleport, public_trust, runtime, typed_commands};
+use crate::{outgoing, public_chat, public_chat_view, public_claims, public_claims_memory, public_outgoing, public_teleport, public_trust, runtime, typed_commands};
 use mod_api::{ClientHost, ScreenView};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -8,25 +8,37 @@ pub fn key(host: &mut dyn ClientHost, screen: &ScreenView<'_>, key: &str, repeat
     if screen.id != "chat" || repeat || !typed_commands::ENTER_KEYS.contains(&key) {
         return false;
     }
-    let Some(line) = typed_commands::submitted() else {
-        return false;
-    };
-    let Some(command) = line.strip_prefix('/') else {
-        return false;
-    };
     if !host.on(runtime::ID) {
+        typed_commands::clear();
         return false;
     }
-    public_teleport::typed(command);
-    public_trust::manual(command);
-    public_claims::typed(command);
-    public_claims_memory::typed(&*host, command);
-    let Some((prefix, body)) = outgoing::whisper(&line) else {
-        return false;
+    let smp = public_chat::on_horizon(&*host);
+    let team = public_chat_view::team_selected(&*host);
+    let Some(line) = typed_commands::submitted(team) else {
+        return team;
     };
-    if outgoing::bind_reply(prefix, None).as_deref() != Some(prefix)
-        || !public_outgoing::reply(host, prefix, body)
-    {
+    let queued = if let Some(command) = line.strip_prefix('/') {
+        public_teleport::typed(command);
+        public_trust::manual(command);
+        public_claims::typed(command);
+        public_claims_memory::typed(&*host, command);
+        if let Some(body) = smp.then(|| outgoing::team_body(&line)).flatten() {
+            public_outgoing::command_text(host, outgoing::TEAM_CHAT, body, false)
+        } else {
+            outgoing::whisper(&line).is_some_and(|(prefix, body)| {
+                outgoing::bind_reply(prefix, None).as_deref() == Some(prefix)
+                    && public_outgoing::command_text(host, prefix, body, false)
+            })
+        }
+    } else if team {
+        if !smp {
+            return true;
+        }
+        public_outgoing::command_text(host, outgoing::TEAM_CHAT, &line, true)
+    } else {
+        false
+    };
+    if !queued {
         return false;
     }
     let _ = host.open_chat("");
