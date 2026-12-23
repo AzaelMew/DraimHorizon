@@ -1,3 +1,5 @@
-- **Staff badges in chat.** Messages, joins, leaves, deaths and whispers from players tagged `[Mod]` or `[Admin]` are recognised as theirs again, with a small coloured Mod/Admin badge before the name. Before, the tag turned those lines into plain system text.
-- **Market sales with a fee land in the Trade tab.** Receipts like `… for 800 coins (24 coins fee, 776 coins net).` are recognised as sales again.
-- **The custom auction view works with the new `/ah` layout.** The mod recognises the new window, its page arrows, filters and buttons, and the `Review Listing` page. Browse pages no longer show lot numbers, so clicking a lot opens its review page, and buying goes through that page with the usual confirmation. The catalogue keeps collecting lots for search, prices and price watch.
+- **Team chat looks like chat.** `[Team] Name: message` lines from the server now show the sender's head and name, wrap instead of being cut off, get translated, and stay visible when global chat is off.
+- **Pick a team chat colour.** Settings → Chat → Appearance → "Team chat colour" opens the colour wheel; the whole team message is drawn in the chosen colour.
+- **`/tpahere` cards.** When a player asks you to teleport to them, you get the same Accept/Decline card as for `/tpa`.
+- **New world seed.** The Seed Map predicts the new play.playhorizon.dev world.
+- **New chat format.** `Name »  message` lines are player chat again, with heads, names and translation.

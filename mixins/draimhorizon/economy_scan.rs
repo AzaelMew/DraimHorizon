@@ -143,7 +143,7 @@ fn review_listing_text(b: &Button) -> Option<String> {
                 hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
             }
         }
-        (SYNTHETIC_LOT | hash % SYNTHETIC_LOT, b.count, title)
+        (SYNTHETIC_LOT | (hash % SYNTHETIC_LOT), b.count, title)
     };
     let text = format!("#{id} {count} {title} · {price} · {seller} · {ends} left");
     (id > 0 && count > 0 && !title.contains('·') && text.len() <= 4096).then_some(text)

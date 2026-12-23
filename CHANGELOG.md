@@ -1,5 +1,14 @@
 # История версий
 
+## 0.48.0
+
+- Server team chat (`/team chat`, `/tc`) is shown as player chat. Lines like `[Team] MarlBerry: hello` used to be system text: no head or name, cut to one line in the compact and inline styles, and never translated. They are now read only from server messages that start with `[Team] Name: `, keep the sender's head, name, staff badge, language tag and translation, wrap like other chat, and are never hidden by the "global chat off" switch. A player typing `[Team] …` into ordinary chat does not produce a team message.
+- Team chat colour setting (Settings → Chat → Appearance → "Team chat colour", RU: «Цвет командного чата»). It opens the same colour wheel as the Important player colour (square, hue bar and presets, applied on Done, undone by Cancel or Esc); the whole team message (accent bar, name and text) is drawn in that colour. The default is `#77D9B0`, and older settings without the key keep it.
+- The new play.playhorizon.dev chat format (`Name »  message`, also with a `[Mod]`/`[Admin]` tag) is read as player chat again: head, name, translation, repeats and "global chat off" work. Before, every line fell through as system text. Advancements the server decorates the same way stay system lines, and decorated joins, leaves and deaths from the server (`dragao9 »  left the game`, `Yunbla »  drowned`) stay events; the same words typed by a player stay a message.
+- `/tpahere` requests get the same heads-up card as `/tpa`. A server line `Name asks you to teleport to them: /tpaccept Name or /tpdeny Name.` now shows a card titled "Teleport to · Name" (RU: «Телепорт к игроку») with a portal icon, Accept/Decline buttons and the 60 s timer; the buttons send the server's own `/tpaccept`/`/tpdeny` command once. A newer request from the same player replaces the older card, and player-typed or mismatched lines never create one.
+- Seed Map uses the new play.playhorizon.dev world seed `-1732367075472130528` (was `-3292718948513116954`).
+- Added regression tests for `/tpahere` parsing, spoofing and card replacement, team line parsing, translation eligibility, global-off, archive restore, spoofing, the saved colour and the colour dialog.
+
 ## 0.47.0
 
 - Staff tags in chat. Lines from players the server marks `[Mod]` or `[Admin]` (`<[Admin] rdbt> hi`, `[Mod] Steve joined the game`, deaths, `[Admin] rdbt whispers to you: …`, `You whisper to [Mod] Steve: …`) used to fall through as system text, because the tag broke the player-name check: they lost their head, name colour, friend/priority rules, translation and the `/r` target. The tag is now read only from the sender's own position, the name stays bare, and a small coloured Mod/Admin badge (RU: Мод/Админ) is drawn before it in compact, inline and card layouts. A tag typed inside a message body never produces a badge.

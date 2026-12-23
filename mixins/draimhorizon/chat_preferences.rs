@@ -135,7 +135,11 @@ pub struct Preferences {
     /// Global chat is off: of the public messages only those of friends and important players
     /// are shown (system lines, whispers and events always are).
     pub hide_global: bool,
+    /// `0xRRGGBB` of server team chat messages, painted over the whole message.
+    pub team_color: u32,
 }
+/// The team chat colour a new or unreadable setting starts with.
+pub const TEAM_COLOR: u32 = 0x77d9b0;
 impl Default for Preferences {
     fn default() -> Self {
         Self {
@@ -157,6 +161,7 @@ impl Default for Preferences {
             repeat_window: 10,
             ignore_prefix: 0,
             hide_global: false,
+            team_color: TEAM_COLOR,
         }
     }
 }
@@ -180,6 +185,7 @@ impl Preferences {
         self.event_width = self.event_width.clamp(110, 280);
         self.repeat_window = self.repeat_window.clamp(2, 120);
         self.ignore_prefix = self.ignore_prefix.min(64);
+        self.team_color &= 0xffffff;
         self
     }
     pub fn encode(self) -> String {
@@ -187,7 +193,7 @@ impl Preferences {
         json!({"schema":1,"width":p.width,"height":p.height,"scale":p.scale,"compact_messages":p.compact_messages,"placement":p.placement as u8,
             "offset_x":p.offset_x,"offset_y":p.offset_y,"notifications":p.notifications as u8,
             "presence":p.presence,"presence_style":p.presence_style as u8,"deaths":p.deaths,"duration":p.duration,"opacity":p.opacity,
-            "event_width":p.event_width,"repeats":p.repeats as u8,"repeat_window":p.repeat_window,"ignore_prefix":p.ignore_prefix,"hide_global":p.hide_global}).to_string()
+            "event_width":p.event_width,"repeats":p.repeats as u8,"repeat_window":p.repeat_window,"ignore_prefix":p.ignore_prefix,"hide_global":p.hide_global,"team_color":p.team_color}).to_string()
     }
     pub fn decode(text: &str) -> Result<Self, String> {
         if text.len() > 4096 {
@@ -213,6 +219,10 @@ impl Preferences {
         p.scale = v["scale"].as_f64().unwrap_or(1.0) as f32;
         p.compact_messages = v["compact_messages"].as_bool().unwrap_or(false);
         p.hide_global = v["hide_global"].as_bool().unwrap_or(false);
+        p.team_color = v["team_color"]
+            .as_u64()
+            .filter(|c| *c <= 0xffffff)
+            .map_or(TEAM_COLOR, |c| c as u32);
         p.opacity = v["opacity"].as_f64().unwrap_or(0.86) as f32;
         p.offset_x = v["offset_x"].as_i64().unwrap_or(0).clamp(-2048, 2048) as i16;
         p.offset_y = v["offset_y"].as_i64().unwrap_or(0).clamp(-2048, 2048) as i16;
@@ -543,5 +553,20 @@ mod tests {
         // Settings saved before the switch existed have no key: global chat stays on.
         let old = r#"{"schema":1,"width":320,"height":180}"#;
         assert!(!Preferences::decode(old).unwrap().hide_global);
+    }
+    #[test]
+    fn team_color_is_kept_and_old_or_corrupt_settings_use_the_default() {
+        let chosen = Preferences {
+            team_color: 0xff8866,
+            ..Preferences::default()
+        };
+        assert_eq!(Preferences::decode(&chosen.encode()).unwrap(), chosen);
+        for raw in [
+            r#"{"schema":1}"#,
+            r#"{"schema":1,"team_color":"red"}"#,
+            r#"{"schema":1,"team_color":16777216}"#,
+        ] {
+            assert_eq!(Preferences::decode(raw).unwrap().team_color, TEAM_COLOR);
+        }
     }
 }
