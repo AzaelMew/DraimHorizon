@@ -1003,6 +1003,8 @@ struct PaintContext {
     now: u64,
     focused: bool,
     translate: bool,
+    /// Cards show their extra details: in the open chat, with translation off or while Alt is held.
+    details: bool,
     line_limit: usize,
     /// Entries arrive newest first, so fading is monotonic; false for the reordered pinned rows.
     age_ordered: bool,
@@ -1144,7 +1146,7 @@ fn paint_region<'a>(
             &rows,
             alpha,
             head,
-            context.focused || !context.translate,
+            context.details,
             compact,
             p.opacity,
             metrics,
@@ -1308,7 +1310,8 @@ pub(super) fn draw(game: &mut Game<'_>, batch: &mut HudBatch) -> bool {
         focused,
         line_limit: 24,
         age_ordered: true,
-        translate: config.translate && !game.modifiers.alt_key(),
+        translate: p.shows_translation(config.translate, game.modifiers.alt_key()),
+        details: focused || !config.translate || game.modifiers.alt_key(),
     };
     let mut hits = Vec::new();
     let start = batch.vertices.len();

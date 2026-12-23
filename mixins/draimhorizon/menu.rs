@@ -1307,6 +1307,8 @@ pub enum Control {
     ChatGlobal,
     /// Opens the colour dialog for the team chat colour.
     ChatTeamColor,
+    /// Original text first, translation while Alt is held.
+    ChatOriginalFirst,
     ChatRepeats,
     ChatPrefix,
     ChatReset,
@@ -4451,6 +4453,22 @@ impl Menu {
                     self.outgoing_label(model.chat_outgoing),
                     Control::ChatOutgoing,
                     model.chat_outgoing,
+                )],
+                vec![(
+                    if p.original_first {
+                        self.language.text(
+                            "Чат: оригинал, с Alt: перевод",
+                            "Chat: original, with Alt: translation",
+                        )
+                    } else {
+                        self.language.text(
+                            "Чат: перевод, с Alt: оригинал",
+                            "Chat: translation, with Alt: original",
+                        )
+                    }
+                    .into(),
+                    Control::ChatOriginalFirst,
+                    p.original_first,
                 )],
                 pair(
                     ChatOption::Width,
@@ -7742,6 +7760,11 @@ impl Menu {
                 p.hide_global = !p.hide_global;
                 Some(Action::SetChat(p))
             }
+            Control::ChatOriginalFirst => {
+                let mut p = model.chat_preferences;
+                p.original_first = !p.original_first;
+                Some(Action::SetChat(p))
+            }
             Control::ChatTeamColor => {
                 self.open_team_picker(model.chat_preferences.team_color);
                 None
@@ -10057,6 +10080,45 @@ mod tests {
         }
     }
 
+    #[test]
+    fn original_first_switch_names_both_states_and_toggles_back() {
+        for (language, normal, inverted) in [
+            (
+                Language::Russian,
+                "Чат: перевод, с Alt: оригинал",
+                "Чат: оригинал, с Alt: перевод",
+            ),
+            (
+                Language::English,
+                "Chat: translation, with Alt: original",
+                "Chat: original, with Alt: translation",
+            ),
+        ] {
+            let mut menu = Menu {
+                tab: Tab::Settings,
+                settings_section: 3,
+                chat_section: ChatSection::Appearance,
+                language,
+                ..Menu::default()
+            };
+            let mut model = ViewModel {
+                language,
+                ..ViewModel::default()
+            };
+            for (text, next) in [(normal, true), (inverted, false)] {
+                let size = [320.0, 224.0];
+                let row = reveal_control(&mut menu, &model, size, Control::ChatOriginalFirst);
+                assert_eq!(row.text, text);
+                let Some(Action::SetChat(p)) =
+                    menu.activate(&model, 224.0, Control::ChatOriginalFirst)
+                else {
+                    panic!("the switch changes chat preferences");
+                };
+                assert_eq!(p.original_first, next);
+                model.chat_preferences = p;
+            }
+        }
+    }
     #[test]
     fn team_chat_colour_opens_the_colour_wheel_and_saves_only_on_done() {
         for language in [Language::Russian, Language::English] {

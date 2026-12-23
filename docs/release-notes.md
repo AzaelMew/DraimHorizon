@@ -1,5 +1,6 @@
 - **Team chat looks like chat.** `[Team] Name: message` lines from the server now show the sender's head and name, wrap instead of being cut off, get translated, and stay visible when global chat is off.
 - **Pick a team chat colour.** Settings → Chat → Appearance → "Team chat colour" opens the colour wheel; the whole team message is drawn in the chosen colour.
 - **`/tpahere` cards.** When a player asks you to teleport to them, you get the same Accept/Decline card as for `/tpa`.
+- **Original text first.** Settings → Chat → Appearance → "Chat: translation, with Alt: original" swaps the two: chat shows the original, and holding Alt shows the translation.
 - **New world seed.** The Seed Map predicts the new play.playhorizon.dev world.
 - **New chat format.** `Name »  message` lines are player chat again, with heads, names and translation.

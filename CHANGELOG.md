@@ -7,6 +7,7 @@
 - The new play.playhorizon.dev chat format (`Name »  message`, also with a `[Mod]`/`[Admin]` tag) is read as player chat again: head, name, translation, repeats and "global chat off" work. Before, every line fell through as system text. Advancements the server decorates the same way stay system lines, and decorated joins, leaves and deaths from the server (`dragao9 »  left the game`, `Yunbla »  drowned`) stay events; the same words typed by a player stay a message.
 - `/tpahere` requests get the same heads-up card as `/tpa`. A server line `Name asks you to teleport to them: /tpaccept Name or /tpdeny Name.` now shows a card titled "Teleport to · Name" (RU: «Телепорт к игроку») with a portal icon, Accept/Decline buttons and the 60 s timer; the buttons send the server's own `/tpaccept`/`/tpdeny` command once. A newer request from the same player replaces the older card, and player-typed or mismatched lines never create one.
 - Seed Map uses the new play.playhorizon.dev world seed `-1732367075472130528` (was `-3292718948513116954`).
+- Alt switch (Settings → Chat → Appearance): messages show the original text, and holding Alt shows the translation (RU: «Чат: оригинал, с Alt: перевод»). Off by default: translation first, original with Alt.
 - Added regression tests for `/tpahere` parsing, spoofing and card replacement, team line parsing, translation eligibility, global-off, archive restore, spoofing, the saved colour and the colour dialog.
 
 ## 0.47.0
