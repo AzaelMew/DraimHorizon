@@ -171,7 +171,7 @@ pub fn detect_source_language(text: &str) -> Option<String> {
             "EN",
             &[
                 "hello", "hi", "hey", "thanks", "thank", "please", "the", "where", "what", "you",
-                "your", "with", "have", "this", "there",
+                "your", "with", "have", "this", "there", "ik",
             ][..],
         ),
         (
@@ -284,7 +284,8 @@ pub fn detect_source_language(text: &str) -> Option<String> {
             "NL",
             &[
                 "niet", "het", "een", "jij", "waar", "bedankt", "goed", "heb", "jullie", "maar",
-                "ook", "nog",
+                "ook", "nog", "thuis", "eraan", "slapen", "weet", "naar", "geen", "deze", "zijn",
+                "mijn", "kom",
             ],
         ),
         (
@@ -344,13 +345,59 @@ pub fn detect_source_language(text: &str) -> Option<String> {
     best.map(str::to_owned)
 }
 
+/// Spells out the English chat shorthand "ik" (I know), which providers read as Dutch "I".
+/// Text with more Dutch words than English ones is left alone.
+fn spell_out_shorthand(text: &str, source: Option<TargetLanguage>) -> String {
+    let english = match source {
+        Some(source) => source == TargetLanguage::English,
+        None => detect_source_language(text).as_deref() == Some("EN"),
+    };
+    if !english {
+        return text.to_owned();
+    }
+    text.split_inclusive(|c: char| !c.is_alphanumeric())
+        .map(|part| {
+            let word = part.trim_end_matches(|c: char| !c.is_alphanumeric());
+            if word.eq_ignore_ascii_case("ik") {
+                format!("I know{}", &part[word.len()..])
+            } else {
+                part.to_owned()
+            }
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Translation {
     pub text: String,
     pub source_language: Option<String>,
+    /// How sure the provider is of `source_language`, in percent, when it says so.
+    pub confidence: Option<u8>,
 }
 
 impl Translation {
+    /// Whether a translation into English of plain-ASCII text the local detector does not know
+    /// can be trusted. Providers read English slang as rare languages ("hii", "noice"), so only
+    /// Romance languages count for a single word, and other common ones need a sure phrase.
+    fn plausible_english(&self, original: &str) -> bool {
+        let Some(source) = self.source_language.as_deref() else {
+            return false;
+        };
+        let confidence = self.confidence.unwrap_or(100);
+        if ["PT", "ES", "IT", "FR", "GL", "CA"].contains(&source) {
+            return confidence >= 30;
+        }
+        let words = original
+            .split(|c: char| !c.is_alphabetic())
+            .filter(|word| !word.is_empty())
+            .count();
+        source != "EN"
+            && words > 1
+            && confidence >= 90
+            && TargetLanguage::COMMON
+                .iter()
+                .any(|language| language.source_code() == source)
+    }
     /// True when this is not a real translation: the provider reports the text was already in
     /// `target`, or only case, spacing or punctuation changed. Such results are discarded.
     pub fn is_noop(&self, original: &str, target: TargetLanguage) -> bool {
@@ -410,6 +457,7 @@ impl SharedDeepL {
                     .map(|text| Translation {
                         text: text.to_owned(),
                         source_language: value[2].as_str().and_then(source_language),
+                        confidence: None,
                     });
             }
         }
@@ -590,12 +638,29 @@ impl Translator {
                     let result = cache.get(&job.text).cloned().or_else(|| {
                         // Skipped text (outside the common languages) returns unchanged without any request.
                         let value = if policy.allows(&job.text) {
-                            providers.translate_with_policy(&job, target, policy)?
+                            let request = Job {
+                                id,
+                                text: spell_out_shorthand(&job.text, policy.source),
+                                deadline: job.deadline,
+                            };
+                            providers.translate_with_policy(&request, target, policy)?
                         } else {
                             Translation {
                                 text: job.text.clone(),
                                 source_language: None,
+                                confidence: None,
                             }
+                        };
+                        let value = if target.is_unsure(policy.source, &job.text)
+                            && !value.plausible_english(&job.text)
+                        {
+                            Translation {
+                                text: job.text.clone(),
+                                source_language: None,
+                                confidence: None,
+                            }
+                        } else {
+                            value
                         };
                         if cache.len() >= 256
                             && let Some(old) = order.pop_front()
@@ -626,15 +691,21 @@ impl Translator {
         self.enqueue(id, text, Some(deadline))
     }
     fn enqueue(&self, id: u64, text: &str, deadline: Option<Instant>) -> bool {
-        self.enqueue_checked(id, text, deadline) == Submission::Queued
+        self.target.should_translate(self.source, text)
+            && self.enqueue_checked(id, text, deadline) == Submission::Queued
     }
     /// Like `submit`, but says why nothing was queued: `Skipped` is permanent for this text,
     /// target and source policy; `Busy` (the worker queue is full or gone) is worth retrying.
+    /// For received text only: unlike `submit`, it also asks the provider about plain-ASCII text
+    /// that may or may not be English, and an implausible answer comes back unchanged.
     pub fn try_submit(&self, id: u64, text: &str) -> Submission {
         self.enqueue_checked(id, text, None)
     }
     fn enqueue_checked(&self, id: u64, text: &str, deadline: Option<Instant>) -> Submission {
-        if text.len() > 4096 || !self.target.should_translate(self.source, text) {
+        if text.len() > 4096
+            || !(self.target.should_translate(self.source, text)
+                || self.target.is_unsure(self.source, text))
+        {
             return Submission::Skipped;
         }
         match self.requests.try_send(Job {
@@ -709,6 +780,9 @@ fn google_request_with_source(
     Ok(Translation {
         text: output,
         source_language: value[2].as_str().and_then(source_language),
+        confidence: value[6]
+            .as_f64()
+            .map(|share| (share.clamp(0.0, 1.0) * 100.0).round() as u8),
     })
 }
 
@@ -758,6 +832,7 @@ fn deepl_request_with_source(
             source_language: value["translations"][0]["detected_source_language"]
                 .as_str()
                 .and_then(source_language),
+            confidence: None,
         })
         .ok_or(0)
 }
@@ -808,6 +883,9 @@ mod tests {
             ("zrobił", "PL"),
             ("moi, mita kuuluu", "FI"),
             ("ik weet het niet", "NL"),
+            // English chat shorthand for "I know", not Dutch.
+            ("ik", "EN"),
+            ("ik lol", "EN"),
             ("jag vill inte", "SV"),
             ("jeg ved ikke", "DA"),
             ("ahoj, kde jsi", "CS"),
@@ -828,9 +906,6 @@ mod tests {
             "how can I make it private?",
             "they are not tied to fantus",
             "lol",
-            // English chat shorthand for "I know", not Dutch.
-            "ik",
-            "ik lol",
         ] {
             assert_eq!(detect_source_language(text), None, "{text}");
         }
@@ -994,6 +1069,141 @@ mod tests {
             worker.try_submit(6, "Привет, как твои дела?"),
             Submission::Busy
         );
+    }
+    #[test]
+    fn unaccented_foreign_chat_reaches_the_provider_only_when_received() {
+        let (requests, _queue) = mpsc::sync_channel::<Job>(8);
+        let (_done, results) = mpsc::sync_channel(1);
+        let worker = Translator {
+            requests,
+            results,
+            stop: Arc::new(AtomicBool::new(false)),
+            target: TargetLanguage::English,
+            source: None,
+        };
+        for text in ["alguem me da tp", "bom dia", "nao sei", "im at spawn"] {
+            assert_eq!(worker.try_submit(1, text), Submission::Queued, "{text}");
+            // Outgoing text the player may have typed in English is still never rewritten.
+            assert!(!worker.submit(1, text), "{text}");
+        }
+        for text in ["hello bro", "/tpa bom", "123 :)"] {
+            assert_eq!(worker.try_submit(1, text), Submission::Skipped, "{text}");
+        }
+    }
+    #[test]
+    fn ik_is_english_shorthand_unless_the_line_is_dutch() {
+        for (text, spelled) in [
+            ("ik", "I know"),
+            ("yeah ik", "yeah I know"),
+            ("Ik, bro", "I know, bro"),
+            ("ik not me", "I know not me"),
+        ] {
+            assert_eq!(detect_source_language(text).as_deref(), Some("EN"));
+            assert_eq!(spell_out_shorthand(text, None), spelled);
+            assert!(!TargetLanguage::English.should_translate(None, text));
+            assert!(!TargetLanguage::English.is_unsure(None, text));
+        }
+        for text in [
+            "ik weet het niet",
+            "ik heb een huis",
+            "ik ben thuis",
+            "bik mik",
+        ] {
+            assert_ne!(
+                detect_source_language(text).as_deref(),
+                Some("EN"),
+                "{text}"
+            );
+            assert_eq!(spell_out_shorthand(text, None), text);
+        }
+        assert_eq!(spell_out_shorthand("ik", Some(TargetLanguage::Dutch)), "ik");
+    }
+    #[test]
+    fn slang_misread_as_a_rare_language_is_not_a_translation() {
+        let answer = |source: &str, confidence| Translation {
+            text: "x".into(),
+            source_language: Some(source.into()),
+            confidence,
+        };
+        for (text, source, confidence, plausible) in [
+            ("bom dia", "PT", Some(100), true),
+            ("oi", "PT", Some(70), true),
+            ("mano me matou no spawn do nada", "PT", Some(36), true),
+            ("tienes discord?", "ES", None, true),
+            ("wo bist du", "DE", Some(100), true),
+            ("jeje", "ES", Some(24), false),
+            ("hii", "SW", Some(98), false),
+            ("noice", "SV", Some(93), false),
+            ("im wout mode", "DE", Some(86), false),
+            ("im at spawn", "EN", Some(100), false),
+        ] {
+            assert_eq!(
+                answer(source, confidence).plausible_english(text),
+                plausible,
+                "{text}"
+            );
+        }
+    }
+    #[test]
+    fn google_confidence_is_read_from_the_reply() {
+        let (url, worker) =
+            serve_once(r#"[[["good morning","bom dia"]],null,"pt",null,null,null,0.975]"#);
+        let agent = ureq::AgentBuilder::new().build();
+        let value = google_request(&agent, &url, "bom dia", "en", Duration::from_secs(2)).unwrap();
+        worker.join().unwrap();
+        assert_eq!(value.source_language.as_deref(), Some("PT"));
+        assert_eq!(value.confidence, Some(98));
+    }
+    #[test]
+    #[ignore = "Public provider smoke test; sends only fixed phrases"]
+    fn public_provider_reads_ik_as_i_know() {
+        let worker = Translator::new(TargetLanguage::Russian);
+        assert_eq!(worker.try_submit(1, "ik bro"), Submission::Queued);
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let value = loop {
+            assert!(Instant::now() < deadline, "provider timed out");
+            if let Some((_, value)) = worker.poll_translation() {
+                break value.expect("provider answered");
+            }
+            thread::sleep(Duration::from_millis(5));
+        };
+        println!("ik bro -> {}", value.text);
+        assert_eq!(value.source_language.as_deref(), Some("EN"));
+        assert!(value.text.to_lowercase().contains("знаю"));
+    }
+    #[test]
+    #[ignore = "Public provider smoke test; sends only fixed phrases"]
+    fn public_provider_translates_unaccented_portuguese_and_keeps_slang() {
+        let worker = Translator::new(TargetLanguage::English);
+        let phrases = [
+            ("alguem me da tp", true),
+            ("bom dia", true),
+            ("mano me ajuda", true),
+            ("onde vende ferro", true),
+            ("hii", false),
+            ("noice", false),
+            ("im at spawn", false),
+        ];
+        for (id, (text, _)) in phrases.iter().enumerate() {
+            assert_eq!(worker.try_submit(id as u64, text), Submission::Queued);
+        }
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let mut seen = 0;
+        while seen < phrases.len() {
+            assert!(Instant::now() < deadline, "provider timed out");
+            if let Some((id, value)) = worker.poll_translation() {
+                let (text, translated) = phrases[id as usize];
+                let value = value.expect("provider answered");
+                println!("{text} -> {}", value.text);
+                assert_eq!(
+                    !value.is_noop(text, TargetLanguage::English),
+                    translated,
+                    "{text}"
+                );
+                seen += 1;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
     }
     #[test]
     fn common_only_skips_unlisted_sources_without_waiting_for_network() {

@@ -267,16 +267,19 @@ fn text_already_in_the_target_language_is_never_sent_or_shown_as_a_translation()
     let same_language = Translation {
         text: "I'm at spawn".into(),
         source_language: Some("EN".into()),
+        confidence: None,
     };
     assert!(same_language.is_noop("im at spawn", en));
     let recased = Translation {
         text: "Im at spawn!".into(),
         source_language: None,
+        confidence: None,
     };
     assert!(recased.is_noop("im at spawn", en));
     let real = Translation {
         text: "where is the base".into(),
         source_language: Some("RU".into()),
+        confidence: None,
     };
     assert!(!real.is_noop("где база", en));
 }

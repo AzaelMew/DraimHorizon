@@ -94,6 +94,15 @@ impl TargetLanguage {
         text.chars()
             .any(|c| ranges.iter().any(|(from, to)| (*from..=*to).contains(&c)))
     }
+    /// Whether `text` is plain ASCII that could be English or a foreign line typed without
+    /// accents ("alguem me da tp"): only a provider can tell, and only for received text.
+    pub(super) fn is_unsure(self, source: Option<TargetLanguage>, text: &str) -> bool {
+        self == Self::English
+            && source.is_none()
+            && text.is_ascii()
+            && needs_translation(text)
+            && super::detect_source_language(text).is_none()
+    }
     /// Whether `text` is worth sending to a provider for translation into `self`.
     ///
     /// A line already in the target language must never go out: providers rewrite it slightly
