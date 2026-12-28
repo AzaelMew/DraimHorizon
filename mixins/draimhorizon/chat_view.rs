@@ -1089,11 +1089,7 @@ fn paint_region<'a>(
         let compact = e.auction.is_none()
             && (e.kind == model::Kind::Presence
                 || e.kind == model::Kind::Death
-                || !e.kind.is_chat()
-                    && matches!(
-                        p.notifications,
-                        options::NotificationStyle::Compact | options::NotificationStyle::Inline
-                    ));
+                || !e.kind.is_chat() && p.notifications.shortens_system());
         let inline = e.kind.is_chat() || compact;
         let badge_width = if e.kind.is_chat() {
             game.native_text_width(e.source_language.as_deref().unwrap_or("??")) + 4.0

@@ -50,6 +50,9 @@ impl NotificationStyle {
             Self::Off => Self::Cards,
         }
     }
+    pub fn shortens_system(self) -> bool {
+        self == Self::Compact
+    }
     pub fn label_in(self, language: Language) -> &'static str {
         match self {
             Self::Cards => language.text("Карточки рядом", "Side cards"),
@@ -484,6 +487,12 @@ mod tests {
         let saved: Value = serde_json::from_str(&p.encode()).unwrap();
         assert_eq!(saved["compact_messages"], true);
         assert_eq!(Preferences::decode(&p.encode()).unwrap(), p);
+    }
+    #[test]
+    fn in_chat_notifications_keep_system_messages_wrapped() {
+        assert!(!NotificationStyle::Inline.shortens_system());
+        assert!(!NotificationStyle::Off.shortens_system());
+        assert!(NotificationStyle::Compact.shortens_system());
     }
     #[test]
     fn round_trip_and_corrupt_values_are_bounded() {
