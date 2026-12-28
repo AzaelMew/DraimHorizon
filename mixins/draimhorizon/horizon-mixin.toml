@@ -24,6 +24,16 @@ source = "visibility_model.rs"
 visibility = "pub"
 
 [[injection]]
+id = "own-invisible"
+kind = "RETURN"
+target = "horizon_client::game::perspective::Game<'_>::own_invisible"
+helper = "own_invisible_hook.rs"
+bindings = [
+  { name = "value", ty = "bool", value = "$value" },
+  { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+]
+
+[[injection]]
 id = "visibility-models"
 kind = "RETURN"
 target = "horizon_client::game::creatures::mob_geometry::Game<'_>::mob_geometry"

@@ -14,3 +14,8 @@ bindings = [
   { name = "m", ty = "&sunrise_client::mobs::Mob", value = "mob" },
   { name = "p", ty = "&mut sunrise_client::mobs::anim::Poses", value = "&mut *poses" },
 ]
+
+[[rewrite]]
+pattern = '\bgame\.res\.mob_data\(\),'
+replace = 'game,'
+files = ["visibility_view.rs"]

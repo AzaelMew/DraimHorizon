@@ -262,6 +262,13 @@ pub(super) fn frame(game: &mut Game<'_>) {
     }
 }
 
+pub(super) fn patting() -> bool {
+    state(|s| {
+        let t = now(s);
+        s.patter.pose(t).is_some()
+    })
+}
+
 /// The first-person hand (`native_render_hand_pose`) while this player pats.
 pub(super) fn hand_pose(game: &Game<'_>, hand: Hand, values: [&mut f32; 7]) {
     if hand != Hand::Main || !game.native_on(claims::ID) {

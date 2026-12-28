@@ -1,17 +1,27 @@
 use super::{Game, claim_borders as claims, claim_borders_visibility as visibility};
 use horizon_client::{mesher::Vertex, mobs::Species};
 
+fn enabled(game: &Game<'_>) -> bool {
+    visibility::enabled(
+        game.native_on(claims::ID),
+        game.native_setting(claims::SETTINGS_ID, "experiments_accepted")
+            .as_deref()
+            == Some("true"),
+        game.native_setting(claims::SETTINGS_ID, "show_invisible_entities")
+            .as_deref(),
+    )
+}
+
+pub fn hides_own_body(game: &Game<'_>, invisible: bool) -> bool {
+    visibility::hides_own_body(
+        invisible,
+        invisible && super::claim_borders_pat_view::patting(),
+        || enabled(game),
+    )
+}
+
 pub fn render(game: &Game<'_>, camera: glam::DVec3, alpha: f64, out: &mut Vec<Vertex>) {
-    if !game.native_window()
-        || !visibility::enabled(
-            game.native_on(claims::ID),
-            game.native_setting(claims::SETTINGS_ID, "experiments_accepted")
-                .as_deref()
-                == Some("true"),
-            game.native_setting(claims::SETTINGS_ID, "show_invisible_entities")
-                .as_deref(),
-        )
-    {
+    if !game.native_window() || !enabled(game) {
         return;
     }
     let atlas = &game.gui.atlas;

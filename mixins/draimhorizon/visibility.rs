@@ -7,9 +7,22 @@ pub fn reveal(shared_flag: bool, potion: bool, removed: bool, camera: bool) -> b
     (shared_flag || potion) && !removed && !camera
 }
 
+pub fn hides_own_body(invisible: bool, patting: bool, enabled: impl FnOnce() -> bool) -> bool {
+    invisible && !(patting && enabled())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_invisible_player_sees_its_own_pat_only_with_the_setting_on() {
+        assert!(!hides_own_body(true, true, || true));
+        assert!(hides_own_body(true, true, || false));
+        assert!(hides_own_body(true, false, || true));
+        assert!(!hides_own_body(false, true, || true));
+        assert!(!hides_own_body(false, false, || false));
+    }
 
     #[test]
     fn disabled_mod_and_missing_or_false_settings_never_reveal_entities() {

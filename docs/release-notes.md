@@ -7,6 +7,7 @@
 - **Original text first.** Chat tab → Style / position → "Chat: translation, with Alt: original" swaps the two: chat shows the original, and holding Alt shows the translation.
 - **New world seed.** The Seed Map predicts the new play.playhorizon.dev world.
 - **New chat format.** `Name »  message` lines are player chat again, with heads, names and translation.
+- **Pats while invisible.** With "Show invisible entities" on, pats by invisible players show, your own included.
 - **KomiTools tab.** Ported from BasicKomi's fork: auto logout, reconnect every minute, container peek, Chest ESP, crystal aura, typing bubbles for friends and elytra without cape. Everything that acts is off until you switch it on in J → KomiTools.
 - **Chest ESP and crystal aura can get you banned.** They ask for the Experiments consent first. Check the rules of the server you play on.
 - **Weapons in death messages.** `Alex ← Steve [Excalibur]` instead of `Alex ← Steve`.
