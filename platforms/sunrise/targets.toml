@@ -23,6 +23,7 @@ connect = "sunrise_client::game::remote::connection::Game<'_>::connect_server_wi
 custom-tab = "sunrise_client::game::scoreboard::Game<'_>::draw_tab_list"
 disconnect = "sunrise_client::game::remote::session::Game<'_>::leave_server"
 economy-hide-sidebar = "sunrise_client::game::scoreboard::Game<'_>::draw_scoreboard"
+elytra-cape = "sunrise_client::game::perspective::Game<'_>::player_elytra_geometry"
 inventory-block = "sunrise_client::game::remote::interaction_prediction::Game<'_>::remote_use_item_on"
 inventory-entity = "sunrise_client::game::remote::interaction_prediction::Game<'_>::remote_use_entity"
 inventory-open = "sunrise_client::game::remote::menu_interactions::Game<'_>::remote_open_screen"

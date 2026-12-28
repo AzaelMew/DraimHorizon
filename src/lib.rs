@@ -176,8 +176,19 @@ pub use chat_feed as claim_borders_chat_feed;
 pub mod chat_archive;
 pub use chat_archive as claim_borders_chat_archive;
 
+#[path = "../mixins/draimhorizon/komitools.rs"]
+pub mod komitools;
 #[path = "../mixins/draimhorizon/reconnect.rs"]
 pub mod reconnect;
+#[path = "../mixins/draimhorizon/setting_cache.rs"]
+pub mod setting_cache;
+pub use komitools as claim_borders_komitools;
+#[path = "../mixins/draimhorizon/chest_peek.rs"]
+pub mod chest_peek;
+#[path = "../mixins/draimhorizon/crystal_aura.rs"]
+pub mod crystal_aura;
+#[path = "../mixins/draimhorizon/typing.rs"]
+pub mod typing;
 
 #[path = "../mixins/draimhorizon/patting.rs"]
 pub mod patting;

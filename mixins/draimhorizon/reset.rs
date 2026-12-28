@@ -17,6 +17,7 @@ fn claim_borders_reset() {
     crate::game::claim_borders_claim_replies::leave();
     crate::game::claim_borders_auto_trust_view::reset();
     crate::game::claim_borders_economy_client::reset();
+    crate::game::claim_borders_komitools_view::reset();
     crate::game::claim_borders_client::reset();
     crate::game::claim_borders_inventory_sort_view::reset();
     crate::game::claim_borders_map_view::reset();

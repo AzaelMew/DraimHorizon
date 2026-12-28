@@ -73,6 +73,10 @@ Real in-game chat examples, with normal and compact spacing. Sample player text 
 
 **Important players** — **J → Friends → Important** adds a player by exact name, offline included, and gives them a colour. Press the colour chip beside the **Colour** field for a full picker: a saturation/brightness square, a hue bar, a live `#RRGGBB` readout and a preview, plus eight presets and Done / Cancel [Esc]. Dragging previews the colour and **Done** stores it; a saved player is recoloured then, while a new name keeps the colour until **Save**. You can also click one of the eight swatches or type a `#RRGGBB` value, and the colour paints that player's name in chat while their messages stay visible with global chat off. Friends are always important and need no rule.
 
+**KomiTools** — **J → KomiTools** holds the tools ported from BasicKomi's fork. **Logout** leaves the server at low health, after a used totem, before a mace or elytra attack, near strangers or in a long fall, and can reconnect every minute. **Chests** shows what a container held when you last opened it. **Other** has typing bubbles for friends and elytra wings without the cape. Everything that acts is off by default. Sharing your typing sends unsent chat text, except commands, to online friends over the relay.
+
+**Chest ESP and crystal aura** — After accepting experimental features, enable them in **J → KomiTools → Chests** and **PvP**. The aura places and breaks End crystals and respawn anchors next to players who are not friends. Both can violate server rules and lead to a ban.
+
 **Show invisible entities** — After accepting experimental features, enable **J → QOL → Survival → Show invisible entities** to see invisible players and mobs locally. Off by default. This can violate server rules and lead to a ban; experimental consent does not grant server permission. Models use normal depth testing and view range, not a through-wall overlay. Potion timers, server gameplay and other players' views do not change; the client cannot reveal entities the server does not send. Invisible armour stands and item frames are left alone.
 
 ## Items and trading

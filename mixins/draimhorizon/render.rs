@@ -8,6 +8,7 @@ fn claim_borders_render(game: &crate::game::Game<'_>, gizmos: &mut horizon_clien
         return;
     }
     crate::game::claim_borders_ore_view::render(game, gizmos);
+    crate::game::claim_borders_chest_peek_view::render(game, gizmos);
     crate::game::claim_borders_workshop_view::render(game, gizmos);
     crate::game::claim_borders_farm_plots_view::render(game, gizmos);
     crate::game::claim_borders_sorter_view::render(game, gizmos);

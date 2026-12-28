@@ -233,6 +233,7 @@ fn compact_navigation_reaches_every_destination_without_starting_a_task() {
         Tab::Trading,
         Tab::Helpers,
         Tab::Experimental,
+        Tab::KomiTools,
     ] {
         let mut menu = Menu::default();
         let size = [240.0, 216.0];
@@ -751,7 +752,8 @@ fn helper_rail_and_compact_navigation_keep_usable_targets_for_every_destination(
     let model = ViewModel::default();
     for (size, rail) in [
         ([800.0, 500.0], true),
-        ([800.0, 330.0], true),
+        ([800.0, 340.0], true),
+        ([800.0, 330.0], false),
         ([800.0, 300.0], false),
         ([800.0, 280.0], false),
         ([240.0, 216.0], false),
@@ -774,7 +776,7 @@ fn helper_rail_and_compact_navigation_keep_usable_targets_for_every_destination(
             tabs.iter()
                 .filter(|w| matches!(w.control, Some(Control::Tab(_))))
                 .count(),
-            10,
+            11,
             "{size:?}"
         );
         for (i, a) in tabs.iter().enumerate() {

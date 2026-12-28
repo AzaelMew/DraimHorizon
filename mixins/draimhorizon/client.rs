@@ -25,6 +25,16 @@ pub(super) fn native_mod(language: Language) -> NativeMod {
                 crate::game::claim_borders_experimental::DEFAULT_KEY.into(),
             ],
             [
+                "chest_esp".into(),
+                "KomiTools: Chest ESP".into(),
+                crate::game::claim_borders_komitools::Bind::UNBOUND.into(),
+            ],
+            [
+                "crystal_aura".into(),
+                "KomiTools: Crystal aura".into(),
+                crate::game::claim_borders_komitools::Bind::UNBOUND.into(),
+            ],
+            [
                 "trades".into(),
                 language
                     .text("DraimHorizons: Торги", "DraimHorizons: Trades")
@@ -1763,6 +1773,7 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
                 })
                 .unwrap_or_default(),
             auto_reconnect: game.settings.extras.auto_reconnect,
+            komitools: crate::game::claim_borders_komitools_view::snapshot(game),
             experiments_accepted: game
                 .native_setting(claims::SETTINGS_ID, "experiments_accepted")
                 .as_deref()
@@ -2525,6 +2536,22 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
             game.settings.save(&Game::options_path());
             Ok(Vec::new())
         }
+        Action::SetKomiSwitch(switch, on) => {
+            crate::game::claim_borders_komitools_view::set(game, switch, on);
+            Ok(Vec::new())
+        }
+        Action::SetKomiTrigger(trigger, on) => {
+            crate::game::claim_borders_komitools_view::set_trigger(game, trigger, on);
+            Ok(Vec::new())
+        }
+        Action::StepKomiLevel(level, direction) => {
+            crate::game::claim_borders_komitools_view::step(game, level, direction);
+            Ok(Vec::new())
+        }
+        Action::SetKomiBind(bind, key) => {
+            crate::game::claim_borders_komitools_view::bind(game, bind, key.as_deref());
+            Ok(Vec::new())
+        }
         Action::AcceptExperiments => {
             game.native_set_setting(claims::SETTINGS_ID, "experiments_accepted", "true");
             Ok(Vec::new())
@@ -2969,6 +2996,17 @@ fn receive_network(peer: websocket::Peer, body: String, tab: &[(u128, String)]) 
         }
         return None;
     }
+    if body.starts_with(crate::game::claim_borders_typing::PREFIX) {
+        let friend = state(|c| {
+            c.peers.iter().filter(|p| p.uuid == peer.uuid).count() == 1
+                && c.pins.as_ref().and_then(|p| p.get(&c.scope, peer.uuid))
+                    == Some(peer.code.as_str())
+        });
+        if friend {
+            crate::game::claim_borders_typing_view::receive(peer.uuid, &peer.name, &body);
+        }
+        return None;
+    }
     // Found POIs of the seed map: only from a friend (its pinned identity, its only session).
     if body.starts_with(crate::game::claim_borders_seed_poi::PREFIX) {
         let friend = state(|c| {
@@ -3216,6 +3254,16 @@ pub(super) fn friend_peers(game: &mut Game<'_>) -> Vec<websocket::Peer> {
             })
             .collect()
     })
+}
+pub(super) fn send_to_friends(game: &mut Game<'_>, body: &str) {
+    let peers = friend_peers(game);
+    state(|c| {
+        if let Some(handle) = &c.network {
+            for peer in &peers {
+                let _ = handle.send(&peer.code, body);
+            }
+        }
+    });
 }
 /// How far a relay sender of a pat event can be trusted: pinned friend, stranger or neither.
 fn pat_trust(

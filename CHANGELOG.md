@@ -11,6 +11,16 @@
 - Incoming translation to English no longer skips Portuguese, Spanish and other Latin-script chat typed without accents (`alguem me da tp`, `bom dia`). Any plain-ASCII line the local word list did not know used to be taken for English and never sent. Such lines now go to the provider, and its answer is shown only when the detected language is plausible, so English slang (`hii`, `noice`) stays as typed. Outgoing messages are unchanged.
 - `ik` in chat is read as English "I know", not Dutch "I": `yeah ik` keeps the English label and is translated as "yeah I know". Lines with other Dutch words (`ik weet het niet`) are still Dutch.
 - Alt switch (Chat tab → Style / position): messages show the original text, and holding Alt shows the translation (RU: «Чат: оригинал, с Alt: перевод»). Off by default: translation first, original with Alt.
+- KomiTools tab (J → KomiTools), ported from BasicKomi's fork (`draimhorizons-0.48.1.smod`) to Sunrise and Horizon. Everything that acts is off until switched on, and the fork's setting keys are kept, so its saved settings carry over.
+  - Auto logout: leaves the server at low health, when a totem is used, when a player with a mace falls from above, flies at you on an elytra or comes near without being a friend, when you fall without an elytra (the coordinates are copied), or when a crystal or anchor is placed nearby. It also switches the minute-by-minute reconnect off.
+  - Reconnect every minute, with no attempt limit. It also retries version refusals, never bans, whitelists or account problems. Windows opened in the first 20 seconds after such a rejoin are closed.
+  - Container peek: what a chest, barrel, shulker box or ender chest held when you last opened it, shown beside the crosshair. Kept in memory only.
+  - Chest ESP with a 16–128 block radius, and a crystal and respawn anchor aura with speed and aggression settings. Both ask for the Experiments consent, can have a key and can violate server rules.
+  - Typing bubbles: friends see your chat text before you send it. Sharing is off by default, commands are never shared, and only pinned friends on the relay receive it.
+  - Elytra without cape: wings use the resource pack's texture instead of the player's cape.
+- Death events keep the weapon when the message names one: `Alex ← Steve [Excalibur]`.
+- Background price requests no longer leave a "run this command?" window open when the server has not sent its command list yet.
+- Mod settings are read from disk at most once a second instead of on every frame. The DeepL key and translation targets are still always read from disk.
 - Added regression tests for `/tpahere` parsing, spoofing and card replacement, team line parsing, translation eligibility, global-off, archive restore, spoofing, the saved colour and the colour dialog.
 
 ## 0.47.0

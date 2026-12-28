@@ -392,6 +392,9 @@ fn request(game: &mut Game<'_>, command: String, quiet: bool) {
     });
     game.send_unattended_command(&command);
     let sent = allowed && game.command_prompt.is_none();
+    if quiet && allowed && game.command_prompt.is_some() {
+        game.answer_command_prompt(false);
+    }
     state(|s| {
         s.issuing = false;
         if sent {

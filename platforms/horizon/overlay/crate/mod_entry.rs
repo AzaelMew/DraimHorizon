@@ -17,7 +17,7 @@ pub const USAGES: [&str; 9] = [
 ];
 
 /// (id, default key, label).
-const KEYS: [(&str, &str, &str); 22] = [
+const KEYS: [(&str, &str, &str); 24] = [
     (
         "ore_experiment",
         "key.keyboard.o",
@@ -38,6 +38,12 @@ const KEYS: [(&str, &str, &str); 22] = [
         "DraimHorizons: auto click",
     ),
     ("zoom", "key.keyboard.z", "DraimHorizons: camera zoom"),
+    ("chest_esp", "key.keyboard.unknown", "KomiTools: Chest ESP"),
+    (
+        "crystal_aura",
+        "key.keyboard.unknown",
+        "KomiTools: Crystal aura",
+    ),
     (
         "navigation_preview",
         "key.keyboard.keypad.1",

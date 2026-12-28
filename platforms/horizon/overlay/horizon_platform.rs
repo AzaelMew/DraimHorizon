@@ -50,14 +50,16 @@ impl HorizonGame for Game<'_> {
     }
     /// The mod's own data files are one file per key in its data folder, in both games.
     fn native_setting(&self, mod_id: &str, key: &str) -> Option<String> {
-        let path = self.native_data_dir(mod_id).join(key);
-        std::fs::read_to_string(path)
-            .ok()
-            .map(|v| v.trim().to_owned())
+        super::claim_borders_setting_cache::get(mod_id, key, || {
+            std::fs::read_to_string(self.native_data_dir(mod_id).join(key))
+                .ok()
+                .map(|v| v.trim().to_owned())
+        })
     }
     fn native_set_setting(&self, mod_id: &str, key: &str, value: &str) {
         let dir = self.native_data_dir(mod_id);
         let _ = std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(dir.join(key), value));
+        super::claim_borders_setting_cache::forget(mod_id, key);
     }
     fn native_playing(&self) -> bool {
         self.playing()

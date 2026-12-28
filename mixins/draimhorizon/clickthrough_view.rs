@@ -178,6 +178,7 @@ pub(crate) fn opened(game: &Game<'_>, packet: &horizon_protocol::packets::play::
         crate::game::claim_borders_inventory_preferences::storage_menu(name, menu)
     });
     inventory::opened(packet.container, menu, physical);
+    crate::game::claim_borders_chest_peek_view::opened(packet.container, physical);
 }
 
 /// Called only at the actual entity-use path, not merely when the crosshair passes a vehicle.

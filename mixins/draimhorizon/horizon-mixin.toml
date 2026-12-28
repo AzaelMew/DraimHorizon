@@ -1233,6 +1233,82 @@ name = "claim_borders_mob_heads"
 source = "mob_heads.rs"
 
 [[module]]
+id = "setting-cache"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_setting_cache"
+source = "setting_cache.rs"
+
+[[module]]
+id = "komitools"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_komitools"
+source = "komitools.rs"
+
+[[module]]
+id = "komitools-view"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_komitools_view"
+source = "komitools_view.rs"
+
+[[module]]
+id = "crystal-aura"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_crystal_aura"
+source = "crystal_aura.rs"
+
+[[module]]
+id = "crystal-aura-view"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_crystal_aura_view"
+source = "crystal_aura_view.rs"
+
+[[module]]
+id = "chest-peek"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_chest_peek"
+source = "chest_peek.rs"
+
+[[module]]
+id = "chest-peek-view"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_chest_peek_view"
+source = "chest_peek_view.rs"
+
+[[module]]
+id = "typing"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_typing"
+source = "typing.rs"
+
+[[module]]
+id = "typing-view"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_typing_view"
+source = "typing_view.rs"
+
+[[module]]
+id = "remote-actions"
+file = "crates/horizon-client/src/game/remote.rs"
+name = "claim_borders_remote_actions"
+source = "remote_actions.rs"
+
+[[injection]]
+id = "elytra-cape"
+kind = "HEAD"
+cancellable = true
+target = "horizon_client::game::perspective::Game<'_>::player_elytra_geometry"
+helper = "elytra_cape_hook.rs"
+bindings = [
+ { name = "game", ty = "&crate::game::Game<'_>", value = "&*self" },
+ { name = "m", ty = "&horizon_client::mobs::Mob", value = "m" },
+ { name = "chest", ty = "Option<&str>", value = "chest" },
+ { name = "camera", ty = "glam::DVec3", value = "camera" },
+ { name = "partial", ty = "f32", value = "partial" },
+ { name = "light", ty = "u32", value = "light" },
+ { name = "out", ty = "&mut Vec<horizon_client_render::render_geometry::Vertex>", value = "&mut *out" },
+]
+
+[[module]]
 id = "reconnect-policy"
 file = "crates/horizon-client/src/game.rs"
 name = "claim_borders_reconnect"

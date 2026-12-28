@@ -1909,6 +1909,7 @@ pub fn icon_for(label: &str) -> Option<Icon> {
         "Помощники" | "QOL" => Some(Activity),
         "Эксперименты" | "Experiments" => Some(Star),
         "Baritone" => Some(Locate),
+        "KomiTools" => Some(Signal),
         "Схемы" | "Schematics" => Some(FileBox),
         "Торги" | "Торговля" | "Trading" | "AH" | "Аукц." => Some(Market),
         "Цены" | "Prices" => Some(Wallet),

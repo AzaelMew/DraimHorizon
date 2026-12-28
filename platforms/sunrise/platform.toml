@@ -697,7 +697,11 @@ target = "sunrise_client::game::remote::chat::Game<'_>::add_chat_line"
 [[rewrite]]
 pattern = '''fn claim_borders_tick\(game: &mut crate::game::Game<'_>\) \{'''
 replace = '''fn claim_borders_tick(game: &mut crate::game::Game<'_>) {
-    if game.title.is_some() || game.pause {
+    if game.title.is_some() {
+        return;
+    }
+    crate::game::claim_borders_komitools_view::tick(game);
+    if game.pause {
         return;
     }'''
 files = ["tick.rs"]

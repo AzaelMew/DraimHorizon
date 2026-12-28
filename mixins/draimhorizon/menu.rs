@@ -272,6 +272,7 @@ pub struct ViewModel {
     pub hotkeys: [String; 4],
     pub navigation_waypoints: Vec<WaypointRow>,
     pub auto_reconnect: bool,
+    pub komitools: super::claim_borders_komitools::Snapshot,
     pub experiments_accepted: bool,
     pub language: Language,
     pub waypoints: Vec<WaypointRow>,
@@ -505,6 +506,10 @@ pub enum Action {
     OpenSchematicFolder,
     ToggleReconnect,
     AcceptExperiments,
+    SetKomiSwitch(super::claim_borders_komitools::Switch, bool),
+    SetKomiTrigger(super::claim_borders_komitools::Trigger, bool),
+    StepKomiLevel(super::claim_borders_komitools::Level, i8),
+    SetKomiBind(super::claim_borders_komitools::Bind, Option<String>),
     SetDeepLKey(Option<String>),
     SetLanguage(Language),
     AddWaypoint {
@@ -713,6 +718,24 @@ impl std::fmt::Debug for Action {
             Self::SetMap(p) => f.debug_tuple("SetMap").field(p).finish(),
             Self::ToggleReconnect => f.write_str("ToggleReconnect"),
             Self::AcceptExperiments => f.write_str("AcceptExperiments"),
+            Self::SetKomiSwitch(switch, on) => f
+                .debug_tuple("SetKomiSwitch")
+                .field(switch)
+                .field(on)
+                .finish(),
+            Self::SetKomiTrigger(trigger, on) => f
+                .debug_tuple("SetKomiTrigger")
+                .field(trigger)
+                .field(on)
+                .finish(),
+            Self::StepKomiLevel(level, direction) => f
+                .debug_tuple("StepKomiLevel")
+                .field(level)
+                .field(direction)
+                .finish(),
+            Self::SetKomiBind(bind, key) => {
+                f.debug_tuple("SetKomiBind").field(bind).field(key).finish()
+            }
             Self::SetExperimental(p) => f.debug_tuple("SetExperimental").field(p).finish(),
             Self::SetPriority(p) => f.debug_tuple("SetPriority").field(p).finish(),
             Self::SetChat(p) => f.debug_tuple("SetChat").field(p).finish(),
@@ -779,6 +802,13 @@ enum HelperRow {
         parent: Option<bool>,
     },
     Click,
+    Limit {
+        toggle: Option<(String, Control, bool)>,
+        name: &'static str,
+        value: String,
+        level: super::claim_borders_komitools::Level,
+        hint: &'static str,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Tab {
@@ -793,6 +823,7 @@ pub enum Tab {
     /// Schematics (Litematica-style), a tab of its own under Baritone.
     Schematics,
     Trading,
+    KomiTools,
     Settings,
 }
 impl Tab {
@@ -807,6 +838,7 @@ impl Tab {
             Self::Baritone => "Baritone",
             Self::Schematics => language.text("Схемы", "Schematics"),
             Self::Trading => language.text("Торговля", "Trading"),
+            Self::KomiTools => "KomiTools",
             Self::Settings => language.text("Настройки", "Settings"),
         }
     }
@@ -861,9 +893,9 @@ pub const PAGE_DOWN_KEY: &str = "key.keyboard.page.down";
 pub const RAIL_WIDTH: f32 = 128.0;
 /// A labelled rail must leave enough room for the editors, not just fit beside them.
 pub const RAIL_BREAKPOINT: f32 = 520.0;
-/// Nine destinations above Settings keep every rail target at least 18 high (the readable
+/// Ten destinations above Settings keep every rail target at least 18 high (the readable
 /// minimum the other controls keep); shorter panels use the compact two-column menu instead.
-pub const RAIL_MIN_HEIGHT: f32 = 302.0;
+pub const RAIL_MIN_HEIGHT: f32 = 324.0;
 pub fn rail_width(panel_width: f32, panel_height: f32) -> f32 {
     if panel_width >= RAIL_BREAKPOINT && panel_height >= RAIL_MIN_HEIGHT {
         RAIL_WIDTH
@@ -898,6 +930,29 @@ pub enum ExperimentalSection {
     Baritone,
 }
 /// The task groups of the Helpers tab, in the order they are offered.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KomiSection {
+    #[default]
+    Logout,
+    Containers,
+    Pvp,
+    Other,
+}
+impl KomiSection {
+    pub const ALL: [Self; 4] = [Self::Logout, Self::Containers, Self::Pvp, Self::Other];
+    pub fn label(self, language: Language) -> &'static str {
+        match self {
+            Self::Logout => language.text("Выход", "Logout"),
+            Self::Containers => language.text("Сундуки", "Chests"),
+            Self::Pvp => "PvP",
+            Self::Other => language.text("Прочее", "Other"),
+        }
+    }
+    pub fn next(self, forward: bool) -> Self {
+        let step = if forward { 1 } else { Self::ALL.len() - 1 };
+        Self::ALL[(self as usize + step) % Self::ALL.len()]
+    }
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HelperCategory {
     /// Staying alive: eating, the allowed foods, healing and the totem.
@@ -1230,6 +1285,11 @@ pub enum Control {
     TradingGroup(u8),
     ConfirmExperiments,
     DeclineExperiments,
+    KomiSection(KomiSection),
+    KomiSwitch(super::claim_borders_komitools::Switch),
+    KomiTrigger(super::claim_borders_komitools::Trigger),
+    KomiLevel(super::claim_borders_komitools::Level, i8),
+    KomiBind(super::claim_borders_komitools::Bind),
     SaveDeepLKey,
     RemoveDeepLKey,
     Language,
@@ -1410,6 +1470,8 @@ pub struct Menu {
     pub experimental_section: ExperimentalSection,
     pub helper_category: HelperCategory,
     pub helper_page: usize,
+    pub komi_section: KomiSection,
+    pub komi_bind: Option<super::claim_borders_komitools::Bind>,
     /// The tab to show once the experiments warning is confirmed.
     pub experiments_return: Tab,
     pub auto_eat_food_picker: bool,
@@ -1498,6 +1560,8 @@ impl Default for Menu {
             experimental_section: ExperimentalSection::default(),
             helper_category: HelperCategory::default(),
             helper_page: 0,
+            komi_section: KomiSection::default(),
+            komi_bind: None,
             experiments_return: Tab::Experimental,
             auto_eat_food_picker: false,
             auto_eat_food_page: 0,
@@ -1651,6 +1715,7 @@ impl Menu {
             Tab::Baritone => "baritone",
             Tab::Schematics => "schematics",
             Tab::Trading => "trading",
+            Tab::KomiTools => "komitools",
             Tab::Settings => "settings",
         };
         let exp = match self.experimental_section {
@@ -1710,6 +1775,7 @@ impl Menu {
                         "baritone" => Tab::Baritone,
                         "schematics" => Tab::Schematics,
                         "trading" => Tab::Trading,
+                        "komitools" => Tab::KomiTools,
                         "settings" => Tab::Settings,
                         _ => self.tab,
                     };
@@ -2124,6 +2190,7 @@ impl Menu {
             | Tab::Baritone
             | Tab::Schematics
             | Tab::Trading
+            | Tab::KomiTools
             | Tab::Settings => None,
         });
         if self.tab == Tab::Party
@@ -2180,7 +2247,7 @@ impl Menu {
     pub fn clamp_page(&mut self, model: &ViewModel, height: f32) {
         let pages = self.count(model).div_ceil(self.page_size(height)).max(1);
         self.page = self.page.min(pages - 1);
-        if self.tab == Tab::Helpers {
+        if matches!(self.tab, Tab::Helpers | Tab::KomiTools) {
             self.helper_page = self
                 .helper_page
                 .min(self.helper_page_count(model, height) - 1);
@@ -2216,6 +2283,7 @@ impl Menu {
             | Tab::Baritone
             | Tab::Schematics
             | Tab::Trading
+            | Tab::KomiTools
             | Tab::Settings => 0,
         }
     }
@@ -2242,7 +2310,7 @@ impl Menu {
         let panel_w = (width - 16.0).clamp(220.0, 720.0);
         let panel_h = (height - 16.0).clamp(200.0, 400.0);
         let sidebar = rail_width(panel_w, panel_h);
-        let nav_step = ((panel_h - 104.0) / 9.0).min(28.0);
+        let nav_step = ((panel_h - 104.0) / 10.0).min(28.0);
         let x = (width - panel_w) * 0.5;
         let y = (height - panel_h) * 0.5;
         let mut widgets = self.legacy_layout(model, panel_w - sidebar, panel_h);
@@ -2276,7 +2344,8 @@ impl Menu {
                     Tab::Experimental => 6,
                     Tab::Baritone => 7,
                     Tab::Schematics => 8,
-                    Tab::Settings => 9,
+                    Tab::KomiTools => 9,
+                    Tab::Settings => 10,
                 };
                 widget.rect = [
                     x + 6.0,
@@ -2309,7 +2378,7 @@ impl Menu {
                     .count()
                     .div_ceil(2)
                     .max(1);
-                let row_step = ((panel_h - 64.0) / rows as f32).floor().min(30.0);
+                let row_step = ((panel_h - 82.0) / rows as f32).floor().min(30.0);
                 widgets.retain_mut(|widget| {
                     if navigation(widget.control) {
                         widget.rect = [
@@ -3339,6 +3408,10 @@ impl Menu {
                 Control::Tab(Tab::Trading),
                 self.language.text("Торговля", "Trading"),
             ),
+            (
+                Control::Tab(Tab::KomiTools),
+                Tab::KomiTools.label(self.language),
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -3370,6 +3443,9 @@ impl Menu {
         }
         if self.tab == Tab::Helpers {
             return self.helpers_layout(model, x, w, height, out);
+        }
+        if self.tab == Tab::KomiTools {
+            return self.komitools_layout(model, x, w, height, out);
         }
         if self.tab == Tab::Experimental {
             return self.experimental_layout(model, x, w, height, out);
@@ -6001,6 +6077,9 @@ impl Menu {
     /// The rows of one Helpers category, grouped so that a switch and the choices that depend
     /// on it stay together: each inner list is a parent followed by its children.
     fn helper_blocks(&self, model: &ViewModel) -> Vec<Vec<HelperRow>> {
+        if self.tab == Tab::KomiTools {
+            return self.komi_blocks(model);
+        }
         let language = self.language;
         let state = |on: bool| {
             if on {
@@ -6366,6 +6445,272 @@ impl Menu {
         }
         self.helper_rows_layout(model, x, w, height, out)
     }
+    fn komitools_layout(
+        &self,
+        model: &ViewModel,
+        x: f32,
+        w: f32,
+        height: f32,
+        mut out: Vec<Widget>,
+    ) -> Vec<Widget> {
+        let tab_width = (w - 12.0) / KomiSection::ALL.len() as f32;
+        for (index, section) in KomiSection::ALL.into_iter().enumerate() {
+            out.push(widget(
+                [x + index as f32 * (tab_width + 4.0), 56.0, tab_width, 20.0],
+                section.label(self.language),
+                Some(Control::KomiSection(section)),
+                self.komi_section == section,
+            ));
+        }
+        self.helper_rows_layout(model, x, w, height, out)
+    }
+    fn komi_trigger_row(
+        &self,
+        model: &ViewModel,
+        trigger: super::claim_borders_komitools::Trigger,
+    ) -> HelperRow {
+        use super::claim_borders_komitools::{Level, Trigger};
+        let l = self.language;
+        let on = model.komitools.trigger(trigger);
+        let (label, hint) = match trigger {
+            Trigger::Health => (
+                l.text("Мало здоровья", "Low health"),
+                l.text(
+                    "Выйти, когда здоровье упадёт до порога",
+                    "Leave when health drops to this value",
+                ),
+            ),
+            Trigger::Totem => (
+                l.text("Сработал тотем", "Totem used"),
+                l.text(
+                    "Выйти, когда сработает тотем бессмертия",
+                    "Leave when a totem of undying is used up",
+                ),
+            ),
+            Trigger::Mace => (
+                l.text("Булава сверху", "Mace above"),
+                l.text(
+                    "Выйти, если игрок с булавой падает сверху",
+                    "Leave when a player with a mace falls from above",
+                ),
+            ),
+            Trigger::Elytra => (
+                l.text("Элитры на меня", "Elytra at me"),
+                l.text(
+                    "Выйти, если игрок быстро летит на вас",
+                    "Leave when a player flies at you fast",
+                ),
+            ),
+            Trigger::Stranger => (
+                l.text("Чужой рядом", "Stranger near"),
+                l.text(
+                    "Выйти, если рядом игрок не из друзей",
+                    "Leave when a player who is not a friend is near",
+                ),
+            ),
+            Trigger::Fall => (
+                l.text("Падение", "Falling"),
+                l.text(
+                    "Выйти при падении без элитр, координаты копируются",
+                    "Leave when falling without an elytra; copies coordinates",
+                ),
+            ),
+            Trigger::Explosive => (
+                l.text("Взрыв рядом", "Explosive near"),
+                l.text(
+                    "Выйти, если рядом поставили кристалл или якорь",
+                    "Leave when a crystal or an anchor is placed nearby",
+                ),
+            ),
+        };
+        let label = format!("{label}: {}", self.on(on));
+        let control = Control::KomiTrigger(trigger);
+        if trigger == Trigger::Totem {
+            return HelperRow::Toggle {
+                label,
+                control,
+                on,
+                hint: hint.into(),
+                parent: None,
+            };
+        }
+        let level = Level::Trigger(trigger);
+        let value = model.komitools.level(level);
+        let (name, value) = match trigger {
+            Trigger::Health => (l.text("Порог", "At"), format!("{value} HP")),
+            Trigger::Fall => (
+                l.text("Высота", "From"),
+                localized!(l, "{} бл.", "{} blocks", value),
+            ),
+            _ => (
+                l.text("Радиус", "Radius"),
+                localized!(l, "{} бл.", "{} blocks", value),
+            ),
+        };
+        HelperRow::Limit {
+            toggle: Some((label, control, on)),
+            name,
+            value,
+            level,
+            hint,
+        }
+    }
+    fn komi_blocks(&self, model: &ViewModel) -> Vec<Vec<HelperRow>> {
+        use super::claim_borders_komitools::{Bind, Level, Switch, Trigger};
+        let l = self.language;
+        let komi = &model.komitools;
+        let switch = |switch: Switch, name: &str, hint: &str| {
+            let on = komi.on(switch) && (!switch.needs_consent() || model.experiments_accepted);
+            vec![HelperRow::Toggle {
+                label: format!("{name}: {}", self.on(on)),
+                control: Control::KomiSwitch(switch),
+                on,
+                hint: hint.into(),
+                parent: None,
+            }]
+        };
+        let bind = |bind: Bind| {
+            let capturing = self.komi_bind == Some(bind);
+            let key = &komi.binds[bind as usize];
+            let shown = if capturing {
+                l.text("нажмите клавишу", "press a key")
+            } else if key.is_empty() {
+                l.text("не назначена", "not set")
+            } else {
+                key
+            };
+            vec![HelperRow::Toggle {
+                label: localized!(l, "Клавиша: {}", "Key: {}", shown),
+                control: Control::KomiBind(bind),
+                on: capturing,
+                hint: l
+                    .text(
+                        "Нажмите, затем выберите клавишу; Esc убирает её",
+                        "Click, then press the key to use; Esc clears it",
+                    )
+                    .into(),
+                parent: None,
+            }]
+        };
+        let step = |level: Level, name: &'static str, value: String, hint: &'static str| {
+            vec![HelperRow::Limit {
+                toggle: None,
+                name,
+                value,
+                level,
+                hint,
+            }]
+        };
+        match self.komi_section {
+            KomiSection::Logout => std::iter::once(switch(
+                Switch::Reconnect,
+                l.text("Реконнект каждую минуту", "Reconnect every minute"),
+                l.text(
+                    "Без лимита попыток; авто-выход его выключает",
+                    "No attempt limit; an auto logout switches it off",
+                ),
+            ))
+            .chain(
+                Trigger::ALL
+                    .into_iter()
+                    .filter(|t| *t != Trigger::Explosive)
+                    .map(|t| vec![self.komi_trigger_row(model, t)]),
+            )
+            .collect(),
+            KomiSection::Containers => vec![
+                switch(
+                    Switch::Peek,
+                    l.text("Содержимое под прицелом", "Container peek"),
+                    l.text(
+                        "Что было в сундуке, когда вы открывали его в последний раз",
+                        "What a chest held when you last opened it",
+                    ),
+                ),
+                switch(
+                    Switch::Esp,
+                    "Chest ESP",
+                    l.text(
+                        "Сундуки сквозь стены; может нарушать правила сервера",
+                        "Chests through walls; can violate server rules",
+                    ),
+                ),
+                step(
+                    Level::EspRadius,
+                    l.text("Радиус", "Radius"),
+                    localized!(l, "{} бл.", "{} blocks", komi.esp_radius),
+                    l.text(
+                        "Как далеко Chest ESP ищет сундуки",
+                        "How far Chest ESP looks",
+                    ),
+                ),
+                bind(Bind::Esp),
+            ],
+            KomiSection::Pvp => vec![
+                switch(
+                    Switch::Aura,
+                    "Crystal aura",
+                    l.text(
+                        "Кристаллы у игроков не из друзей; могут забанить",
+                        "Crystals at players who are not friends; can get you banned",
+                    ),
+                ),
+                switch(
+                    Switch::Anchors,
+                    l.text("Якоря возрождения", "Respawn anchors"),
+                    l.text(
+                        "Аура ставит и якоря (не в Незере), нужен светокамень",
+                        "The aura uses anchors too (not in the Nether); needs glowstone",
+                    ),
+                ),
+                step(
+                    Level::AuraSpeed,
+                    l.text("Скорость", "Speed"),
+                    format!("{}/10", komi.aura_speed),
+                    l.text(
+                        "Меньше пауза между действиями",
+                        "Shorter pause between actions",
+                    ),
+                ),
+                step(
+                    Level::AuraAggression,
+                    l.text("Агрессия", "Aggression"),
+                    format!("{}/10", komi.aura_aggression),
+                    l.text(
+                        "Дальше цели и больше допустимый урон себе",
+                        "Farther targets and more damage to yourself allowed",
+                    ),
+                ),
+                bind(Bind::Aura),
+                vec![self.komi_trigger_row(model, Trigger::Explosive)],
+            ],
+            KomiSection::Other => vec![
+                switch(
+                    Switch::Elytra,
+                    l.text("Элитры без плаща", "Elytra without cape"),
+                    l.text(
+                        "Крылья из ресурспака вместо плаща",
+                        "Wings from the resource pack instead of the cape",
+                    ),
+                ),
+                switch(
+                    Switch::ShareTyping,
+                    l.text("Показывать, что я пишу", "Share my typing"),
+                    l.text(
+                        "Друзья видят текст до отправки, кроме команд",
+                        "Friends see your text before you send it, except commands",
+                    ),
+                ),
+                switch(
+                    Switch::ShowTyping,
+                    l.text("Что пишут друзья", "Friends' typing"),
+                    l.text(
+                        "Пузырь с текстом над другом, который пишет",
+                        "A bubble with the text above a friend who is typing",
+                    ),
+                ),
+            ],
+        }
+    }
     /// The paged helper rows under the selector row, shared by QOL and Experiments → Automation.
     fn helper_rows_layout(
         &self,
@@ -6409,6 +6754,36 @@ impl Menu {
                             None,
                             false,
                         );
+                        hint.muted = true;
+                        out.push(hint);
+                    }
+                }
+                HelperRow::Limit {
+                    toggle,
+                    name,
+                    value,
+                    level,
+                    hint,
+                } => {
+                    let left = if let Some((label, control, on)) = toggle {
+                        let half = (w - 4.0) * 0.5;
+                        out.push(widget([x, y, half, 20.0], label, Some(*control), *on));
+                        half + 4.0
+                    } else {
+                        0.0
+                    };
+                    let half = (w - left) * 0.5;
+                    for (column, sign, direction) in [(0.0, "−", -1), (1.0, "+", 1)] {
+                        out.push(widget(
+                            [x + left + column * half, y, half, 20.0],
+                            format!("{name} {sign} {value}"),
+                            Some(Control::KomiLevel(*level, direction)),
+                            false,
+                        ));
+                    }
+                    if note {
+                        let mut hint =
+                            widget([x + 4.0, y + 21.0, w - 8.0, 11.0], *hint, None, false);
                         hint.muted = true;
                         out.push(hint);
                     }
@@ -7010,6 +7385,7 @@ impl Menu {
             return None;
         }
         self.notice.clear();
+        let capturing = self.komi_bind.take();
         let id = self
             .selected
             .and_then(|i| model.waypoints.get(i))
@@ -7408,6 +7784,34 @@ impl Menu {
                 self.helper_page = 0;
                 self.auto_eat_food_picker = false;
                 self.focus = None;
+                None
+            }
+            Control::KomiSection(section) => {
+                self.komi_section = section;
+                self.helper_page = 0;
+                self.focus = None;
+                None
+            }
+            Control::KomiSwitch(switch)
+                if switch.needs_consent()
+                    && !model.komitools.on(switch)
+                    && !model.experiments_accepted =>
+            {
+                self.experiments_return = Tab::KomiTools;
+                self.experiments_prompt = true;
+                self.focus = None;
+                None
+            }
+            Control::KomiSwitch(switch) => {
+                Some(Action::SetKomiSwitch(switch, !model.komitools.on(switch)))
+            }
+            Control::KomiTrigger(trigger) => Some(Action::SetKomiTrigger(
+                trigger,
+                !model.komitools.trigger(trigger),
+            )),
+            Control::KomiLevel(level, direction) => Some(Action::StepKomiLevel(level, direction)),
+            Control::KomiBind(bind) => {
+                self.komi_bind = (capturing != Some(bind)).then_some(bind);
                 None
             }
             Control::HelperPage(page) => {
@@ -7954,6 +8358,7 @@ impl Menu {
                 self.navigation_menu = false;
                 self.deepl_key.clear();
                 self.tab = t;
+                self.helper_page = 0;
                 self.auto_eat_food_picker = false;
                 match t {
                     Tab::Baritone => self.keys_for_baritone_tab = true,
@@ -8191,7 +8596,7 @@ impl Menu {
     /// Page Up / Page Down on the Helpers tab: the same step as the Back and Next buttons,
     /// for the category rows or for the food picker, whichever is on screen.
     pub fn helper_page_key(&mut self, model: &ViewModel, size: [f32; 2], forward: bool) -> bool {
-        if self.tab != Tab::Helpers || self.experiments_prompt {
+        if !matches!(self.tab, Tab::Helpers | Tab::KomiTools) || self.experiments_prompt {
             return false;
         }
         let current = if self.auto_eat_food_picker {
@@ -8228,7 +8633,7 @@ impl Menu {
         if !delta.is_finite() || delta == 0.0 {
             return;
         }
-        if (self.tab == Tab::Helpers) && !self.auto_eat_food_picker {
+        if self.tab == Tab::KomiTools || (self.tab == Tab::Helpers && !self.auto_eat_food_picker) {
             let last = self.helper_page_count(model, height) - 1;
             self.helper_page = if delta > 0.0 {
                 self.helper_page.min(last).saturating_sub(1)
@@ -8484,6 +8889,12 @@ impl Menu {
             return false;
         }
         if key == "key.keyboard.tab" {
+            if self.tab == Tab::KomiTools {
+                self.komi_section = self.komi_section.next(modifiers & 1 == 0);
+                self.helper_page = 0;
+                self.focus = None;
+                return true;
+            }
             if self.tab == Tab::Helpers {
                 // No text fields here: Tab walks the categories, Shift+Tab walks back.
                 if !self.auto_eat_food_picker {
@@ -8614,6 +9025,124 @@ impl Menu {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn komitools_pages_fit_and_reach_every_control() {
+        use crate::komitools::{Bind, Level, Switch, Trigger};
+        let model = ViewModel {
+            experiments_accepted: true,
+            ..ViewModel::default()
+        };
+        let mut expected: Vec<Control> = Switch::ALL.map(Control::KomiSwitch).to_vec();
+        expected.extend(Trigger::ALL.map(Control::KomiTrigger));
+        expected.extend(Bind::ALL.map(Control::KomiBind));
+        for level in Trigger::ALL
+            .into_iter()
+            .filter(|t| *t != Trigger::Totem)
+            .map(Level::Trigger)
+            .chain([Level::EspRadius, Level::AuraSpeed, Level::AuraAggression])
+        {
+            expected.extend([-1, 1].map(|d| Control::KomiLevel(level, d)));
+        }
+        for language in [Language::Russian, Language::English] {
+            for [width, height] in [
+                [240.0, 216.0],
+                [320.0, 240.0],
+                [640.0, 360.0],
+                [1280.0, 720.0],
+            ] {
+                let mut seen = Vec::new();
+                for section in KomiSection::ALL {
+                    let mut menu = Menu {
+                        tab: Tab::KomiTools,
+                        komi_section: section,
+                        language,
+                        ..Menu::default()
+                    };
+                    let panel = (height - 16.0_f32).clamp(200.0, 400.0);
+                    for page in 0..menu.helper_page_count(&model, panel) {
+                        menu.helper_page = page;
+                        let widgets = menu.layout(&model, width, height);
+                        let controls: Vec<_> =
+                            widgets.iter().filter(|w| w.control.is_some()).collect();
+                        for (i, a) in controls.iter().enumerate() {
+                            assert!(
+                                a.rect[0] >= 0.0
+                                    && a.rect[1] >= 0.0
+                                    && a.rect[2] > 0.0
+                                    && a.rect[0] + a.rect[2] <= width
+                                    && a.rect[1] + a.rect[3] <= height,
+                                "{section:?} {width}x{height}: {a:?}"
+                            );
+                            for b in &controls[i + 1..] {
+                                assert!(
+                                    a.rect[0] + a.rect[2] <= b.rect[0]
+                                        || b.rect[0] + b.rect[2] <= a.rect[0]
+                                        || a.rect[1] + a.rect[3] <= b.rect[1]
+                                        || b.rect[1] + b.rect[3] <= a.rect[1],
+                                    "{section:?} {width}x{height}: {a:?} overlaps {b:?}"
+                                );
+                            }
+                        }
+                        seen.extend(controls.iter().filter_map(|w| w.control));
+                    }
+                }
+                for control in &expected {
+                    assert_eq!(
+                        seen.iter().filter(|c| *c == control).count(),
+                        1,
+                        "{control:?} at {width}x{height}"
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn the_aura_and_chest_esp_ask_for_consent_and_everything_else_does_not() {
+        use crate::komitools::Switch;
+        for switch in Switch::ALL {
+            let mut menu = Menu {
+                tab: Tab::KomiTools,
+                ..Menu::default()
+            };
+            let mut model = ViewModel::default();
+            let turn_on = !model.komitools.on(switch);
+            let action = menu.activate(&model, 400.0, Control::KomiSwitch(switch));
+            assert_eq!(menu.experiments_prompt, switch.needs_consent());
+            if switch.needs_consent() {
+                assert_eq!(action, None);
+                assert_eq!(
+                    menu.activate(&model, 400.0, Control::ConfirmExperiments),
+                    Some(Action::AcceptExperiments)
+                );
+                assert_eq!(menu.tab, Tab::KomiTools);
+                model.experiments_accepted = true;
+                assert_eq!(
+                    menu.activate(&model, 400.0, Control::KomiSwitch(switch)),
+                    Some(Action::SetKomiSwitch(switch, true))
+                );
+            } else {
+                assert_eq!(action, Some(Action::SetKomiSwitch(switch, turn_on)));
+            }
+        }
+    }
+    #[test]
+    fn a_key_capture_ends_with_any_other_click() {
+        use crate::komitools::Bind;
+        let model = ViewModel::default();
+        let mut menu = Menu {
+            tab: Tab::KomiTools,
+            ..Menu::default()
+        };
+        menu.activate(&model, 400.0, Control::KomiBind(Bind::Esp));
+        assert_eq!(menu.komi_bind, Some(Bind::Esp));
+        menu.activate(&model, 400.0, Control::KomiBind(Bind::Aura));
+        assert_eq!(menu.komi_bind, Some(Bind::Aura));
+        menu.activate(&model, 400.0, Control::KomiBind(Bind::Aura));
+        assert_eq!(menu.komi_bind, None);
+        menu.activate(&model, 400.0, Control::KomiBind(Bind::Esp));
+        menu.activate(&model, 400.0, Control::KomiSection(KomiSection::Pvp));
+        assert_eq!(menu.komi_bind, None);
+    }
     #[test]
     fn economy_switches_toggle_once_in_both_directions_and_keep_saved_preferences() {
         for language in [Language::Russian, Language::English] {
@@ -10617,6 +11146,7 @@ mod tests {
             Tab::Experimental,
             Tab::Baritone,
             Tab::Trading,
+            Tab::KomiTools,
             Tab::Settings,
         ] {
             let menu = Menu {
@@ -12378,7 +12908,7 @@ mod tests {
         }
     }
     #[test]
-    fn rail_keeps_nine_destinations_and_settings_apart_at_its_smallest_height() {
+    fn rail_keeps_ten_destinations_and_settings_apart_at_its_smallest_height() {
         let model = ViewModel::default();
         // The rail is only used where every destination keeps a readable target height.
         for height in [RAIL_MIN_HEIGHT + 16.0, 400.0 + 16.0] {
@@ -12387,7 +12917,7 @@ mod tests {
                 .iter()
                 .filter(|w| matches!(w.control, Some(Control::Tab(_))))
                 .collect();
-            assert_eq!(tabs.len(), 10);
+            assert_eq!(tabs.len(), 11);
             for (i, a) in tabs.iter().enumerate() {
                 assert!(a.rect[3] >= 18.0, "{:?}", a.rect);
                 for b in &tabs[i + 1..] {

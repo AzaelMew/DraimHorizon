@@ -439,6 +439,10 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         "Торговые инструменты и настройки по разделам",
                         "Trading tools and preferences by category",
                     ),
+                    model::Tab::KomiTools => (
+                        "Авто-выход, реконнект, сундуки, PvP и набор текста",
+                        "Auto logout, reconnect, chests, PvP and typing",
+                    ),
                 };
                 ui::text(
                     game,
@@ -1089,6 +1093,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                                 model::Tab::Schematics => ("Схемы", "Schematics"),
                                 model::Tab::Settings => ("Настройки", "Settings"),
                                 model::Tab::Trading => ("Торговля", "Trading"),
+                                model::Tab::KomiTools => ("KomiTools", "KomiTools"),
                             };
                             s.menu.language.text(ru, en).into()
                         }
@@ -1212,6 +1217,12 @@ pub(super) fn key(game: &Game<'_>, key: &str, modifiers: u32, canceled: &mut boo
         return;
     }
     state(|s| {
+        if let Some(bind) = s.menu.komi_bind.take() {
+            *canceled = true;
+            let key = (key != "key.keyboard.escape").then(|| key.to_owned());
+            enqueue(s, model::Action::SetKomiBind(bind, key));
+            return;
+        }
         if modifiers & (2 | 8) != 0 && matches!(key, "key.keyboard.c" | "key.keyboard.x") {
             *canceled = true;
             s.suppress_shortcut = Some((
