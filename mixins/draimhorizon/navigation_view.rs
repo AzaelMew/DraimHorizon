@@ -99,39 +99,36 @@ pub(super) fn run(game: &mut Game<'_>, action: model::Hotkey) -> Result<bool, St
 }
 /// The action keys while the Baritone tab is the one they belong to.
 fn run_baritone_key(game: &mut Game<'_>, action: model::Hotkey) -> Result<bool, String> {
-    let line = |game: &mut Game<'_>, line: &str| {
-        if crate::game::baritone::enabled(game) {
-            crate::game::baritone::run_line(game, line);
-        }
-    };
+    // Baritone is not supported in this mod: its key lines go nowhere.
+    let line = |_game: &mut Game<'_>, _line: &str| {};
     match action {
         model::Hotkey::Preview => start_from_menu(game, false).map(|()| false),
         model::Hotkey::Start => {
             // After Pause the same task goes on; a new start would leave the port paused.
-            if crate::game::claim_borders_baritone_walk::start_key(
-                crate::game::claim_borders_baritone_bridge::paused(game),
-            ) == crate::game::claim_borders_baritone_walk::StartKey::Resume
+            if crate::game::claim_borders_walk_settings::start_key(
+                crate::game::claim_borders_automation_bridge::paused(game),
+            ) == crate::game::claim_borders_walk_settings::StartKey::Resume
             {
                 line(game, "resume");
-                crate::game::claim_borders_baritone_bridge::notice("Далее", "Resume");
+                crate::game::claim_borders_automation_bridge::notice("Далее", "Resume");
                 return Ok(true);
             }
             let started = start_from_menu(game, true);
             if started.is_ok() {
-                crate::game::claim_borders_baritone_bridge::notice("Старт", "Start");
+                crate::game::claim_borders_automation_bridge::notice("Старт", "Start");
             }
             started.map(|()| true)
         }
         model::Hotkey::Pause => {
             line(game, "pause");
-            crate::game::claim_borders_baritone_bridge::notice("Пауза", "Pause");
+            crate::game::claim_borders_automation_bridge::notice("Пауза", "Pause");
             Ok(false)
         }
         model::Hotkey::Stop => {
             crate::game::claim_borders_sorter_view::stop_request();
             line(game, "cancel");
-            crate::game::claim_borders_baritone_bridge::walk_cancel();
-            crate::game::claim_borders_baritone_bridge::notice("Стоп", "Stop");
+            crate::game::claim_borders_automation_bridge::walk_cancel();
+            crate::game::claim_borders_automation_bridge::notice("Стоп", "Stop");
             Ok(false)
         }
     }
@@ -209,7 +206,7 @@ pub(super) fn keep_running_unfocused(game: &mut Game<'_>) {
         WAS_FOCUSED.store(false, Relaxed);
     }
     let busy = game.native_on(claims::ID)
-        && (control().0 || crate::game::claim_borders_baritone_bridge::busy());
+        && (control().0 || crate::game::claim_borders_automation_bridge::busy());
     let off = FOCUS_PAUSE_OFF.load(Relaxed);
     if busy && !off && game.settings.file.bool("pauseOnLostFocus") {
         game.settings.file.set(
@@ -999,18 +996,18 @@ pub(super) fn workshop_walk_near(
     let distance = (g[0] - from[0]).hypot(g[2] - from[2]);
     // With the Baritone engine on, the port plans and walks the way; harvesting never breaks or
     // places blocks on it. Without it, or when it cannot start, the walk below is the farm's own.
-    if crate::game::claim_borders_baritone_bridge::engine(game) {
+    if crate::game::claim_borders_automation_bridge::engine(game) {
         clear_construction_driver();
         *LEGS.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let far = (g[0] - from[0])
             .hypot((g[1] - from[1]).abs())
             .hypot(g[2] - from[2]);
-        if crate::game::claim_borders_baritone_bridge::walk_to(
+        if crate::game::claim_borders_automation_bridge::walk_to(
             game,
             owner,
             goal,
             radius,
-            &crate::game::claim_borders_baritone_walk::FARM_WALK,
+            &crate::game::claim_borders_walk_settings::FARM_WALK,
             far,
         )
         .is_ok()
@@ -1141,14 +1138,14 @@ fn walk_to(game: &Game<'_>, goal: model::Pos, flat: bool, level: bool) -> Result
 pub(super) fn workshop_walk_result() -> Option<bool> {
     let owner = *WALK_OWNER.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(owner) = owner {
-        if crate::game::claim_borders_baritone_bridge::walking_for(owner) {
+        if crate::game::claim_borders_automation_bridge::walking_for(owner) {
             return None;
         }
         // Over: it arrived or failed, or it was cancelled or replaced (the port switched off,
         // another task's walk): then it did not arrive, and nothing of the old walk is read.
         *WALK_OWNER.lock().unwrap_or_else(|e| e.into_inner()) = None;
         return Some(
-            crate::game::claim_borders_baritone_bridge::take_result(owner).unwrap_or(false),
+            crate::game::claim_borders_automation_bridge::take_result(owner).unwrap_or(false),
         );
     }
     let more = LEGS
@@ -1450,13 +1447,13 @@ fn chain_target(game: &Game<'_>, job: &mining::Job, position: [f64; 3]) -> Optio
 }
 fn mining_tick(game: &Game<'_>, s: &mut State, position: [f64; 3]) {
     // The port walks only while the job is approaching its ore.
-    if crate::game::claim_borders_baritone_bridge::walking_for("mining")
+    if crate::game::claim_borders_automation_bridge::walking_for("mining")
         && !s
             .mining
             .as_ref()
             .is_some_and(|j| j.active && j.phase == mining::Phase::Approaching)
     {
-        crate::game::claim_borders_baritone_bridge::walk_cancel();
+        crate::game::claim_borders_automation_bridge::walk_cancel();
     }
     let Some(job) = s.mining.as_mut().filter(|j| j.active) else {
         return;
@@ -1521,7 +1518,8 @@ fn mining_tick(game: &Game<'_>, s: &mut State, position: [f64; 3]) {
         }
         mining::Phase::Approaching => {
             // The port walked to the standing place: how it ended is the answer of the route.
-            if let Some(arrived) = crate::game::claim_borders_baritone_bridge::take_result("mining")
+            if let Some(arrived) =
+                crate::game::claim_borders_automation_bridge::take_result("mining")
             {
                 s.nav.running = true;
                 s.nav.status = if arrived {
@@ -1534,7 +1532,7 @@ fn mining_tick(game: &Game<'_>, s: &mut State, position: [f64; 3]) {
             // the port turned off) did not arrive: the route has no way.
             if s.nav.status == model::Status::Walking
                 && s.nav.path.is_empty()
-                && !crate::game::claim_borders_baritone_bridge::walking_for("mining")
+                && !crate::game::claim_borders_automation_bridge::walking_for("mining")
             {
                 s.nav.status = model::Status::NoPath;
             }
@@ -3324,7 +3322,7 @@ fn mining_walk_by_port(
             .mining
             .as_ref()
             .is_some_and(|j| j.active && j.phase == mining::Phase::Approaching)
-        || !crate::game::claim_borders_baritone_bridge::engine(game)
+        || !crate::game::claim_borders_automation_bridge::engine(game)
     {
         return false;
     }
@@ -3336,12 +3334,12 @@ fn mining_walk_by_port(
         return false;
     };
     let far = model::distance(position, model::center(stand));
-    if crate::game::claim_borders_baritone_bridge::walk_to(
+    if crate::game::claim_borders_automation_bridge::walk_to(
         game,
         "mining",
         stand,
         0,
-        &crate::game::claim_borders_baritone_walk::MINING_WALK,
+        &crate::game::claim_borders_walk_settings::MINING_WALK,
         far,
     )
     .is_err()
@@ -4183,7 +4181,7 @@ pub(super) fn movement(
 ) {
     // The port is walking for the farm or mining: it drives, and our own movement stays out
     // (its keys must not read as the player's). Pause, Stop and Cancel end the walk.
-    if crate::game::claim_borders_baritone_bridge::walking() {
+    if crate::game::claim_borders_automation_bridge::walking() {
         return;
     }
     crate::game::claim_borders_workshop_view::manual_movement(*forward, *strafe, *jump, *sneak);

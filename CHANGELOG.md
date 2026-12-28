@@ -1,5 +1,15 @@
 # История версий
 
+## 0.48.2
+
+- KomiTools → Other: Freecam (Sunrise). While it is on, the camera leaves the player and flies on its own: the mouse turns it, forward/back fly along the look, left/right sideways, jump up, sneak down, sprint 2.5 times faster. The speed is set next to it (1–50 blocks/s, default 10), and it can be bound to a key ("KomiTools: Freecam", unbound by default). The player stays where it stood and gets no movement keys; attack, use and pick block do nothing while the camera is free. Leaving the world switches it off, and switching it off brings back the earlier perspective. Horizon builds keep the setting but have no free camera.
+
+## 0.48.1
+
+- Baritone is not supported any more. Its tab, its switch, its settings, its commands, its keys, its route planner and its licence files are gone, and so is draining (Experiments → Automation → Drain), which only Baritone did. A saved Baritone tab opens Experiments and a saved Drain opens Farm. The farm, the storage sorter, the schematic tools and the player-name completion in chat commands work without it; the action keys are now "Automation: preview / start / pause / stop".
+- Seed Map has no built-in seed. Paste the server's world seed on the map (Ctrl+V, Enter): only then are structures, found places and ore predictions shown. The seed is kept per server and account in `world_seeds.json`, so it is entered once; a blank seed turns the locations off again.
+- Sunrise: a "DraimHorizon (J)" button on the title screen, under Options... and Quit Game, opens the mod menu without joining a world. Tabs that need a world stay empty there.
+
 ## 0.48.0
 
 - Server team chat (`/team chat`, `/tc`) is shown as player chat. Lines like `[Team] MarlBerry: hello` used to be system text: no head or name, cut to one line in the compact and inline styles, and never translated. They are now read only from server messages that start with `[Team] Name: `, keep the sender's head, name, staff badge, language tag and translation, wrap like other chat, and are never hidden by the "global chat off" switch. A player typing `[Team] …` into ordinary chat does not produce a team message.
@@ -7,7 +17,6 @@
 - Nearby chat (`/pc`) is shown as player chat instead of a system message. Server lines like `[Nearby] z_tq: hello` get the sender's head, name, staff badge, translation and repeats, wrap in full and stay visible when global chat is off. They have their own colour, set in Chat tab → Style / position → "Nearby chat colour" (RU: «Цвет чата рядом»), default `#E8C37A`. A player typing `[Nearby]` stays an ordinary message.
 - The new play.playhorizon.dev chat format (`Name »  message`, also with a `[Mod]`/`[Admin]` tag) is read as player chat again: head, name, translation, repeats and "global chat off" work. Before, every line fell through as system text. Advancements the server decorates the same way stay system lines, and decorated joins, leaves and deaths from the server (`dragao9 »  left the game`, `Yunbla »  drowned`) stay events; the same words typed by a player stay a message.
 - `/tpahere` requests get the same heads-up card as `/tpa`. A server line `Name asks you to teleport to them: /tpaccept Name or /tpdeny Name.` now shows a card titled "Teleport to · Name" (RU: «Телепорт к игроку») with a portal icon, Accept/Decline buttons and the 60 s timer; the buttons send the server's own `/tpaccept`/`/tpdeny` command once. A newer request from the same player replaces the older card, and player-typed or mismatched lines never create one.
-- Seed Map uses the new play.playhorizon.dev world seed `-1732367075472130528` (was `-3292718948513116954`).
 - Incoming translation to English no longer skips Portuguese, Spanish and other Latin-script chat typed without accents (`alguem me da tp`, `bom dia`). Any plain-ASCII line the local word list did not know used to be taken for English and never sent. Such lines now go to the provider, and its answer is shown only when the detected language is plausible, so English slang (`hii`, `noice`) stays as typed. Outgoing messages are unchanged.
 - `ik` in chat is read as English "I know", not Dutch "I": `yeah ik` keeps the English label and is translated as "yeah I know". Lines with other Dutch words (`ik weet het niet`) are still Dutch.
 - Alt switch (Chat tab → Style / position): messages show the original text, and holding Alt shows the translation (RU: «Чат: оригинал, с Alt: перевод»). Off by default: translation first, original with Alt.
@@ -22,7 +31,7 @@
   - Reconnect every minute, with no attempt limit. It also retries version refusals, never bans, whitelists or account problems. Windows opened in the first 20 seconds after such a rejoin are closed.
   - Container peek: what a chest, barrel, shulker box or ender chest held when you last opened it, shown beside the crosshair. Kept in memory only.
   - Chest ESP with a 16–128 block radius, and a crystal and respawn anchor aura with speed and aggression settings. Both ask for the Experiments consent, can have a key and can violate server rules.
-  - Typing bubbles: friends see your chat text before you send it. Sharing is off by default and only pinned friends on the relay receive it. Commands are never shared: `/` lines, Baritone lines (`#` or your own prefix) and lines like `.friend` or `!home`. A line that was a command stays private until the box is empty, so deleting the `/` does not reveal the rest.
+  - Typing bubbles: friends see your chat text before you send it. Sharing is off by default and only pinned friends on the relay receive it. Commands are never shared: `/` and `#` lines and lines like `.friend` or `!home`. A line that was a command stays private until the box is empty, so deleting the `/` does not reveal the rest.
   - Elytra without cape: wings use the resource pack's texture instead of the player's cape.
 - Death events keep the weapon when the message names one: `Alex ← Steve [Excalibur]`.
 - Background price requests no longer leave a "run this command?" window open when the server has not sent its command list yet.

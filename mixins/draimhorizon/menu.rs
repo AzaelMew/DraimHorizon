@@ -1074,7 +1074,7 @@ pub struct BaritoneView {
     pub process: Option<String>,
     pub segment: Option<f64>,
     pub goal: Option<f64>,
-    /// One value per `claim_borders_baritone_walk::SETTINGS` entry (a flag is 0 or 1).
+    /// One value per `claim_borders_walk_settings::SETTINGS` entry (a flag is 0 or 1).
     pub values: Vec<i32>,
     /// The port writes what its work costs to `profile.txt` once a second.
     pub profile: bool,
@@ -1772,7 +1772,7 @@ impl Menu {
                         "chat" => Tab::Chat,
                         "helpers" => Tab::Helpers,
                         "experimental" => Tab::Experimental,
-                        "baritone" => Tab::Baritone,
+                        "baritone" => Tab::Experimental,
                         "schematics" => Tab::Schematics,
                         "trading" => Tab::Trading,
                         "komitools" => Tab::KomiTools,
@@ -1820,7 +1820,8 @@ impl Menu {
                 "bm" => {
                     self.baritone_mode = match value {
                         "farm" => BaritoneMode::Farm,
-                        "drain" => BaritoneMode::Drain,
+                        // Draining was Baritone's: a saved Drain opens Farm.
+                        "drain" => BaritoneMode::Farm,
                         "sort" => BaritoneMode::Sort,
                         _ => self.baritone_mode,
                     }
@@ -2310,7 +2311,7 @@ impl Menu {
         let panel_w = (width - 16.0).clamp(220.0, 720.0);
         let panel_h = (height - 16.0).clamp(200.0, 400.0);
         let sidebar = rail_width(panel_w, panel_h);
-        let nav_step = ((panel_h - 104.0) / 10.0).min(28.0);
+        let nav_step = ((panel_h - 104.0) / 9.0).min(28.0);
         let x = (width - panel_w) * 0.5;
         let y = (height - panel_h) * 0.5;
         let mut widgets = self.legacy_layout(model, panel_w - sidebar, panel_h);
@@ -2342,10 +2343,11 @@ impl Menu {
                     Tab::Trading => 4,
                     Tab::Helpers => 5,
                     Tab::Experimental => 6,
+                    // Baritone is not supported in this mod: its tab is never offered.
                     Tab::Baritone => 7,
-                    Tab::Schematics => 8,
-                    Tab::KomiTools => 9,
-                    Tab::Settings => 10,
+                    Tab::Schematics => 7,
+                    Tab::KomiTools => 8,
+                    Tab::Settings => 9,
                 };
                 widget.rect = [
                     x + 6.0,
@@ -3399,7 +3401,6 @@ impl Menu {
                 Control::Tab(Tab::Experimental),
                 self.language.text("Эксперименты", "Experiments"),
             ),
-            (Control::Tab(Tab::Baritone), "Baritone"),
             (
                 Control::Tab(Tab::Schematics),
                 self.language.text("Схемы", "Schematics"),
@@ -4909,7 +4910,7 @@ impl Menu {
         mut out: Vec<Widget>,
         height: f32,
     ) -> Vec<Widget> {
-        use super::claim_borders_baritone_walk as walk;
+        use super::claim_borders_walk_settings as walk;
         let l = self.language;
         let gap = 4.0;
         let button = |out: &mut Vec<Widget>, rect: [f32; 4], text: &str, cmd: BaritoneCmd| {
@@ -5787,13 +5788,9 @@ impl Menu {
             let mode_width = (w - 8.0) / 3.0;
             for (i, mode, label) in [
                 (0, BaritoneMode::Farm, self.language.text("Ферма", "Farm")),
+                // Draining was Baritone's: it is not offered.
                 (
                     1,
-                    BaritoneMode::Drain,
-                    self.language.text("Осушение", "Drain"),
-                ),
-                (
-                    2,
                     BaritoneMode::Sort,
                     self.language.text("Сортировка", "Sorting"),
                 ),
@@ -6708,6 +6705,21 @@ impl Menu {
                         "A bubble with the text above a friend who is typing",
                     ),
                 ),
+                switch(
+                    Switch::Freecam,
+                    "Freecam",
+                    l.text(
+                        "Камера летает отдельно (WASD, прыжок, присед); только Sunrise",
+                        "The camera flies on its own (WASD, jump, sneak); Sunrise only",
+                    ),
+                ),
+                step(
+                    Level::FreecamSpeed,
+                    l.text("Скорость камеры", "Camera speed"),
+                    localized!(l, "{} бл/с", "{} blocks/s", komi.freecam_speed),
+                    l.text("С бегом в 2,5 раза быстрее", "2.5 times faster with sprint"),
+                ),
+                bind(Bind::Freecam),
             ],
         }
     }
@@ -7551,11 +7563,11 @@ impl Menu {
             }
             Control::BaritoneProfile => Some(Action::SetBaritoneProfile(!model.baritone.profile)),
             Control::BaritoneSetting(index, up) => {
-                let setting = super::claim_borders_baritone_walk::SETTINGS.get(index)?;
+                let setting = super::claim_borders_walk_settings::SETTINGS.get(index)?;
                 let current = *model.baritone.values.get(index)?;
                 let value = match setting.kind {
-                    super::claim_borders_baritone_walk::Kind::Flag => i32::from(current == 0),
-                    kind => super::claim_borders_baritone_walk::step_value(current, kind, up),
+                    super::claim_borders_walk_settings::Kind::Flag => i32::from(current == 0),
+                    kind => super::claim_borders_walk_settings::step_value(current, kind, up),
                 };
                 Some(Action::BaritoneSetting(index, value))
             }
@@ -10555,55 +10567,34 @@ mod tests {
     }
 
     #[test]
-    fn baritone_tab_sits_under_experiments_with_the_same_consent() {
-        let mut model = ViewModel::default();
+    fn baritone_is_not_offered_and_a_saved_baritone_tab_opens_experiments() {
+        let model = ViewModel {
+            experiments_accepted: true,
+            ..ViewModel::default()
+        };
         for (width, height) in [(360.0, 200.0), (800.0, 500.0)] {
             for language in [Language::Russian, Language::English] {
-                // Narrow windows keep the tabs behind the navigation button.
-                let mut menu = Menu {
+                let menu = Menu {
                     language,
                     navigation_menu: width < 520.0,
                     ..Menu::default()
                 };
                 let rows = menu.layout(&model, width, height);
-                let find = |tab| rows.iter().find(|r| r.control == Some(Control::Tab(tab)));
-                let (exp, bar) = (
-                    find(Tab::Experimental).unwrap(),
-                    find(Tab::Baritone).unwrap(),
-                );
-                assert_eq!(bar.text, "Baritone");
-                assert!(bar.rect[2] > 0.0 && bar.rect[3] > 0.0);
-                // In the rail it is the row right under Experiments; in the top row, beside it.
-                assert!(bar.rect[1] > exp.rect[1] || bar.rect[0] > exp.rect[0]);
-                // Without the consent it asks first, like Experiments.
-                model.experiments_accepted = false;
                 assert!(
-                    menu.activate(&model, height, Control::Tab(Tab::Baritone))
-                        .is_none()
+                    rows.iter()
+                        .all(|r| r.control != Some(Control::Tab(Tab::Baritone)))
                 );
-                assert!(menu.experiments_prompt && menu.tab != Tab::Baritone);
-                menu.experiments_prompt = false;
-                model.experiments_accepted = true;
-                menu.activate(&model, height, Control::Tab(Tab::Baritone));
-                assert_eq!(menu.tab, Tab::Baritone);
-                let rows = menu.layout(&model, width, height);
-                let switch = rows
-                    .iter()
-                    .find(|r| r.control == Some(Control::BaritoneEnable))
-                    .expect("the switch is on the tab");
-                assert_eq!(switch.selected, model.baritone_enabled);
-                assert!(matches!(
-                    menu.activate(&model, height, Control::BaritoneEnable),
-                    Some(Action::SetBaritone(true))
-                ));
-                model.baritone_enabled = true;
-                assert!(matches!(
-                    menu.activate(&model, height, Control::BaritoneEnable),
-                    Some(Action::SetBaritone(false))
-                ));
-                model.baritone_enabled = false;
+                assert!(rows.iter().all(|r| r.text != "Baritone"));
+                assert!(
+                    rows.iter()
+                        .any(|r| r.control == Some(Control::Tab(Tab::Schematics)))
+                );
             }
         }
+        let mut menu = Menu::default();
+        menu.restore_view("tab=baritone;bm=drain");
+        assert_eq!(menu.tab, Tab::Experimental);
+        assert_eq!(menu.baritone_mode, BaritoneMode::Farm);
     }
 
     #[test]
@@ -11109,11 +11100,11 @@ mod tests {
             ..ViewModel::default()
         };
         let mut menu = Menu {
-            tab: Tab::Baritone,
+            tab: Tab::Schematics,
             baritone_section: BaritoneSection::Mining,
             experimental_section: ExperimentalSection::Baritone,
             helper_category: HelperCategory::Controls,
-            baritone_mode: BaritoneMode::Drain,
+            baritone_mode: BaritoneMode::Sort,
             farm_section: FarmSection::Chests,
             settings_section: 3,
             chat_section: ChatSection::Spam,
@@ -11128,11 +11119,10 @@ mod tests {
         let mut fresh = Menu::default();
         fresh.restore_view(&kept);
         assert_eq!(fresh.view_state(), kept);
-        assert_eq!(fresh.tab, Tab::Baritone);
+        assert_eq!(fresh.tab, Tab::Schematics);
         assert_eq!(fresh.baritone_section, BaritoneSection::Mining);
         assert_eq!(fresh.farm_section, FarmSection::Chests);
         assert_eq!(fresh.chat_section, ChatSection::Spam);
-        assert!(fresh.keys_scope_is_baritone_tab());
         // Reopening carries it over like the settings.
         let mut next = Menu::default();
         next.keep_baritone(&menu);
@@ -11144,7 +11134,7 @@ mod tests {
             Tab::Claims,
             Tab::Chat,
             Tab::Experimental,
-            Tab::Baritone,
+            Tab::Schematics,
             Tab::Trading,
             Tab::KomiTools,
             Tab::Settings,
@@ -11172,7 +11162,7 @@ mod tests {
         let mut menu = Menu::default();
         menu.restore_view("tab=baritone");
         menu.reconcile(&ViewModel::default(), &model, 200.0);
-        assert_eq!(menu.tab, Tab::Baritone);
+        assert_eq!(menu.tab, Tab::Experimental);
     }
 
     #[test]
@@ -11475,7 +11465,7 @@ mod tests {
 
     #[test]
     fn baritone_settings_toggle_step_and_wait_for_the_port() {
-        use super::super::claim_borders_baritone_walk::{Kind, SETTINGS};
+        use super::super::claim_borders_walk_settings::{Kind, SETTINGS};
         let mut model = ViewModel::default();
         let mut menu = Menu {
             tab: Tab::Baritone,
@@ -11519,7 +11509,7 @@ mod tests {
 
     #[test]
     fn baritone_sections_fit_every_window_and_show_the_status() {
-        use super::super::claim_borders_baritone_walk::SETTINGS;
+        use super::super::claim_borders_walk_settings::SETTINGS;
         let mut model = ViewModel {
             baritone_enabled: true,
             schematic_files: vec!["house.schem".into()],
@@ -12908,7 +12898,7 @@ mod tests {
         }
     }
     #[test]
-    fn rail_keeps_ten_destinations_and_settings_apart_at_its_smallest_height() {
+    fn rail_keeps_nine_destinations_and_settings_apart_at_its_smallest_height() {
         let model = ViewModel::default();
         // The rail is only used where every destination keeps a readable target height.
         for height in [RAIL_MIN_HEIGHT + 16.0, 400.0 + 16.0] {
@@ -12917,7 +12907,8 @@ mod tests {
                 .iter()
                 .filter(|w| matches!(w.control, Some(Control::Tab(_))))
                 .collect();
-            assert_eq!(tabs.len(), 11);
+            // Nine destinations and Settings: Baritone is not offered.
+            assert_eq!(tabs.len(), 10);
             for (i, a) in tabs.iter().enumerate() {
                 assert!(a.rect[3] >= 18.0, "{:?}", a.rect);
                 for b in &tabs[i + 1..] {

@@ -27,7 +27,7 @@ pub fn clean(text: &str) -> String {
     let start = chars.len().saturating_sub(MAX_CHARS);
     chars[start..].iter().collect::<String>().trim().to_owned()
 }
-fn is_command(draft: &str, prefix: &str) -> bool {
+fn is_command(draft: &str) -> bool {
     let line = draft.trim_start_matches(|c: char| {
         c.is_whitespace()
             || c.is_control()
@@ -36,7 +36,6 @@ fn is_command(draft: &str, prefix: &str) -> bool {
     let mut chars = line.chars();
     let first = chars.next();
     matches!(first, Some('/' | '／' | '\\' | '#'))
-        || (!prefix.trim().is_empty() && line.starts_with(prefix.trim()))
         || line.to_ascii_lowercase().starts_with("@baritone")
         || (matches!(first, Some('.' | '!' | '$' | '&' | ';' | '%' | '~' | '^'))
             && chars.next().is_some_and(char::is_alphabetic))
@@ -46,12 +45,12 @@ pub struct Draft {
     private: bool,
 }
 impl Draft {
-    pub fn share(&mut self, draft: &str, prefix: &str) -> Option<String> {
+    pub fn share(&mut self, draft: &str) -> Option<String> {
         if draft.trim().is_empty() {
             self.private = false;
             return None;
         }
-        self.private |= is_command(draft, prefix);
+        self.private |= is_command(draft);
         if self.private {
             return None;
         }
@@ -74,8 +73,8 @@ pub fn tail_that_fits(text: &str, fits: impl Fn(&str) -> bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn share(draft: &str, prefix: &str) -> Option<String> {
-        Draft::default().share(draft, prefix)
+    fn share(draft: &str) -> Option<String> {
+        Draft::default().share(draft)
     }
     #[test]
     fn no_kind_of_command_is_shared() {
@@ -94,12 +93,10 @@ mod tests {
             "!home",
             "$balance",
         ] {
-            assert_eq!(share(command, ""), None, "{command}");
+            assert_eq!(share(command), None, "{command}");
         }
         let long = format!("/msg Alex {}", "x".repeat(400));
-        assert_eq!(share(&long, ""), None);
-        assert_eq!(share("=goto 1 2", "="), None);
-        assert_eq!(share("bot mine", "bot "), None);
+        assert_eq!(share(&long), None);
     }
     #[test]
     fn ordinary_messages_are_shared() {
@@ -114,18 +111,18 @@ mod tests {
             "=goto 1 2",
             "a/b #1",
         ] {
-            assert_eq!(share(text, "").as_deref(), Some(text));
+            assert_eq!(share(text).as_deref(), Some(text));
         }
-        assert_eq!(share("   ", ""), None);
+        assert_eq!(share("   "), None);
     }
     #[test]
     fn a_command_stays_private_until_the_box_is_empty() {
         let mut draft = Draft::default();
-        assert_eq!(draft.share("/login hunter2", ""), None);
-        assert_eq!(draft.share("login hunter2", ""), None);
-        assert_eq!(draft.share("", ""), None);
-        assert_eq!(draft.share("hello", "").as_deref(), Some("hello"));
-        assert_eq!(draft.share("/hello", ""), None);
+        assert_eq!(draft.share("/login hunter2"), None);
+        assert_eq!(draft.share("login hunter2"), None);
+        assert_eq!(draft.share(""), None);
+        assert_eq!(draft.share("hello").as_deref(), Some("hello"));
+        assert_eq!(draft.share("/hello"), None);
     }
     #[test]
     fn messages_round_trip_and_commands_stay_private() {

@@ -1,5 +1,5 @@
 use crate::game::{
-    Game, baritone, claim_borders_client as client, claim_borders_komitools::Switch,
+    Game, claim_borders_client as client, claim_borders_komitools::Switch,
     claim_borders_komitools_view as komi, claim_borders_overlay as overlay,
     claim_borders_typing::*, claim_borders_ui_view as ui,
 };
@@ -52,13 +52,7 @@ pub(super) fn tick(game: &mut Game<'_>) {
         .then(|| game.ui.chat_screen.as_ref().map(|s| s.input.value.clone()))
         .flatten()
         .unwrap_or_default();
-    let prefix = if !draft.is_empty() && baritone::enabled(game) {
-        baritone::chat_prefix(game)
-    } else {
-        Some(String::new())
-    };
-    let draft = prefix.and_then(|prefix| state(|s| s.draft.share(&draft, &prefix)));
-    let Some(text) = draft else {
+    let Some(text) = state(|s| s.draft.share(&draft)) else {
         stop(game);
         return;
     };

@@ -8,9 +8,11 @@ pub enum Switch {
     Elytra,
     ShareTyping,
     ShowTyping,
+    /// The free camera (Sunrise): the picture leaves the player.
+    Freecam,
 }
 impl Switch {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Reconnect,
         Self::Peek,
         Self::Esp,
@@ -19,6 +21,7 @@ impl Switch {
         Self::Elytra,
         Self::ShareTyping,
         Self::ShowTyping,
+        Self::Freecam,
     ];
     pub fn key(self) -> &'static str {
         match self {
@@ -30,6 +33,7 @@ impl Switch {
             Self::Elytra => "komitools_elytra_no_cape",
             Self::ShareTyping => "komitools_share_typing",
             Self::ShowTyping => "komitools_show_typing",
+            Self::Freecam => "komitools_freecam",
         }
     }
     pub fn read(self, value: Option<&str>) -> bool {
@@ -81,6 +85,8 @@ pub enum Level {
     EspRadius,
     AuraSpeed,
     AuraAggression,
+    /// The free camera's speed, in blocks per second.
+    FreecamSpeed,
 }
 impl Level {
     pub fn key(self) -> &'static str {
@@ -95,6 +101,7 @@ impl Level {
             Self::EspRadius => "komitools_chest_esp_radius",
             Self::AuraSpeed => "komitools_aura_speed",
             Self::AuraAggression => "komitools_aura_aggression",
+            Self::FreecamSpeed => "komitools_freecam_speed",
         }
     }
     fn range(self) -> (u8, u8, u8, u8) {
@@ -108,6 +115,7 @@ impl Level {
             Self::Trigger(Trigger::Explosive) => (6, 3, 12, 1),
             Self::EspRadius => (48, 16, 128, 8),
             Self::AuraSpeed | Self::AuraAggression => (5, 1, 10, 1),
+            Self::FreecamSpeed => (10, 1, 50, 1),
         }
     }
     pub fn read(self, value: Option<&str>) -> u8 {
@@ -127,26 +135,30 @@ impl Level {
 pub enum Bind {
     Esp,
     Aura,
+    Freecam,
 }
 impl Bind {
     pub const UNBOUND: &'static str = "key.keyboard.unknown";
-    pub const ALL: [Self; 2] = [Self::Esp, Self::Aura];
+    pub const ALL: [Self; 3] = [Self::Esp, Self::Aura, Self::Freecam];
     pub fn id(self) -> &'static str {
         match self {
             Self::Esp => "chest_esp",
             Self::Aura => "crystal_aura",
+            Self::Freecam => "freecam",
         }
     }
     pub fn switch(self) -> Switch {
         match self {
             Self::Esp => Switch::Esp,
             Self::Aura => Switch::Aura,
+            Self::Freecam => Switch::Freecam,
         }
     }
     pub fn name(self) -> &'static str {
         match self {
             Self::Esp => "Chest ESP",
             Self::Aura => "Crystal aura",
+            Self::Freecam => "Freecam",
         }
     }
 }
@@ -162,21 +174,22 @@ pub fn key_name(key: &str) -> String {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Snapshot {
-    pub switches: [bool; 8],
+    pub switches: [bool; 9],
     pub triggers: [bool; 7],
     pub limits: [u8; 7],
     pub esp_radius: u8,
     pub aura_speed: u8,
     pub aura_aggression: u8,
-    pub binds: [String; 2],
+    pub freecam_speed: u8,
+    pub binds: [String; 3],
 }
 impl Default for Snapshot {
     fn default() -> Self {
-        Self::read(|_| None, [String::new(), String::new()])
+        Self::read(|_| None, [String::new(), String::new(), String::new()])
     }
 }
 impl Snapshot {
-    pub fn read(setting: impl Fn(&'static str) -> Option<String>, binds: [String; 2]) -> Self {
+    pub fn read(setting: impl Fn(&'static str) -> Option<String>, binds: [String; 3]) -> Self {
         let level = |l: Level| l.read(setting(l.key()).as_deref());
         Self {
             switches: Switch::ALL.map(|s| s.read(setting(s.key()).as_deref())),
@@ -185,6 +198,7 @@ impl Snapshot {
             esp_radius: level(Level::EspRadius),
             aura_speed: level(Level::AuraSpeed),
             aura_aggression: level(Level::AuraAggression),
+            freecam_speed: level(Level::FreecamSpeed),
             binds,
         }
     }
@@ -200,6 +214,7 @@ impl Snapshot {
             Level::EspRadius => self.esp_radius,
             Level::AuraSpeed => self.aura_speed,
             Level::AuraAggression => self.aura_aggression,
+            Level::FreecamSpeed => self.freecam_speed,
         }
     }
 }

@@ -2,7 +2,7 @@
 
 ![DraimHorizons — native tools for Horizon SMP](docs/features.svg)
 
-[Download the latest release](https://github.com/DraimCiDo/DraimHorizon/releases/latest) · [Changelog](CHANGELOG.md) · [Relay setup](relay/README.md) · [Navigation](docs/navigation.md) · [Tunnels and bridges](docs/construction.md) · [Farming and schematics](docs/automation.md)
+[Download the latest release](https://github.com/DraimCiDo/DraimHorizon/releases/latest) · [Changelog](CHANGELOG.md) · [Relay setup](relay/README.md) · [Farming and schematics](docs/automation.md)
 
 **Install** — Take the files from a release, not from the repository source tree. Each release carries one package per client, built from the same source: `draimhorizons-<version>.hmod` for Horizon and `draimhorizons-<version>.smod` for Sunrise.
 
@@ -55,6 +55,10 @@ project from it and `platforms/<client>` (`python tools/package_flat.py horizon|
 ![Explored map and live minimap instructions](docs/showcase/maps.svg)
 ![Seed Map instructions](docs/showcase/seed-map.svg)
 
+**Seed Map** has no built-in seed. Open the map, paste the server's world seed (**Ctrl+V**) and press **Enter**: only then are structures and ore predictions shown. The seed is kept per server and account, so it is entered once; clicking **Seed map** again replaces it and a blank seed turns the locations off.
+
+**KomiTools** (**J → KomiTools**, or the title screen's **DraimHorizon (J)** button on Sunrise): auto reconnect, auto logout triggers, container peek and chest ESP, elytra without the cape, typing bubbles, a crystal and anchor aura, and more.
+
 ## Chat and people
 
 ![Chat features and original-language badges](docs/showcase/chat.svg)
@@ -84,14 +88,11 @@ Real in-game chat examples, with normal and compact spacing. Sample player text 
 ![Auction catalogue with search and purchase confirmation](docs/showcase/trading.svg)
 ![Inventory search, sorting and click-through](docs/showcase/inventory.svg)
 
-## Baritone
+## Automation and schematics
 
-Every Baritone job shares one route planner. A task waits instead of stopping when it has nothing to do, keeps running when you take damage, and resumes after a restart when Auto Resume is on.
+Baritone is not supported in this mod: its tab, its settings, its commands and its route planner are gone, and so is draining. The farm, the storage sorter and the schematic tools work without it.
 
-![Shared route planner: slabs, doors, ladders, gap jumps, drops, elytra and swimming](docs/showcase/navigation.svg)
-![Mining trees, ores and blocks under water](docs/showcase/mining.svg)
 ![Farm field split into crop quadrants with harvest, seed and bone meal chests](docs/showcase/farm.svg)
-![Tunnel, bridge and drain jobs](docs/showcase/construction.svg)
 ![Schematic ghost blocks and preview editor keys](docs/showcase/schematics.svg)
 
 **Storage sorter** — Open **J → Experimental → Automation → Sorting**. Like a copper golem, it takes items from an input container and carries each one to the container meant for it:
@@ -114,4 +115,4 @@ While you are near the storage, the sorter indexes its containers and the item f
 
 **Shared DeepL** — Add `RELAY_DEEPL_API_KEY` to the private relay's server environment. Friends configure its address and access token under **J → Settings → Network**. [Operator instructions](relay/README.md#общий-резервный-перевод-deepl)
 
-**Compatibility** — Friends' telemetry requires the relay and both clients to use the mod. Seed Map predicts generation and can differ from modified or previously generated terrain. Baritone acts only through normal client input; the server stays the authority and can refuse any action. Player-supplied text remains unchanged by interface localization.
+**Compatibility** — Friends' telemetry requires the relay and both clients to use the mod. Seed Map predicts generation and can differ from modified or previously generated terrain. Player-supplied text remains unchanged by interface localization.

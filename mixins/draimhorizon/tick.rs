@@ -1,7 +1,7 @@
 fn claim_borders_tick(game: &mut crate::game::Game<'_>) {
-    use crate::game::claim_borders_baritone_profile::time;
+    use crate::game::claim_borders_frame_profile::time;
     time("mod tick: baritone bridge", || {
-        crate::game::claim_borders_baritone_bridge::tick(game)
+        crate::game::claim_borders_automation_bridge::tick(game)
     });
     time("mod tick: workshop", || {
         crate::game::claim_borders_workshop_view::tick(game)

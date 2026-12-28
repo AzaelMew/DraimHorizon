@@ -426,7 +426,7 @@ fn end(game: &mut Game<'_>, message: Option<&str>) {
         return;
     }
     close_window(game);
-    crate::game::claim_borders_baritone_bridge::walk_cancel();
+    crate::game::claim_borders_automation_bridge::walk_cancel();
     with(game, |s| {
         s.stop = false;
         if let Some(m) = message {

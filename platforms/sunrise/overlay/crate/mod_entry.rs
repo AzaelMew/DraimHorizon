@@ -18,7 +18,7 @@ pub const USAGES: [&str; 10] = [
 ];
 
 /// (id, default key, label).
-const KEYS: [(&str, &str, &str); 24] = [
+const KEYS: [(&str, &str, &str); 25] = [
     (
         "ore_experiment",
         "key.keyboard.o",
@@ -49,22 +49,23 @@ const KEYS: [(&str, &str, &str); 24] = [
         "key.keyboard.unknown",
         "KomiTools: Crystal aura",
     ),
+    ("freecam", "key.keyboard.unknown", "KomiTools: Freecam"),
     (
         "navigation_preview",
         "key.keyboard.keypad.1",
-        "Baritone: preview",
+        "Automation: preview",
     ),
     (
         "navigation_start",
         "key.keyboard.keypad.2",
-        "Baritone: start / resume",
+        "Automation: start / resume",
     ),
     (
         "navigation_pause",
         "key.keyboard.keypad.3",
-        "Baritone: pause",
+        "Automation: pause",
     ),
-    ("navigation_stop", "key.keyboard.keypad.4", "Baritone: stop"),
+    ("navigation_stop", "key.keyboard.keypad.4", "Automation: stop"),
     (
         "schematic_toggle",
         "key.keyboard.insert",

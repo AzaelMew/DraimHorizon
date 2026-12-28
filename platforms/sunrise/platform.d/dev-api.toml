@@ -63,7 +63,3 @@ replace = '''let message = if message.starts_with('/') { format!(" {message}") }
             game.native_chat(&format!("[DraimHorizons] {error}"));
         }'''
 files = ["outgoing_view.rs"]
-[[rewrite]]
-pattern = 'game\.draw_item_model\(batch, &stack, x, y\);'
-replace = 'game.draw_item_model(batch, &stack, x, y, 0);'
-files = ["baritone/game/settings_ui.rs"]
