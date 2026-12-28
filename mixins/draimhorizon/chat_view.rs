@@ -122,7 +122,7 @@ impl State {
         model::hidden_by_global_off(
             self.settings.preferences,
             entry.kind,
-            entry.team || self.important(&entry.name),
+            entry.group.is_some() || self.important(&entry.name),
         )
     }
     fn shows(&self, entry: &model::Entry) -> bool {
@@ -812,8 +812,10 @@ fn draw_card(
 ) {
     let [x, y, w, h] = rect;
     let presence = entry.kind == model::Kind::Presence;
-    let team_color = settings(game).preferences.team_color;
-    let ink = if entry.team { team_color } else { 0xe7eaf2 };
+    let group_color = entry
+        .group
+        .map(|group| settings(game).preferences.group_color(group));
+    let ink = group_color.unwrap_or(0xe7eaf2);
     let social = state(|s| {
         s.priority
             .rule(
@@ -826,7 +828,7 @@ fn draw_card(
         .auction
         .map(|n| n.color())
         .or_else(|| matches!(entry.kind, model::Kind::Whisper(_)).then_some(0xd1a7ff))
-        .or_else(|| entry.team.then_some(team_color))
+        .or(group_color)
         .or_else(|| priority_rule(&entry.name).map(|r| r.color))
         .unwrap_or(match entry.kind {
             model::Kind::Presence if entry.joined == Some(false) => 0xe1c69e,

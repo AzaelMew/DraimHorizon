@@ -1,5 +1,5 @@
 // Compact chat model, independent of game rendering and networking.
-use super::claim_borders_chat_preferences::{Preferences, RepeatMode};
+use super::claim_borders_chat_preferences::{Group, Preferences, RepeatMode};
 use serde_json::Value;
 use std::collections::VecDeque;
 
@@ -224,7 +224,7 @@ fn sender_rank(line: &str, kind: Kind, name: &str) -> Option<Rank> {
             .strip_prefix('<')
             .and_then(|t| t.split_once('>'))
             .or_else(|| line.strip_prefix('(').and_then(|t| t.split_once(')')))
-            .or_else(|| team_line(line))
+            .or_else(|| group_line(line).map(|(_, field, body)| (field, body)))
             .or_else(|| line.split_once(" » "))
             .map(|(field, _)| field)
             .or_else(|| line.strip_prefix("* ")),
@@ -239,13 +239,22 @@ fn sender_rank(line: &str, kind: Kind, name: &str) -> Option<Rank> {
         _ => None,
     }
 }
-/// The sender field and body of a server team chat line (`[Team] [Mod] Name: hello`).
-fn team_line(line: &str) -> Option<(&str, &str)> {
-    let (field, body) = line.trim().strip_prefix("[Team] ")?.split_once(": ")?;
-    (player_name(ranked(field).1) && !body.trim().is_empty()).then_some((field, body))
+/// The group, sender field and body of a server chat line (`[Team] [Mod] Name: hello`).
+fn group_line(line: &str) -> Option<(Group, &str, &str)> {
+    let line = line.trim();
+    let (group, rest) = Group::ALL
+        .into_iter()
+        .find_map(|group| Some((group, line.strip_prefix(group.tag())?)))?;
+    let (field, body) = rest.split_once(": ")?;
+    (player_name(ranked(field).1) && !body.trim().is_empty()).then_some((group, field, body))
 }
-fn team_event(line: &str) -> Option<(Kind, String, String, Option<bool>)> {
-    let (field, body) = team_line(line)?;
+fn message_group(line: &str, kind: Kind) -> Option<Group> {
+    group_line(line)
+        .filter(|_| kind == Kind::Message)
+        .map(|(group, _, _)| group)
+}
+fn group_event(line: &str) -> Option<(Kind, String, String, Option<bool>)> {
+    let (_, field, body) = group_line(line)?;
     Some((
         Kind::Message,
         ranked(field).1.into(),
@@ -328,8 +337,8 @@ pub struct Entry {
     pub name: String,
     /// A staff tag the server wrote before `name`, which itself stays the bare player name.
     pub rank: Option<Rank>,
-    /// A server team chat message: drawn in the team colour and never hidden as global chat.
-    pub team: bool,
+    /// Server team or nearby chat: drawn in the group's colour and never hidden as global chat.
+    pub group: Option<Group>,
     pub original: String,
     pub source_language: Option<String>,
     pub translated: Option<String>,
@@ -433,6 +442,10 @@ pub fn event_summary(entry: &Entry, translated: bool, language: Language) -> Str
         "была убита ",
         "был застрелен ",
         "была застрелена ",
+        "został zabity przez ",
+        "została zabita przez ",
+        "został zastrzelony przez ",
+        "została zastrzelona przez ",
     ] {
         if lower.starts_with(prefix) {
             let who = body
@@ -442,7 +455,8 @@ pub fn event_summary(entry: &Entry, translated: bool, language: Language) -> Str
                 .next()
                 .unwrap_or("");
             if !who.is_empty() {
-                return format!("{} ← {}", entry.sender(language), who);
+                let item = death_item(body).map_or_else(String::new, |item| format!(" {item}"));
+                return format!("{} ← {who}{item}", entry.sender(language));
             }
         }
     }
@@ -472,6 +486,13 @@ pub fn event_summary(entry: &Entry, translated: bool, language: Language) -> Str
         language.text("Погиб", "Died")
     };
     format!("{} · {reason}", entry.sender(language))
+}
+fn death_item(body: &str) -> Option<&str> {
+    [" using ", " с помощью ", " przy użyciu "]
+        .iter()
+        .find_map(|marker| body.split_once(marker))
+        .map(|(_, item)| item.trim())
+        .filter(|item| item.starts_with('['))
 }
 pub fn single_line(text: &str, width: f32, measure: impl Fn(&str) -> f32) -> String {
     let plain = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -824,7 +845,7 @@ impl Feed {
             now,
             preferences,
             whisper_event(line, component, true)
-                .or_else(|| team_event(line))
+                .or_else(|| group_event(line))
                 .or_else(|| semantic_event(component, line))
                 .or_else(|| decorated_notice(line, component))
                 .or_else(|| arrow_event(line)),
@@ -885,6 +906,7 @@ impl Feed {
             }
             return None;
         }
+        let group = message_group(&bounded, kind);
         let comparison = comparison_key(&bounded, preferences.ignore_prefix);
         if matches!(kind, Kind::Message | Kind::System) && preferences.repeats != RepeatMode::Off {
             let candidate = self
@@ -903,6 +925,7 @@ impl Feed {
                         && e.auction == auction
                         && e.channel == channel
                         && e.name == name
+                        && e.group == group
                         && e.comparison == comparison
                         && now >= e.at
                         && now - e.at <= u64::from(preferences.repeat_window) * 1000
@@ -925,7 +948,7 @@ impl Feed {
             kind,
             channel,
             rank: sender_rank(&bounded, kind, &name),
-            team: kind == Kind::Message && team_line(&bounded).is_some(),
+            group,
             name,
             source_language: kind
                 .is_chat()
@@ -1028,7 +1051,7 @@ impl Feed {
                 kind,
                 channel,
                 rank: sender_rank(&raw, kind, &name),
-                team: kind == Kind::Message && team_line(&raw).is_some(),
+                group: message_group(&raw, kind),
                 name,
                 source_language: if kind.is_chat() {
                     row["source_language"]
@@ -1731,12 +1754,12 @@ mod tests {
         f.push_component(line, &serde_json::json!({"text": line}), 0, p);
         let e = f.entries.back().unwrap().clone();
         assert_eq!(
-            (e.kind, e.name.as_str(), e.original.as_str(), e.team),
+            (e.kind, e.name.as_str(), e.original.as_str(), e.group),
             (
                 Kind::Message,
                 "MarlBerry",
                 "its doesnt have translation",
-                true
+                Some(Group::Team)
             )
         );
         assert!(e.source_language.is_some());
@@ -1744,8 +1767,8 @@ mod tests {
         f.push_component(ranked_line, &serde_json::json!({"text": ranked_line}), 0, p);
         let e = f.entries.back().unwrap();
         assert_eq!(
-            (e.name.as_str(), e.rank, e.original.as_str(), e.team),
-            ("antiware", Some(Rank::Mod), "hi: there", true)
+            (e.name.as_str(), e.rank, e.original.as_str(), e.group),
+            ("antiware", Some(Rank::Mod), "hi: there", Some(Group::Team))
         );
         assert!(!line_hidden_by_global_off(p, line, |_| false));
         let mut restored = Feed::default();
@@ -1754,11 +1777,11 @@ mod tests {
             restored
                 .entries
                 .iter()
-                .all(|e| e.team && e.kind == Kind::Message)
+                .all(|e| e.group == Some(Group::Team) && e.kind == Kind::Message)
         );
         // Player chat cannot become team chat by typing the tag, and an unnamed line stays system.
         f.push_with("<Eve> [Team] Bob: hi", 0, p);
-        assert!(!f.entries.back().unwrap().team);
+        assert_eq!(f.entries.back().unwrap().group, None);
         assert_eq!(f.entries.back().unwrap().name, "Eve");
         f.push_with(line, 0, p);
         assert_eq!(f.entries.back().unwrap().kind, Kind::System);
@@ -1769,7 +1792,59 @@ mod tests {
         ] {
             f.push_component(bad, &serde_json::json!({"text": bad}), 0, p);
             let e = f.entries.back().unwrap();
-            assert_eq!((e.kind, e.team), (Kind::System, false), "{bad}");
+            assert_eq!((e.kind, e.group), (Kind::System, None), "{bad}");
+        }
+    }
+    #[test]
+    fn nearby_chat_is_a_group_of_its_own() {
+        let p = Preferences {
+            hide_global: true,
+            ..Preferences::default()
+        };
+        let mut f = Feed::default();
+        let server = |f: &mut Feed, line: &str| {
+            f.push_component(line, &serde_json::json!({"text": line}), 0, p);
+            f.entries.back().unwrap().clone()
+        };
+        let e = server(&mut f, "[Nearby] z_tq: what do you have there");
+        assert_eq!(
+            (e.kind, e.name.as_str(), e.original.as_str(), e.group),
+            (
+                Kind::Message,
+                "z_tq",
+                "what do you have there",
+                Some(Group::Nearby)
+            )
+        );
+        assert!(e.source_language.is_some());
+        assert!(!line_hidden_by_global_off(p, &e.raw, |_| false));
+        let e = server(&mut f, "[Nearby] [Admin] rdbt: prize: 50k");
+        assert_eq!(
+            (e.name.as_str(), e.rank, e.original.as_str()),
+            ("rdbt", Some(Rank::Admin), "prize: 50k")
+        );
+        let mut restored = Feed::default();
+        restored.restore(&f.archive(), p).unwrap();
+        assert!(
+            restored
+                .entries
+                .iter()
+                .all(|e| e.group == Some(Group::Nearby))
+        );
+        let nearby = server(&mut f, "[Nearby] Alex: same text");
+        let team = server(&mut f, "[Team] Alex: same text");
+        assert_ne!(nearby.id, team.id);
+        assert_eq!((team.repetitions, team.group), (1, Some(Group::Team)));
+        f.push_with("<Eve> [Nearby] Bob: hi", 0, p);
+        let e = f.entries.back().unwrap();
+        assert_eq!((e.name.as_str(), e.group), ("Eve", None));
+        for bad in [
+            "[Nearby] Not a name!: hi",
+            "[Nearby] Bob: ",
+            "[Nearby] nobody",
+        ] {
+            let e = server(&mut f, bad);
+            assert_eq!((e.kind, e.group), (Kind::System, None), "{bad}");
         }
     }
     #[test]
@@ -1936,6 +2011,11 @@ mod tests {
         assert!(shown.chars().count() <= 8);
         assert!(shown.ends_with('…'));
         assert_eq!(e.original, "was slain by Steve using a sword");
+        feed.push("Alex was slain by Steve using [Меч судьбы]", 1);
+        assert_eq!(
+            event_summary(&feed.entries[1], false, Language::English),
+            "Alex ← Steve [Меч судьбы]"
+        );
     }
     #[test]
     fn joins_are_deduplicated_but_leaves_and_rejoins_remain() {

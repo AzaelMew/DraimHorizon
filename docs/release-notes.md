@@ -1,5 +1,6 @@
 - **Team chat looks like chat.** `[Team] Name: message` lines from the server now show the sender's head and name, wrap instead of being cut off, get translated, and stay visible when global chat is off.
 - **Pick a team chat colour.** Chat tab → Style / position → "Team chat colour" opens the colour wheel; the whole team message is drawn in the chosen colour.
+- **Nearby chat looks like chat.** `[Nearby] Name: message` lines show the head, name and translation in their own colour, which you can change under Chat tab → Style / position → "Nearby chat colour".
 - **`/tpahere` cards.** When a player asks you to teleport to them, you get the same Accept/Decline card as for `/tpa`.
 - **Better translation to English.** Portuguese, Spanish and other chat typed without accents is now translated instead of being taken for English.
 - **`ik` means "I know".** It is no longer taken for Dutch.

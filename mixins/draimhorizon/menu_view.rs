@@ -984,9 +984,9 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         x + w - 18.0 - game.native_text_width(&value),
                         y + (h - 8.0) * 0.5,
                     ],
-                    // The team chat colour is shown in itself.
-                    if widget.control == Some(model::Control::ChatTeamColor) {
-                        s.model.chat_preferences.team_color
+                    // A group chat colour is shown in itself.
+                    if let Some(model::Control::ChatGroupColor(group)) = widget.control {
+                        s.model.chat_preferences.group_color(group)
                     } else {
                         ui::preferences(game).accent.color()
                     },

@@ -1,4 +1,4 @@
-use super::claim_borders_chat_preferences::Preferences;
+use super::claim_borders_chat_preferences::{Group, Preferences};
 use super::claim_borders_chat_priority as priority;
 pub use claim_borders_relay_client::translation::Language;
 use claim_borders_relay_client::translation::{DEEPL_KEY_LIMIT, valid_deepl_key};
@@ -1305,8 +1305,8 @@ pub enum Control {
     ChatDeaths,
     /// Global chat off: only friends and important players' public messages are shown.
     ChatGlobal,
-    /// Opens the colour dialog for the team chat colour.
-    ChatTeamColor,
+    /// Opens the colour dialog for a group chat colour.
+    ChatGroupColor(Group),
     /// Original text first, translation while Alt is held.
     ChatOriginalFirst,
     ChatRepeats,
@@ -1439,8 +1439,8 @@ pub struct Menu {
     pub priority_pinned: bool,
     /// The open colour dialog for the colour in `priority_color`; `None` shows the page.
     pub priority_picker: Option<Picker>,
-    /// The open colour dialog edits the team chat colour instead of `priority_color`.
-    pub team_picker: bool,
+    /// The open colour dialog edits this group's chat colour instead of `priority_color`.
+    pub group_picker: Option<Group>,
     pub peer_code: String,
     pub relay_setup: bool,
     pub relay_url: String,
@@ -1525,7 +1525,7 @@ impl Default for Menu {
             priority_color: "#FFCC66".into(),
             priority_pinned: true,
             priority_picker: None,
-            team_picker: false,
+            group_picker: None,
             peer_code: String::new(),
             relay_setup: false,
             relay_url: String::new(),
@@ -3195,9 +3195,8 @@ impl Menu {
         let mut out = vec![
             widget(
                 [px + 12.0, py + 8.0, pw - 24.0, 14.0],
-                if self.team_picker {
-                    self.language
-                        .text("Цвет командного чата", "Team chat colour")
+                if let Some(group) = self.group_picker {
+                    group.color_label(self.language)
                 } else {
                     self.language.text("Цвет игрока", "Player colour")
                 },
@@ -4530,16 +4529,19 @@ impl Menu {
                     Control::ChatGlobal,
                     p.hide_global,
                 )],
-                vec![(
-                    localized!(
-                        self.language,
-                        "Цвет командного чата: #{:06X}",
-                        "Team chat colour: #{:06X}",
-                        p.team_color
-                    ),
-                    Control::ChatTeamColor,
-                    false,
-                )],
+                Group::ALL
+                    .map(|group| {
+                        (
+                            format!(
+                                "{}: #{:06X}",
+                                group.color_label(self.language),
+                                p.group_color(group)
+                            ),
+                            Control::ChatGroupColor(group),
+                            false,
+                        )
+                    })
+                    .to_vec(),
             ],
             ChatSection::Notifications => vec![
                 vec![(
@@ -6867,21 +6869,14 @@ impl Menu {
     pub fn open_picker(&mut self) {
         let color = parse_color(&self.priority_color).unwrap_or(0xffcc66);
         self.priority_picker = Some(Picker::new(color));
-        self.team_picker = false;
+        self.group_picker = None;
         self.focus = None;
     }
-    /// Opens the colour dialog for the team chat colour.
-    fn open_team_picker(&mut self, color: u32) {
+    /// Opens the colour dialog for a group chat colour.
+    fn open_group_picker(&mut self, group: Group, color: u32) {
         self.priority_picker = Some(Picker::new(color));
-        self.team_picker = true;
+        self.group_picker = Some(group);
         self.focus = None;
-    }
-    /// The team chat colour the dialog is showing, stored only on Done.
-    fn store_team_color(&mut self, model: &ViewModel, color: u32) -> Option<Action> {
-        self.team_picker = false;
-        let mut p = model.chat_preferences;
-        p.team_color = color & 0xffffff;
-        Some(Action::SetChat(p))
     }
     /// The colour the dialog is showing, or the field's colour when it is closed.
     pub fn picked_color(&self) -> u32 {
@@ -6901,7 +6896,7 @@ impl Menu {
             Some(PickerDrag::Hue) => picker.hue_at(hue, cursor),
             None => return,
         }
-        if !self.team_picker {
+        if self.group_picker.is_none() {
             self.priority_color = format!("#{:06X}", picker.color());
         }
     }
@@ -6937,7 +6932,7 @@ impl Menu {
     /// Closes the dialog without keeping the picked colour.
     pub fn close_picker(&mut self) {
         if let Some(picker) = self.priority_picker.take()
-            && !std::mem::take(&mut self.team_picker)
+            && self.group_picker.take().is_none()
         {
             self.priority_color = format!("#{:06X}", picker.original);
         }
@@ -6965,7 +6960,7 @@ impl Menu {
                     picker.drag = Some(PickerDrag::Hue);
                     picker.hue_at(rect, mouse);
                 }
-                if !self.team_picker {
+                if self.group_picker.is_none() {
                     self.priority_color = format!("#{:06X}", picker.color());
                 }
             }
@@ -7765,8 +7760,8 @@ impl Menu {
                 p.original_first = !p.original_first;
                 Some(Action::SetChat(p))
             }
-            Control::ChatTeamColor => {
-                self.open_team_picker(model.chat_preferences.team_color);
+            Control::ChatGroupColor(group) => {
+                self.open_group_picker(group, model.chat_preferences.group_color(group));
                 None
             }
             Control::ChatRepeats => {
@@ -7839,7 +7834,7 @@ impl Menu {
                 if let Some(picker) = self.priority_picker.as_mut() {
                     picker.set(color);
                 }
-                if self.team_picker {
+                if self.group_picker.is_some() {
                     return None;
                 }
                 self.store_color(model, color)
@@ -7847,8 +7842,10 @@ impl Menu {
             Control::PriorityPickerOk => {
                 let color = self.picked_color();
                 self.priority_picker = None;
-                if self.team_picker {
-                    return self.store_team_color(model, color);
+                if let Some(group) = self.group_picker.take() {
+                    let mut p = model.chat_preferences;
+                    p.set_group_color(group, color);
+                    return Some(Action::SetChat(p));
                 }
                 self.store_color(model, color)
             }
@@ -10120,8 +10117,11 @@ mod tests {
         }
     }
     #[test]
-    fn team_chat_colour_opens_the_colour_wheel_and_saves_only_on_done() {
-        for language in [Language::Russian, Language::English] {
+    fn group_chat_colours_open_the_colour_wheel_and_save_only_on_done() {
+        for (language, group) in [Language::Russian, Language::English]
+            .into_iter()
+            .flat_map(|language| Group::ALL.map(|group| (language, group)))
+        {
             let mut menu = Menu {
                 tab: Tab::Settings,
                 settings_section: 3,
@@ -10134,19 +10134,25 @@ mod tests {
                 ..ViewModel::default()
             };
             let size = [400.0, 300.0];
-            let button = reveal_control(&mut menu, &model, [320.0, 224.0], Control::ChatTeamColor);
-            assert!(button.text.contains("#77D9B0"), "{}", button.text);
+            let button = reveal_control(
+                &mut menu,
+                &model,
+                [320.0, 224.0],
+                Control::ChatGroupColor(group),
+            );
+            let stored = model.chat_preferences.group_color(group);
+            assert_eq!(
+                button.text,
+                format!("{}: #{stored:06X}", group.color_label(language))
+            );
             menu.priority_color = "#123456".into();
             assert!(
-                menu.activate(&model, 224.0, Control::ChatTeamColor)
+                menu.activate(&model, 224.0, Control::ChatGroupColor(group))
                     .is_none()
             );
             let dialog = menu.layout(&model, size[0], size[1]);
-            assert!(
-                dialog.iter().any(|w| w.text.contains("Team chat colour")
-                    || w.text.contains("Цвет командного чата"))
-            );
-            assert_eq!(menu.picked_color(), 0x77d9b0);
+            assert!(dialog.iter().any(|w| w.text == group.color_label(language)));
+            assert_eq!(menu.picked_color(), stored);
             // Dragging the wheel previews without touching the Important player field.
             menu.priority_picker.as_mut().unwrap().hue = 0.0;
             let square = dialog
@@ -10163,14 +10169,20 @@ mod tests {
             assert_eq!(menu.priority_color, "#123456");
             let Some(Action::SetChat(p)) = menu.activate(&model, 300.0, Control::PriorityPickerOk)
             else {
-                panic!("Done stores the team chat colour");
+                panic!("Done stores the group colour");
             };
-            assert_eq!(p.team_color, picked);
+            assert_eq!(p.group_color(group), picked);
+            for other in Group::ALL.into_iter().filter(|other| *other != group) {
+                assert_eq!(
+                    p.group_color(other),
+                    model.chat_preferences.group_color(other)
+                );
+            }
             assert_eq!(p.width, model.chat_preferences.width);
-            assert!(menu.priority_picker.is_none() && !menu.team_picker);
+            assert!(menu.priority_picker.is_none() && menu.group_picker.is_none());
             // Cancel and Escape keep the stored colour and the Important player field.
             assert!(
-                menu.activate(&model, 224.0, Control::ChatTeamColor)
+                menu.activate(&model, 224.0, Control::ChatGroupColor(group))
                     .is_none()
             );
             menu.priority_picker.as_mut().unwrap().set(0x0000ff);
@@ -10179,11 +10191,11 @@ mod tests {
                     .is_none()
             );
             assert!(
-                menu.activate(&model, 224.0, Control::ChatTeamColor)
+                menu.activate(&model, 224.0, Control::ChatGroupColor(group))
                     .is_none()
             );
             assert!(menu.key("key.keyboard.escape", 0));
-            assert!(menu.priority_picker.is_none() && !menu.team_picker);
+            assert!(menu.priority_picker.is_none() && menu.group_picker.is_none());
             assert_eq!(menu.priority_color, "#123456");
         }
     }

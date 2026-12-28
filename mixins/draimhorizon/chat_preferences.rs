@@ -137,11 +137,33 @@ pub struct Preferences {
     pub hide_global: bool,
     /// `0xRRGGBB` of server team chat messages, painted over the whole message.
     pub team_color: u32,
+    pub nearby_color: u32,
     /// Chat shows the original text and holding Alt shows the translation, instead of the reverse.
     pub original_first: bool,
 }
 /// The team chat colour a new or unreadable setting starts with.
 pub const TEAM_COLOR: u32 = 0x77d9b0;
+pub const NEARBY_COLOR: u32 = 0xe8c37a;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Team,
+    Nearby,
+}
+impl Group {
+    pub const ALL: [Self; 2] = [Self::Team, Self::Nearby];
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Team => "[Team] ",
+            Self::Nearby => "[Nearby] ",
+        }
+    }
+    pub fn color_label(self, language: Language) -> &'static str {
+        match self {
+            Self::Team => language.text("Цвет командного чата", "Team chat colour"),
+            Self::Nearby => language.text("Цвет чата рядом", "Nearby chat colour"),
+        }
+    }
+}
 impl Default for Preferences {
     fn default() -> Self {
         Self {
@@ -164,11 +186,24 @@ impl Default for Preferences {
             ignore_prefix: 0,
             hide_global: false,
             team_color: TEAM_COLOR,
+            nearby_color: NEARBY_COLOR,
             original_first: false,
         }
     }
 }
 impl Preferences {
+    pub fn group_color(self, group: Group) -> u32 {
+        match group {
+            Group::Team => self.team_color,
+            Group::Nearby => self.nearby_color,
+        }
+    }
+    pub fn set_group_color(&mut self, group: Group, color: u32) {
+        match group {
+            Group::Team => self.team_color = color & 0xffffff,
+            Group::Nearby => self.nearby_color = color & 0xffffff,
+        }
+    }
     /// Whether chat bodies show their translation now, given the incoming translation switch.
     pub fn shows_translation(self, enabled: bool, alt: bool) -> bool {
         enabled && alt == self.original_first
@@ -193,6 +228,7 @@ impl Preferences {
         self.repeat_window = self.repeat_window.clamp(2, 120);
         self.ignore_prefix = self.ignore_prefix.min(64);
         self.team_color &= 0xffffff;
+        self.nearby_color &= 0xffffff;
         self
     }
     pub fn encode(self) -> String {
@@ -200,7 +236,7 @@ impl Preferences {
         json!({"schema":1,"width":p.width,"height":p.height,"scale":p.scale,"compact_messages":p.compact_messages,"placement":p.placement as u8,
             "offset_x":p.offset_x,"offset_y":p.offset_y,"notifications":p.notifications as u8,
             "presence":p.presence,"presence_style":p.presence_style as u8,"deaths":p.deaths,"duration":p.duration,"opacity":p.opacity,
-            "event_width":p.event_width,"repeats":p.repeats as u8,"repeat_window":p.repeat_window,"ignore_prefix":p.ignore_prefix,"hide_global":p.hide_global,"team_color":p.team_color,"original_first":p.original_first}).to_string()
+            "event_width":p.event_width,"repeats":p.repeats as u8,"repeat_window":p.repeat_window,"ignore_prefix":p.ignore_prefix,"hide_global":p.hide_global,"team_color":p.team_color,"nearby_color":p.nearby_color,"original_first":p.original_first}).to_string()
     }
     pub fn decode(text: &str) -> Result<Self, String> {
         if text.len() > 4096 {
@@ -227,10 +263,14 @@ impl Preferences {
         p.compact_messages = v["compact_messages"].as_bool().unwrap_or(false);
         p.hide_global = v["hide_global"].as_bool().unwrap_or(false);
         p.original_first = v["original_first"].as_bool().unwrap_or(false);
-        p.team_color = v["team_color"]
-            .as_u64()
-            .filter(|c| *c <= 0xffffff)
-            .map_or(TEAM_COLOR, |c| c as u32);
+        let color = |key: &str, default: u32| {
+            v[key]
+                .as_u64()
+                .filter(|c| *c <= 0xffffff)
+                .map_or(default, |c| c as u32)
+        };
+        p.team_color = color("team_color", TEAM_COLOR);
+        p.nearby_color = color("nearby_color", NEARBY_COLOR);
         p.opacity = v["opacity"].as_f64().unwrap_or(0.86) as f32;
         p.offset_x = v["offset_x"].as_i64().unwrap_or(0).clamp(-2048, 2048) as i16;
         p.offset_y = v["offset_y"].as_i64().unwrap_or(0).clamp(-2048, 2048) as i16;
@@ -584,18 +624,20 @@ mod tests {
         );
     }
     #[test]
-    fn team_color_is_kept_and_old_or_corrupt_settings_use_the_default() {
+    fn group_colors_are_kept_and_old_or_corrupt_settings_use_the_default() {
         let chosen = Preferences {
             team_color: 0xff8866,
+            nearby_color: 0x112233,
             ..Preferences::default()
         };
         assert_eq!(Preferences::decode(&chosen.encode()).unwrap(), chosen);
         for raw in [
             r#"{"schema":1}"#,
-            r#"{"schema":1,"team_color":"red"}"#,
-            r#"{"schema":1,"team_color":16777216}"#,
+            r#"{"schema":1,"team_color":"red","nearby_color":"red"}"#,
+            r#"{"schema":1,"team_color":16777216,"nearby_color":16777216}"#,
         ] {
-            assert_eq!(Preferences::decode(raw).unwrap().team_color, TEAM_COLOR);
+            let p = Preferences::decode(raw).unwrap();
+            assert_eq!((p.team_color, p.nearby_color), (TEAM_COLOR, NEARBY_COLOR));
         }
     }
 }
