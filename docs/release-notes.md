@@ -1,3 +1,5 @@
+- **Baritone removed.** Baritone is no longer supported: its tab, settings, commands and keys are gone, and so is draining. The farm, the sorter and the schematic tools work without it.
+- **Menu from the title screen (Sunrise).** A "DraimHorizon (J)" button under Options... opens the mod menu without joining a world.
 - **Team chat looks like chat.** `[Team] Name: message` lines from the server now show the sender's head and name, wrap instead of being cut off, get translated, and stay visible when global chat is off.
 - **Pick a team chat colour.** Chat tab → Style / position → "Team chat colour" opens the colour wheel; the whole team message is drawn in the chosen colour.
 - **Nearby chat looks like chat.** `[Nearby] Name: message` lines show the head, name and translation in their own colour, which you can change under Chat tab → Style / position → "Nearby chat colour".
@@ -5,7 +7,7 @@
 - **Better translation to English.** Portuguese, Spanish and other chat typed without accents is now translated instead of being taken for English.
 - **`ik` means "I know".** It is no longer taken for Dutch.
 - **Original text first.** Chat tab → Style / position → "Chat: translation, with Alt: original" swaps the two: chat shows the original, and holding Alt shows the translation.
-- **New world seed.** The Seed Map predicts the new play.playhorizon.dev world.
+- **Paste your seed.** The Seed Map has no built-in seed any more: paste the server's world seed on the map (Ctrl+V, Enter) and it shows the locations. It is kept per server.
 - **New chat format.** `Name »  message` lines are player chat again, with heads, names and translation.
 - **Full messages with "In chat" notifications.** System messages and advancements wrap instead of being cut to one line; joins, leaves and deaths still show in the feed.
 - **Pats while invisible.** With "Show invisible entities" on, pats by invisible players show, your own included.

@@ -37,10 +37,6 @@ PLATFORMS = {
 }
 # Licence texts of the ported code: native packages keep only root files with these prefixes.
 LICENSES = {
-    "baritone/LICENSE": "LICENSE-baritone",
-    "baritone/COPYING": "COPYING-baritone",
-    "baritone/LICENSE-Part-2.jpg": "LICENSE-baritone-Part-2.jpg",
-    "baritone/NOTICE.md": "NOTICE-baritone.md",
     "litematica/LICENSE": "LICENSE-litematica",
     "litematica/NOTICE.md": "NOTICE-litematica.md",
 }

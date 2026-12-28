@@ -776,7 +776,8 @@ fn helper_rail_and_compact_navigation_keep_usable_targets_for_every_destination(
             tabs.iter()
                 .filter(|w| matches!(w.control, Some(Control::Tab(_))))
                 .count(),
-            11,
+            // Baritone is not supported in this mod: its tab is not offered.
+            10,
             "{size:?}"
         );
         for (i, a) in tabs.iter().enumerate() {
@@ -1717,7 +1718,7 @@ fn upstream_automation_baritone_and_schematics_stay_where_they_were_and_apart_fr
                 }
                 click(menu, &model, size, Control::Tab(tab))
             };
-            // Experiments → Automation is still Farm and Drain, under its own name.
+            // Experiments → Automation is Farm and Sorting (Drain was Baritone's), under its own name.
             open(&mut menu, Tab::Experimental);
             let widgets = menu.layout(&model, size[0], size[1]);
             let label = match language {
@@ -1734,10 +1735,15 @@ fn upstream_automation_baritone_and_schematics_stay_where_they_were_and_apart_fr
                 size,
                 Control::ExperimentalTab(ExperimentalSection::Baritone),
             );
-            for mode in [BaritoneMode::Farm, BaritoneMode::Drain] {
+            for mode in [BaritoneMode::Farm, BaritoneMode::Sort] {
                 click(&mut menu, &model, size, Control::BaritoneMode(mode));
                 assert_eq!(menu.baritone_mode, mode);
             }
+            assert!(
+                menu.layout(&model, size[0], size[1])
+                    .iter()
+                    .all(|w| w.control != Some(Control::BaritoneMode(BaritoneMode::Drain)))
+            );
             click(
                 &mut menu,
                 &model,
@@ -1748,14 +1754,18 @@ fn upstream_automation_baritone_and_schematics_stay_where_they_were_and_apart_fr
                 click(&mut menu, &model, size, Control::FarmSection(section));
                 assert_eq!(menu.farm_section, section);
             }
-            // Baritone and Schematics keep their own top-level tabs.
-            open(&mut menu, Tab::Baritone);
-            assert_eq!(menu.tab, Tab::Baritone);
+            // Baritone is not supported: no tab of its own. Schematics keeps its top-level tab.
+            if !has_rail {
+                click(&mut menu, &model, size, Control::NavigationMenu);
+            }
             assert!(
                 menu.layout(&model, size[0], size[1])
                     .iter()
-                    .any(|w| w.control == Some(Control::BaritoneEnable))
+                    .all(|w| w.control != Some(Control::Tab(Tab::Baritone)))
             );
+            if !has_rail {
+                click(&mut menu, &model, size, Control::NavigationMenu);
+            }
             let refresh = open(&mut menu, Tab::Schematics);
             assert_eq!(menu.tab, Tab::Schematics);
             assert_eq!(refresh, Some(Action::RefreshSchematics));
@@ -1804,7 +1814,8 @@ fn saved_views_restore_the_new_tab_and_the_old_helpers_path() {
     let mut old = Menu::default();
     old.restore_view("tab=experimental;exp=helpers;bs=tasks;bm=farm;fs=crops;set=0;chat=0;claims=0;party=1;trade=0");
     assert_eq!(old.tab, Tab::Helpers);
-    // The other published views are untouched, including Automation (Farm, Drain).
+    // The other published views are untouched, including Automation; a saved Drain (Baritone's)
+    // opens Farm.
     let mut automation = Menu::default();
     automation.restore_view("tab=experimental;exp=automation;bm=drain;fs=plots");
     assert_eq!(automation.tab, Tab::Experimental);
@@ -1812,10 +1823,10 @@ fn saved_views_restore_the_new_tab_and_the_old_helpers_path() {
         automation.experimental_section,
         ExperimentalSection::Baritone
     );
-    assert_eq!(automation.baritone_mode, BaritoneMode::Drain);
+    assert_eq!(automation.baritone_mode, BaritoneMode::Farm);
     assert_eq!(automation.farm_section, FarmSection::Plots);
     for (saved, tab) in [
-        ("tab=baritone", Tab::Baritone),
+        ("tab=baritone", Tab::Experimental),
         ("tab=schematics", Tab::Schematics),
         ("tab=trading", Tab::Trading),
     ] {

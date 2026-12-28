@@ -1,26 +1,18 @@
 # Farming and schematic building
 
-Open **J → Experiments → Baritone** and accept the experimental warning. These are native Rust features, not the Java Baritone library. Manual movement, attack/use or opening a screen pauses the relevant action. Moving the camera does not: it hands the camera to you for three seconds while the action waits, then the action aims again and goes on. Use **Resume** after correcting a problem; **Stop** clears the job. Jobs are session-only and reset when the server, account or dimension changes.
+Open **J → Experiments → Automation** (farm) or **J → Schematics** and accept the experimental warning. Baritone is not supported in this mod. Manual movement, attack/use or opening a screen pauses the relevant action. Moving the camera does not: it hands the camera to you for three seconds while the action waits, then the action aims again and goes on. Use **Resume** after correcting a problem; **Stop** clears the job. Jobs are session-only and reset when the server, account or dimension changes.
 
 ## Global automation keys
 
-In **Options → Mods → DraimHorizon**, assign **Baritone: preview**, **Baritone: start / resume**, **Baritone: pause** and **Baritone: stop**. They replace the former on-screen buttons in all tabs. By default they are **Numpad 1** (preview), **Numpad 2** (start / resume), **Numpad 3** (pause) and **Numpad 4** (stop); the numeric keypad is unused by the game. Change them in the same page, for example on a laptop without a keypad. Horizon saves them with the other native-mod bindings. The keys also work while the menu is open on a Baritone tab (unless you are typing in a field); Start then closes the menu and begins the task. Choose and configure a tab, then press start. On the Baritone tab Start runs the section on screen, Pause pauses and Stop cancels; there is no preview there (Baritone draws its own path, Settings → Draw the path). Pressing Start again while a task is active does not restart it.
+In **Options → Mods → DraimHorizon**, assign **Automation: preview**, **Automation: start / resume**, **Automation: pause** and **Automation: stop**. They replace the former on-screen buttons in all tabs. By default they are **Numpad 1** (preview), **Numpad 2** (start / resume), **Numpad 3** (pause) and **Numpad 4** (stop); the numeric keypad is unused by the game. Change them in the same page, for example on a laptop without a keypad. Horizon saves them with the other native-mod bindings.  Choose and configure a tab, then press start. Pressing Start again while a task is active does not restart it.
 
 A running task is not paused by opening the inventory, the chat, the mod's menu or the map: it keeps walking, and a hit, a placed block or a bite waits for the screen to close. Escape's pause menu, signs, books and your own movement, jump, sneak or attack input still pause it.
 
 Bindings are ignored while a screen or text editor is open, the window is unfocused, modifiers are held, or experimental consent is absent. A binding shared with another automation action, an enabled native mod or a gameplay key does not trigger automation; choose a unique key. Native key repeats and key releases do not start actions.
 
-Navigation (Baritone → Navigation) is Baritone's `goto`: type X/Y/Z, or choose a waypoint (walked to) or a player (followed). It plans the whole route, with parkour, pillars and bridges as its settings allow (Baritone → Settings).
-
 ### Eating
 
 While a task runs and the food bar is at 7 shanks or below, the mod eats on its own: it takes the best fitting safe food from the hotbar or inventory (never rotten flesh, spider eyes, raw chicken, golden apples or similar), holds the use button until the bar rises and puts the previous slot back. The **Eat** switch next to the status line turns it off; it is on by default.
-
-### Mining (Baritone tab)
-
-Open **Baritone → Mining**. Pick what to mine from the list: it holds **every block of the game** (type in **Find** to narrow it, `<` `>` to page) and, first, our sets (ores, stone, sand, wood...: one click takes all their blocks in or out). The choice is kept between sessions; **Clear** empties it. **Mine** runs Baritone's own `mine` on the chosen blocks, which finds them, walks, digs and picks up on its own.
-
-**When the inventory is full** (every slot taken, or no free slot for the other drops) the bot stops mining and unloads, then mines again. If a shulker box with room is carried it is put down beside the player, filled, broken and picked up again; otherwise it walks to the container set with **Storage** (aim at a chest, barrel or shulker box and press it; it is the farm's Harvest container, kept per world). It keeps tools and armour, food, a totem and one stack of the mined block. With neither a shulker box nor a container it says so in chat and stops. **Cancel**, the Stop key or `#cancel` end the task.
 
 ### Farm containers
 
@@ -43,17 +35,7 @@ A job does not stop because something is missing or went wrong. It stays up, sho
 
 ## Shulker box preview
 
-Not a Baritone feature. Hover a shulker box that holds something (inventory, chest, creative tabs, recipe book, chat) and its tooltip shows the contents as a 9x3 grid, tinted with the dye colour of the box. Switch it off in J > QOL > Gear ("Shulker preview").
-
-## Drain
-
-Open **Experiments → Automation → Drain**, choose a radius (3, 6, 9 or 12), a pattern and press the start key (Baritone must be on); carry sand, red sand or gravel. The port's builder does the rest: it plans where to stand and what to place, walks, sneaks out along what it has laid and places from the bottom of each column up. Only water and seagrass cells are asked for a block, so no ordinary block is left standing in the water; kelp is not removed. There is no preview: turn **Baritone → Settings → Draw the path** on to see its plan.
-
-**Patterns.** **Pattern** switches between a fill (the default), lines and a grid, and **Spacing** sets the distance between the lines (2 to 8). Lines run along the x axis every N blocks, starting with the row you stand on; the grid adds columns, so the water is cut into squares. The pattern is measured from the column you start on.
-
-## Tunnel and Bridge (Baritone tab)
-
-**Tunnel** clears a corridor ahead of you, the way you look, of the length, width and height you pick, and with **Floor** on (the default) lays a floor of a block you carry (cobblestone first) under it, so the bot does not fall into a gap. **Bridge** lays a floor of the length and width you pick. Both are built by the port's builder; **Cancel** or the Stop key end them.
+Hover a shulker box that holds something (inventory, chest, creative tabs, recipe book, chat) and its tooltip shows the contents as a 9x3 grid, tinted with the dye colour of the box. Switch it off in J > QOL > Gear ("Shulker preview").
 
 ## Farm
 
@@ -75,7 +57,7 @@ The **Levels** button makes the field flat (one block of unevenness) or terraced
 
 ## Schematics
 
-Schematics is a tab of its own in the J menu, under Baritone (it was a page of Experiments → Automation). The tab has two columns. On the left, the files of the schematics folder as a list: the mouse wheel scrolls it a row at a time, a click chooses a file. On the right, everything for the preview: place, turn, the move buttons, show or hide, delete, materials, layers, and below them the previews placed in this world. The tab works the same in single player and on a server; the list is read again every few seconds while the menu is open, so new files appear by themselves.
+Schematics is a tab of its own in the J menu. The tab has two columns. On the left, the files of the schematics folder as a list: the mouse wheel scrolls it a row at a time, a click chooses a file. On the right, everything for the preview: place, turn, the move buttons, show or hide, delete, materials, layers, and below them the previews placed in this world. The tab works the same in single player and on a server; the list is read again every few seconds while the menu is open, so new files appear by themselves.
 
 1. **Open folder** creates the schematic folder, opens it in the system file manager and copies its path. Put `.schem`, `.litematic` or Java structure-block `.nbt` files directly in that folder (`claim_borders/schematics` under Horizon's mod data directory). [Small authored examples](../examples/schematics/) are available in all three formats. **Refresh** reads the list and any file that could not be read again.
 2. Click a file in the list to choose it. Enter integer **X Y Z** (empty: where you stand) and choose the turn. Origin means the file's stored origin; Sponge offsets and Litematica region positions are retained. Rotation is clockwise around that origin when viewed from above.

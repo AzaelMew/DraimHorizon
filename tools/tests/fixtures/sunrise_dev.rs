@@ -49,16 +49,6 @@ mod game {
             }
         }
     }
-    pub mod claim_borders_bar_command {
-        pub fn baritone_command(game: &mut super::Game<'_>, command: &str, ran: &mut bool) {
-            if !*ran {
-                game.calls.borrow_mut().push("baritone");
-                if command == "bar" {
-                    *ran = true;
-                }
-            }
-        }
-    }
     pub mod claim_borders_chat_view {
         pub fn capture_local(game: &super::Game<'_>, _: &str) {
             game.calls.borrow_mut().push("local");
@@ -95,15 +85,11 @@ fn consumed_commands_stay_local_and_do_not_run_a_second_handler() {
 }
 
 #[test]
-fn baritone_can_consume_and_unknown_commands_continue_after_observation() {
-    use core::ops::ControlFlow::{Break, Continue};
-    use game::native_server::ClientCommandOutcome::Success;
+fn the_mod_command_is_observed_and_unknown_commands_continue() {
+    use core::ops::ControlFlow::Continue;
     let mut game = game(true);
-    assert_eq!(claim_borders_client_command(&mut game, "bar"), Break(Some(Success(1))));
-    assert_eq!(*game.calls.borrow(), ["observe", "baritone"]);
-    game.calls.borrow_mut().clear();
     assert_eq!(claim_borders_client_command(&mut game, "claims"), Continue(()));
-    assert_eq!(*game.calls.borrow(), ["observe", "baritone"]);
+    assert_eq!(*game.calls.borrow(), ["observe"]);
 }
 
 #[test]

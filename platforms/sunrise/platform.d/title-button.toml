@@ -1,0 +1,9 @@
+# KomiTools: the title screen's "DraimHorizon (J)" button (`overlay/crate/title_button.rs`) only
+# asks; the game-side frame hook opens the menu, where it has the game.
+[[rewrite]]
+pattern = '''    crate::game::claim_borders_seed_view::frame\(game\);'''
+replace = '''    crate::game::claim_borders_seed_view::frame(game);
+    if mod_draimhorizon::title_button::take() {
+        crate::game::claim_borders_client::open_menu_from_title(game);
+    }'''
+files = ["menu_frame_hook.rs"]

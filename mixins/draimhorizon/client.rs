@@ -291,8 +291,8 @@ fn block_catalogue(game: &Game<'_>) -> std::sync::Arc<Vec<String>> {
 fn baritone_off() -> String {
     crate::game::claim_borders_chat_view::current_language()
         .text(
-            "Сначала включите Baritone на его вкладке",
-            "Turn Baritone on in its tab first",
+            "Baritone не поддерживается в этом моде",
+            "Baritone is not supported in this mod",
         )
         .into()
 }
@@ -330,8 +330,15 @@ fn party_path(client: &Client) -> PathBuf {
         .join(format!("party-websocket-{hash:016x}.json"))
 }
 
+/// KomiTools: on the title screen, with no world, the menu runs in a scope of its own: the
+/// settings, KomiTools and the saved waypoints and contacts (those files are shared), without
+/// a party or a relay connection. Only the menu uses it; `scope` stays empty there.
+fn title_scope(game: &Game<'_>) -> Option<(String, u128)> {
+    (game.native_player().is_none() && game.title.is_some()).then(|| ("title".to_owned(), 0))
+}
+
 fn ensure(game: &mut Game<'_>) -> bool {
-    let Some((scope, own)) = scope(game) else {
+    let Some((scope, own)) = scope(game).or_else(|| title_scope(game)) else {
         return false;
     };
     let unchanged = state(|c| c.scope == scope);
@@ -437,44 +444,44 @@ pub(super) fn frame(game: &mut Game<'_>) {
             game.native_set_setting(claims::SETTINGS_ID, "auto_reconnect_initialized", "true");
         }
     }
-    crate::game::claim_borders_baritone_profile::time("frame: chat_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: chat_view", || {
         crate::game::claim_borders_chat_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: ore_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: ore_view", || {
         crate::game::claim_borders_ore_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: auto_trust_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: auto_trust_view", || {
         crate::game::claim_borders_auto_trust_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: economy_client", || {
+    crate::game::claim_borders_frame_profile::time("frame: economy_client", || {
         crate::game::claim_borders_economy_client::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: outgoing_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: outgoing_view", || {
         crate::game::claim_borders_outgoing_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: teleport_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: teleport_view", || {
         crate::game::claim_borders_teleport_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: claim_memory", || {
+    crate::game::claim_borders_frame_profile::time("frame: claim_memory", || {
         crate::game::claim_borders_claim_memory::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: claim_observations_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: claim_observations_view", || {
         crate::game::claim_borders_claim_observations_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: seed_found_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: seed_found_view", || {
         crate::game::claim_borders_seed_found_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: schematic_share_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: schematic_share_view", || {
         crate::game::claim_borders_schematic_share_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: service_menu", || service_menu(game));
-    crate::game::claim_borders_baritone_profile::time("frame: waypoint_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: service_menu", || service_menu(game));
+    crate::game::claim_borders_frame_profile::time("frame: waypoint_view", || {
         crate::game::claim_borders_waypoint_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: inventory_search_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: inventory_search_view", || {
         crate::game::claim_borders_inventory_search_view::frame(game)
     });
-    crate::game::claim_borders_baritone_profile::time("frame: inventory_sort_view", || {
+    crate::game::claim_borders_frame_profile::time("frame: inventory_sort_view", || {
         crate::game::claim_borders_inventory_sort_view::frame(game)
     });
     if !game.native_on(claims::ID) {
@@ -507,14 +514,14 @@ pub(super) fn frame(game: &mut Game<'_>) {
         let rebuild = game.native_mod_screen() == Some(claims::ID)
             || state(|c| std::mem::replace(&mut c.map_tick, ticks) != ticks);
         if rebuild {
-            crate::game::claim_borders_baritone_profile::time("frame: avatars", || {
+            crate::game::claim_borders_frame_profile::time("frame: avatars", || {
                 prepare_avatars(game)
             });
             let source =
-                crate::game::claim_borders_baritone_profile::time("frame: map snapshot", || {
+                crate::game::claim_borders_frame_profile::time("frame: map snapshot", || {
                     map_snapshot(game)
                 });
-            crate::game::claim_borders_baritone_profile::time("frame: map sync", || {
+            crate::game::claim_borders_frame_profile::time("frame: map sync", || {
                 crate::game::claim_borders_map_view::sync(game, source)
             });
         } else if let Some(p) = game.native_player() {
@@ -1683,27 +1690,9 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
                 crate::game::claim_borders_navigation_view::auto_tools_from_inventory(game),
             auto_eat_to_heal: crate::game::claim_borders_navigation_view::auto_eat_to_heal(game),
             blocks: block_catalogue(game),
-            baritone_enabled: game
-                .native_setting(claims::SETTINGS_ID, "baritone_enabled")
-                .as_deref()
-                == Some("true"),
-            baritone: {
-                let read = crate::game::claim_borders_baritone_bridge::snapshot();
-                menu::BaritoneView {
-                    process: read.process,
-                    segment: read.segment,
-                    goal: read.goal,
-                    values: read.values,
-                    profile: game
-                        .native_setting(claims::SETTINGS_ID, "baritone_profile")
-                        .as_deref()
-                        == Some("true"),
-                    mine: game
-                        .native_setting(claims::SETTINGS_ID, "baritone_mine_blocks")
-                        .map(|text| crate::game::claim_borders_mine_picker::decode(&text))
-                        .unwrap_or_default(),
-                }
-            },
+            // Baritone is not supported in this mod.
+            baritone_enabled: false,
+            baritone: menu::BaritoneView::default(),
             auto_eat_foods: crate::game::claim_borders_navigation_view::auto_eat_foods(game),
             auto_eat_options: {
                 let mut foods: Vec<_> = game
@@ -1860,6 +1849,14 @@ pub(super) fn open_menu(game: &mut Game<'_>) {
         restore_view_once(game);
         menu_view::sync(menu_snapshot(game));
     }
+}
+
+/// KomiTools: the title screen's DraimHorizon button (Sunrise): the mod menu, over the title.
+pub(super) fn open_menu_from_title(game: &mut Game<'_>) {
+    if !game.native_on(claims::ID) || title_scope(game).is_none() {
+        return;
+    }
+    open_menu(game);
 }
 
 pub(super) fn open_menu_from_options(game: &mut Game<'_>) {
@@ -2082,176 +2079,20 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
             );
             Ok(Vec::new())
         }
-        Action::SetBaritone(on) => {
-            game.native_set_setting(
-                claims::SETTINGS_ID,
-                "baritone_enabled",
-                if on { "true" } else { "false" },
-            );
-            crate::game::baritone::invalidate_enabled();
-            if !on {
-                crate::game::baritone::stop(game);
-            }
-            Ok(Vec::new())
-        }
-        Action::Baritone(line) => {
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            crate::game::baritone::run_line(game, &line);
-            Ok(Vec::new())
-        }
-        Action::BaritoneBuild { file, origin } => {
-            use crate::game::claim_borders_workshop_view as workshop;
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            // The port reads one word from its own schematics folder: the file is copied there
-            // (a path with spaces, as in a Windows user folder, could not be given to it).
-            let from = workshop::folder(game).join(&file);
-            let into = crate::game::baritone::data_dir(game).join("schematics");
-            // A small file, copied only when the copy is missing, of another size or older: the game
-            // thread must not stall on a big one.
-            const MAX_COPY: u64 = 4 << 20;
-            let source = std::fs::metadata(&from).map_err(|e| format!("{file}: {e}"))?;
-            let size = source.len();
-            if size > MAX_COPY {
-                return Err(format!(
-                    "{file}: {}",
-                    crate::game::claim_borders_chat_view::current_language()
-                        .text("файл больше 4 МБ", "the file is over 4 MB")
-                ));
-            }
-            let target = into.join(&file);
-            let fresh = std::fs::metadata(&target).is_ok_and(|t| {
-                t.len() == size
-                    && matches!((t.modified(), source.modified()), (Ok(a), Ok(b)) if a >= b)
-            });
-            if !fresh {
-                std::fs::create_dir_all(&into)
-                    .and_then(|()| std::fs::copy(&from, &target))
-                    .map_err(|e| format!("{file}: {e}"))?;
-            }
-            let line = match origin {
-                Some([x, y, z]) => format!("build {file} {x} {y} {z}"),
-                None => format!("build {file}"),
-            };
-            crate::game::baritone::run_line(game, &line);
-            Ok(Vec::new())
-        }
-        Action::BaritoneSetting(index, value) => {
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            crate::game::claim_borders_baritone_bridge::set_setting(game, index, value)?;
-            Ok(Vec::new())
-        }
-        Action::BaritoneTunnel {
-            length,
-            width,
-            height,
-            floor,
-        } => {
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            crate::game::claim_borders_baritone_bridge::tunnel(game, length, width, height, floor)?;
-            Ok(Vec::new())
-        }
-        Action::BaritoneBridge { length, width } => {
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            crate::game::claim_borders_baritone_bridge::bridge(game, length, width)?;
-            Ok(Vec::new())
-        }
-        Action::BaritoneDrain(config) => {
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            crate::game::claim_borders_baritone_bridge::drain(game, config)?;
-            Ok(Vec::new())
-        }
-        Action::BaritoneMineSet(list) => {
-            let text = crate::game::claim_borders_mine_picker::encode(&list);
-            game.native_set_setting(claims::SETTINGS_ID, "baritone_mine_blocks", &text);
-            Ok(Vec::new())
-        }
-        Action::BaritoneMine(names) => {
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            crate::game::claim_borders_baritone_bridge::mine_start(game, names)?;
-            Ok(Vec::new())
-        }
-        Action::BaritoneElytra(at) => {
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            crate::game::claim_borders_baritone_bridge::elytra(game, at)?;
-            Ok(Vec::new())
-        }
-        Action::BaritoneElytraWaypoint(id) => {
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            let l = crate::game::claim_borders_chat_view::current_language();
-            let dimension = game
-                .native_player()
-                .map(|p| p.dimension.to_owned())
-                .ok_or_else(|| {
-                    l.text("Сначала зайдите в мир", "Join a world first")
-                        .to_owned()
-                })?;
-            let waypoint = own_waypoints()
-                .into_iter()
-                .find(|w| w.id == id && w.dimension == dimension)
-                .ok_or_else(|| {
-                    l.text(
-                        "Метка недоступна в этом измерении",
-                        "Waypoint unavailable in this dimension",
-                    )
-                    .to_owned()
-                })?;
-            let at = crate::game::claim_borders_navigation::block(waypoint.position);
-            crate::game::claim_borders_baritone_bridge::elytra(game, at)?;
-            Ok(Vec::new())
-        }
-        Action::BaritoneWaypoint(id) => {
-            if !crate::game::baritone::enabled(game) {
-                return Err(baritone_off());
-            }
-            let l = crate::game::claim_borders_chat_view::current_language();
-            let dimension = game
-                .native_player()
-                .map(|p| p.dimension.to_owned())
-                .ok_or_else(|| {
-                    l.text("Сначала зайдите в мир", "Join a world first")
-                        .to_owned()
-                })?;
-            let waypoint = own_waypoints()
-                .into_iter()
-                .find(|w| w.id == id && w.dimension == dimension)
-                .ok_or_else(|| {
-                    l.text(
-                        "Метка недоступна в этом измерении",
-                        "Waypoint unavailable in this dimension",
-                    )
-                    .to_owned()
-                })?;
-            let [x, y, z] = crate::game::claim_borders_navigation::block(waypoint.position);
-            crate::game::baritone::run_line(game, &format!("goto {x} {y} {z}"));
-            Ok(Vec::new())
-        }
-        Action::SetBaritoneProfile(on) => {
-            game.native_set_setting(
-                claims::SETTINGS_ID,
-                "baritone_profile",
-                if on { "true" } else { "false" },
-            );
-            crate::game::baritone::invalidate_enabled();
-            Ok(Vec::new())
-        }
+        // Baritone is not supported in this mod: whatever still asks for it is refused.
+        Action::SetBaritone(_)
+        | Action::Baritone(_)
+        | Action::BaritoneBuild { .. }
+        | Action::BaritoneSetting(..)
+        | Action::BaritoneTunnel { .. }
+        | Action::BaritoneBridge { .. }
+        | Action::BaritoneDrain(_)
+        | Action::BaritoneMineSet(_)
+        | Action::BaritoneMine(_)
+        | Action::BaritoneElytra(_)
+        | Action::BaritoneElytraWaypoint(_)
+        | Action::BaritoneWaypoint(_)
+        | Action::SetBaritoneProfile(_) => Err(baritone_off()),
         Action::SetAutoEatFood(item, on) => {
             if crate::game::claim_borders_auto_eat::avoid(&item)
                 || !game

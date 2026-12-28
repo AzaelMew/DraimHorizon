@@ -5,7 +5,6 @@ fn claim_borders_client_command(
 ) -> core::ops::ControlFlow<Option<ClientCommandOutcome>> {
     let mut ran = false;
     crate::game::claim_borders_command::claim_borders_command(game, command, &mut ran);
-    crate::game::claim_borders_bar_command::baritone_command(game, command, &mut ran);
     if ran {
         core::ops::ControlFlow::Break(Some(
             crate::game::native_server::ClientCommandOutcome::Success(1),

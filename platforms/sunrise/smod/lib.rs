@@ -5,7 +5,8 @@ use mod_api::{
     PlayerTurnEvent,
     RegisterClientCommandsEvent, RegisterClientTooltipComponentFactoriesEvent, Registrar,
     RegistrationContext, RenderFramePreEvent, RenderHandEvent, RenderTooltipGatherComponentsEvent,
-    RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenRenderPostEvent,
+    RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenInitPostEvent,
+    ScreenRenderPostEvent,
 };
 
 #[derive(Default)]
@@ -79,6 +80,10 @@ impl Hooks for Mod {
     // Sunrise builds the screen-render view (and calls `native_screen_render_post`, where the
     // `menu-render` injection draws the mod screens) only while a mod listens to the hook.
     fn screen_render_post(&self, _: &dyn ClientHost, _: &mut ScreenRenderPostEvent<'_>) {}
+    // KomiTools: the mod menu's button on the title screen.
+    fn screen_init_post(&self, _: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        title_button::mount(event);
+    }
     // Likewise the humanoid observer, where the `pat-arm` injection blends the patting arm.
     fn humanoid_setup_anim(&self, _: &dyn ClientHost, _: &mut HumanoidSetupAnimEvent<'_>) {}
     // `native_screen_char_typed_pre` (menu-char) and `native_render_hand` (pat-hand) are only

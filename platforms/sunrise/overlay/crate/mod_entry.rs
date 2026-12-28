@@ -52,19 +52,19 @@ const KEYS: [(&str, &str, &str); 24] = [
     (
         "navigation_preview",
         "key.keyboard.keypad.1",
-        "Baritone: preview",
+        "Automation: preview",
     ),
     (
         "navigation_start",
         "key.keyboard.keypad.2",
-        "Baritone: start / resume",
+        "Automation: start / resume",
     ),
     (
         "navigation_pause",
         "key.keyboard.keypad.3",
-        "Baritone: pause",
+        "Automation: pause",
     ),
-    ("navigation_stop", "key.keyboard.keypad.4", "Baritone: stop"),
+    ("navigation_stop", "key.keyboard.keypad.4", "Automation: stop"),
     (
         "schematic_toggle",
         "key.keyboard.insert",

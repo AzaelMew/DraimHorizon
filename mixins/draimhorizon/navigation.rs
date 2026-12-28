@@ -40,12 +40,12 @@ impl Hotkey {
         language: claim_borders_relay_client::translation::Language,
     ) -> &'static str {
         match self {
-            Self::Preview => language.text("Baritone: просмотр", "Baritone: preview"),
+            Self::Preview => language.text("Автоматизация: просмотр", "Automation: preview"),
             Self::Start => {
-                language.text("Baritone: старт / продолжить", "Baritone: start / resume")
+                language.text("Автоматизация: старт / продолжить", "Automation: start / resume")
             }
-            Self::Pause => language.text("Baritone: пауза", "Baritone: pause"),
-            Self::Stop => language.text("Baritone: остановить", "Baritone: stop"),
+            Self::Pause => language.text("Автоматизация: пауза", "Automation: pause"),
+            Self::Stop => language.text("Автоматизация: остановить", "Automation: stop"),
         }
     }
 }

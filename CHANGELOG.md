@@ -1,5 +1,11 @@
 # История версий
 
+## 0.48.1
+
+- Baritone is not supported any more. Its tab, its switch, its settings, its commands, its keys, its route planner and its licence files are gone, and so is draining (Experiments → Automation → Drain), which only Baritone did. A saved Baritone tab opens Experiments and a saved Drain opens Farm. The farm, the storage sorter, the schematic tools and the player-name completion in chat commands work without it; the action keys are now "Automation: preview / start / pause / stop".
+- Seed Map has no built-in seed. Paste the server's world seed on the map (Ctrl+V, Enter): only then are structures, found places and ore predictions shown. The seed is kept per server and account in `world_seeds.json`, so it is entered once; a blank seed turns the locations off again.
+- Sunrise: a "DraimHorizon (J)" button on the title screen, under Options... and Quit Game, opens the mod menu without joining a world. Tabs that need a world stay empty there.
+
 ## 0.48.0
 
 - Server team chat (`/team chat`, `/tc`) is shown as player chat. Lines like `[Team] MarlBerry: hello` used to be system text: no head or name, cut to one line in the compact and inline styles, and never translated. They are now read only from server messages that start with `[Team] Name: `, keep the sender's head, name, staff badge, language tag and translation, wrap like other chat, and are never hidden by the "global chat off" switch. A player typing `[Team] …` into ordinary chat does not produce a team message.
