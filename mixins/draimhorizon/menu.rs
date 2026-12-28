@@ -6705,6 +6705,24 @@ impl Menu {
                         "A bubble with the text above a friend who is typing",
                     ),
                 ),
+                switch(
+                    Switch::Freecam,
+                    "Freecam",
+                    l.text(
+                        "Камера летает отдельно (WASD, прыжок, присед); только Sunrise",
+                        "The camera flies on its own (WASD, jump, sneak); Sunrise only",
+                    ),
+                ),
+                step(
+                    Level::FreecamSpeed,
+                    l.text("Скорость камеры", "Camera speed"),
+                    localized!(l, "{} бл/с", "{} blocks/s", komi.freecam_speed),
+                    l.text(
+                        "С бегом в 2,5 раза быстрее",
+                        "2.5 times faster with sprint",
+                    ),
+                ),
+                bind(Bind::Freecam),
             ],
         }
     }

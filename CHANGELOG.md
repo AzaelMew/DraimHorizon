@@ -1,5 +1,9 @@
 # История версий
 
+## 0.48.2
+
+- KomiTools → Other: Freecam (Sunrise). While it is on, the camera leaves the player and flies on its own: the mouse turns it, forward/back fly along the look, left/right sideways, jump up, sneak down, sprint 2.5 times faster. The speed is set next to it (1–50 blocks/s, default 10), and it can be bound to a key ("KomiTools: Freecam", unbound by default). The player stays where it stood and gets no movement keys; attack, use and pick block do nothing while the camera is free. Leaving the world switches it off, and switching it off brings back the earlier perspective. Horizon builds keep the setting but have no free camera.
+
 ## 0.48.1
 
 - Baritone is not supported any more. Its tab, its switch, its settings, its commands, its keys, its route planner and its licence files are gone, and so is draining (Experiments → Automation → Drain), which only Baritone did. A saved Baritone tab opens Experiments and a saved Drain opens Farm. The farm, the storage sorter, the schematic tools and the player-name completion in chat commands work without it; the action keys are now "Automation: preview / start / pause / stop".

@@ -1,3 +1,4 @@
+- **Freecam (Sunrise).** KomiTools → Other → Freecam: the camera flies away from the player (WASD, jump, sneak, sprint), with its own speed and key. Attacks and clicks are blocked while it is on.
 - **Baritone removed.** Baritone is no longer supported: its tab, settings, commands and keys are gone, and so is draining. The farm, the sorter and the schematic tools work without it.
 - **Menu from the title screen (Sunrise).** A "DraimHorizon (J)" button under Options... opens the mod menu without joining a world.
 - **Team chat looks like chat.** `[Team] Name: message` lines from the server now show the sender's head and name, wrap instead of being cut off, get translated, and stay visible when global chat is off.

@@ -113,7 +113,7 @@ pub(super) fn key(game: &mut Game<'_>, key: &str, pressed: bool) {
         }
         let switch = bind.switch();
         let name = bind.name();
-        if !consent(game) {
+        if switch.needs_consent() && !consent(game) {
             let text = match language() {
                 Language::Russian => {
                     format!("[KomiTools] Сначала включите {name} в J → KomiTools.")

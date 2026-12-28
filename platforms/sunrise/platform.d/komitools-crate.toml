@@ -1,0 +1,27 @@
+# KomiTools pieces that live in the Sunrise mod crate.
+# KomiTools: the title screen's "DraimHorizon (J)" button (`overlay/crate/title_button.rs`) only
+# asks; the game-side frame hook opens the menu, where it has the game.
+[[rewrite]]
+pattern = '''    crate::game::claim_borders_seed_view::frame\(game\);'''
+replace = '''    crate::game::claim_borders_seed_view::frame(game);
+    if mod_draimhorizon::title_button::take() {
+        crate::game::claim_borders_client::open_menu_from_title(game);
+    }'''
+files = ["menu_frame_hook.rs"]
+
+# KomiTools free camera (`overlay/crate/freecam.rs`): the switch and the speed go to the mod crate
+# every frame; it asks for the switch to go off when the world was left with the camera free.
+[[rewrite]]
+pattern = '''    crate::game::claim_borders_seed_view::frame\(game\);'''
+replace = '''    crate::game::claim_borders_seed_view::frame(game);
+    {
+        use crate::game::claim_borders_komitools::{Level, Switch};
+        use crate::game::claim_borders_komitools_view as komi;
+        if mod_draimhorizon::freecam::sync(
+            komi::on(game, Switch::Freecam),
+            komi::level(game, Level::FreecamSpeed),
+        ) {
+            komi::set(game, Switch::Freecam, false);
+        }
+    }'''
+files = ["menu_frame_hook.rs"]

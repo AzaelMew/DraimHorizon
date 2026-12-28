@@ -8,6 +8,10 @@ use mod_api::{
     RenderTooltipTextureEvent, ScreenCharTypedPreEvent, ScreenInitPostEvent,
     ScreenRenderPostEvent,
 };
+use mod_api::{
+    CameraPositionEvent, ClientLevelUnloadEvent, ClientTickPreEvent, ComputeCameraAnglesEvent,
+    InteractionKeyMappingTriggeredEvent, MovementInputUpdateEvent,
+};
 
 #[derive(Default)]
 struct Mod;
@@ -28,7 +32,37 @@ impl Hooks for Mod {
         camera_zoom::fov(host, &mut event.degrees);
     }
     fn player_turn(&self, host: &dyn ClientHost, event: &mut PlayerTurnEvent) {
+        // KomiTools: with the free camera on, the mouse turns the camera, not the player.
+        freecam::turn(&mut event.x, &mut event.y);
         camera_zoom::turn(host, &mut event.x, &mut event.y);
+    }
+    // KomiTools free camera (`freecam.rs`).
+    fn client_tick_pre(&self, host: &mut dyn ClientHost, _: &mut ClientTickPreEvent) {
+        freecam::tick(&*host);
+    }
+    fn client_level_unload(&self, _: &mut dyn ClientHost, _: &mut ClientLevelUnloadEvent<'_>) {
+        freecam::level_unload();
+    }
+    fn compute_camera_angles(&self, host: &dyn ClientHost, event: &mut ComputeCameraAnglesEvent) {
+        freecam::angles(host, &mut event.yaw, &mut event.pitch, &mut event.roll);
+    }
+    fn camera_position(&self, _: &dyn ClientHost, event: &mut CameraPositionEvent<'_>) {
+        freecam::position(&mut *event.position);
+    }
+    fn movement_input_update(&self, _: &dyn ClientHost, event: &mut MovementInputUpdateEvent<'_>) {
+        freecam::movement(&mut *event.input);
+    }
+    fn interaction_key_mapping_triggered(
+        &self,
+        _: &mut dyn ClientHost,
+        event: &mut InteractionKeyMappingTriggeredEvent,
+    ) -> mod_api::Flow {
+        if freecam::blocks(event.key) {
+            event.swing_hand = false;
+            mod_api::Flow::Cancel
+        } else {
+            mod_api::Flow::Continue
+        }
     }
     fn render_frame_pre(&self, host: &mut dyn ClientHost, event: &mut RenderFramePreEvent) {
         camera_zoom::frame(&*host, event.elapsed);

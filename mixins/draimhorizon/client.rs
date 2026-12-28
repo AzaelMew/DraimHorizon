@@ -35,6 +35,11 @@ pub(super) fn native_mod(language: Language) -> NativeMod {
                 crate::game::claim_borders_komitools::Bind::UNBOUND.into(),
             ],
             [
+                "freecam".into(),
+                "KomiTools: Freecam".into(),
+                crate::game::claim_borders_komitools::Bind::UNBOUND.into(),
+            ],
+            [
                 "trades".into(),
                 language
                     .text("DraimHorizons: Торги", "DraimHorizons: Trades")
