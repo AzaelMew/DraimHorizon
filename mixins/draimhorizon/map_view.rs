@@ -109,6 +109,7 @@ pub(super) fn configure(game: &Game<'_>, preferences: model::Preferences) {
     });
 }
 pub(super) fn reset() {
+    crate::game::claim_borders_seed_world::reset();
     crate::game::claim_borders_seed_view::reset();
     crate::game::extras::claim_borders_map_backend::flush();
     state(|s| {

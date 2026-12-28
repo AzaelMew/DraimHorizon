@@ -33,19 +33,19 @@ files = ["seed_worker.rs"]
 [[rewrite]]
 pattern = '''StructureRegistry::potential_chunk\(
                             set,
-                            model::SEED,
+                            self.seed,
                             rx \* spacing,
                             rz \* spacing,
                         \)'''
 replace = '''crate::game::claim_borders_seed_placement::candidate(
-                            &self.spreads, &set.name, model::SEED, rx, rz,
+                            &self.spreads, &set.name, self.seed, rx, rz,
                         )'''
 files = ["seed_worker.rs"]
 [[rewrite]]
 pattern = '''(?s)if !in_view\(at.x, at.z\)
                             \|\| !self
                                 \.sets
-                                \.is_structure_chunk\(set, model::SEED, at.x, at.z, &rings\)
+                                \.is_structure_chunk\(set, self.seed, at.x, at.z, &rings\)
                         \{'''
 replace = 'if !in_view(at.x, at.z) {'
 files = ["seed_worker.rs"]
