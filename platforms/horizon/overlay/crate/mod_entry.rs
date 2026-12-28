@@ -4,7 +4,7 @@ use mod_api::{Command, KeyRegistration, Registrar, SettingSpec};
 /// One usage per client command, as `mod_api::Command` spells it. Every handler takes the words after
 /// the name itself, so each ends in optional text (`r` and `reply` take the whole line as the message);
 /// the game's chat tree rejects an argument a usage does not declare.
-pub const USAGES: [&str; 9] = [
+pub const USAGES: [&str; 10] = [
     "claimborders [action:word]",
     "horizonmenu",
     "party [args:text]",
@@ -14,6 +14,7 @@ pub const USAGES: [&str; 9] = [
     "r [message:text]",
     "reply [message:text]",
     "dfarm [args:text]",
+    "th",
 ];
 
 /// (id, default key, label).

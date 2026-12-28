@@ -403,7 +403,7 @@ class ClientCommandUsageTests(unittest.TestCase):
         lines = ["r", "r hello", "r hello there  world", "reply hi", "reply", "party", "party invite Name",
                  "party accept Name", "friend", "friend add Name", "wp", "wp add #ff0000 Home", "waypoint list",
                  "dfarm", "dfarm pos1", "dfarm save wheat", "horizonmenu", "claimborders", "claimborders refresh",
-                 "claimborders menu"]
+                 "claimborders menu", "th"]
         for line in lines:
             self.assertTrue(usage_accepts(usages[line.split()[0]], line), line)
 

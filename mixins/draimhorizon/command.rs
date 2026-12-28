@@ -21,6 +21,11 @@ fn claim_borders_command(game: &mut crate::game::Game<'_>, command: &str, ran: &
         game.send_unattended_command("market");
         return;
     }
+    if command.trim() == "th" {
+        *ran = true;
+        game.send_unattended_command("team home");
+        return;
+    }
     // The farm plots (`/farm pos1|pos2|save|clear|list`, or `/dfarm ...`, which no server takes):
     // here too, in case the line did not come through the chat hook (a server's own /farm and
     // its suggestions can take the Enter key there).

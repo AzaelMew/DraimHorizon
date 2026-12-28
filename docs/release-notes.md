@@ -9,6 +9,7 @@
 - **New chat format.** `Name »  message` lines are player chat again, with heads, names and translation.
 - **Full messages with "In chat" notifications.** System messages and advancements wrap instead of being cut to one line; joins, leaves and deaths still show in the feed.
 - **Pats while invisible.** With "Show invisible entities" on, pats by invisible players show, your own included.
+- **`/th`.** Short for `/team home`.
 - **KomiTools tab.** Ported from BasicKomi's fork: auto logout, reconnect every minute, container peek, Chest ESP, crystal aura, typing bubbles for friends and elytra without cape. Everything that acts is off until you switch it on in J → KomiTools.
 - **Chest ESP and crystal aura can get you banned.** They ask for the Experiments consent first. Check the rules of the server you play on.
 - **Weapons in death messages.** `Alex ← Steve [Excalibur]` instead of `Alex ← Steve`.
