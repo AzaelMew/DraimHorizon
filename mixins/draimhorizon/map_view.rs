@@ -1,6 +1,9 @@
 use crate::game::claim_borders_ui_view as ui;
 // Native map presentation and controls. Terrain is supplied by Horizon's minimap.
-use crate::game::{Game, claim_borders as claims, claim_borders_map as model};
+use crate::game::{
+    Game, claim_borders as claims, claim_borders_claim_search_view as search,
+    claim_borders_map as model,
+};
 use claim_borders_relay_client::translation::Language;
 use horizon_client::hud::HudBatch;
 use std::{
@@ -109,6 +112,7 @@ pub(super) fn configure(game: &Game<'_>, preferences: model::Preferences) {
     });
 }
 pub(super) fn reset() {
+    search::reset();
     crate::game::claim_borders_seed_view::reset();
     crate::game::extras::claim_borders_map_backend::flush();
     state(|s| {
@@ -188,6 +192,7 @@ pub(super) fn open(
     return_menu: bool,
 ) {
     use crate::game::claim_borders_seed_map::DIMENSIONS;
+    search::reset();
     let kept = selection(game);
     crate::game::claim_borders_seed_view::open(&source, &focus);
     let own = DIMENSIONS.iter().position(|d| *d == source.dimension);
@@ -692,6 +697,7 @@ enum Button {
     Center,
     Death,
     Fit,
+    Search,
     Dimension(usize),
     Seed,
     Grid,
@@ -711,6 +717,7 @@ fn buttons(size: [f32; 2]) -> Vec<(Button, [f32; 4], String)> {
         (Button::Center, lang.text("К себе", "Center")),
         (Button::Death, lang.text("Смерть", "Death")),
         (Button::Fit, lang.text("Показать приваты", "Fit claims")),
+        (Button::Search, lang.text("Найти игрока", "Find player")),
         (Button::Layer, lang.text("Рельеф", "Terrain")),
         (Button::Grid, lang.text("Сетка", "Grid")),
         (Button::Mobs, lang.text("Фильтр мобов", "Mob filter")),
@@ -847,6 +854,29 @@ pub(super) fn map_frame(
         label(game, batch, &text, [bx, by - 11.0], label_width, 0xd9e1e8);
     }
 }
+pub(super) fn toggle_search() {
+    if search::toggle() {
+        state(|s| {
+            s.mob_filter = false;
+            s.drag = None;
+        });
+        crate::game::claim_borders_seed_view::close_filters();
+    }
+}
+fn look_at(area: &crate::game::claim_borders_claim_search::Area) {
+    if crate::game::claim_borders_seed_view::look_at(area) {
+        return;
+    }
+    state(|s| {
+        if s.dimension != area.dimension {
+            s.dimension.clone_from(&area.dimension);
+            s.published = None;
+        }
+        s.view = area.view();
+        s.follow = false;
+        s.drag = None;
+    });
+}
 fn operate(game: &Game<'_>, button: Button) {
     if matches!(button, Button::Seed) {
         remember(game, |k| k.seed = true);
@@ -868,7 +898,12 @@ fn operate(game: &Game<'_>, button: Button) {
         configure(game, p);
         return;
     }
+    if matches!(button, Button::Search) {
+        toggle_search();
+        return;
+    }
     if matches!(button, Button::Mobs) {
+        search::reset();
         state(|s| {
             s.mob_filter = !s.mob_filter;
             s.drag = None;
@@ -912,13 +947,12 @@ fn operate(game: &Game<'_>, button: Button) {
                     .filter(|c| c.own && c.dimension == s.dimension)
                     .collect();
                 if !cells.is_empty() {
-                    let minx = cells.iter().map(|c| c.x).min().unwrap_or(0) as f64;
-                    let maxx = cells.iter().map(|c| c.x + 16).max().unwrap_or(16) as f64;
-                    let minz = cells.iter().map(|c| c.z).min().unwrap_or(0) as f64;
-                    let maxz = cells.iter().map(|c| c.z + 16).max().unwrap_or(16) as f64;
-                    s.view.center = [(minx + maxx) * 0.5, (minz + maxz) * 0.5];
-                    s.view.blocks_per_pixel = (((maxx - minx).max(maxz - minz) + 32.0) / 110.0)
-                        .clamp(0.25, 524288.0) as f32;
+                    let minx = cells.iter().map(|c| c.x).min().unwrap_or(0);
+                    let maxx = cells.iter().map(|c| c.x + 16).max().unwrap_or(16);
+                    let minz = cells.iter().map(|c| c.z).min().unwrap_or(0);
+                    let maxz = cells.iter().map(|c| c.z + 16).max().unwrap_or(16);
+                    s.view =
+                        model::View::fit([minx, minz].map(f64::from), [maxx, maxz].map(f64::from));
                     s.follow = false;
                 }
             }
@@ -1049,12 +1083,13 @@ pub(super) fn render(
         0xf0151e27,
     );
     let (actual, aspect) = (view, rect[2] / rect[3]);
-    if let Some(source) = source {
-        for overlay in model::overlay_rects(actual, &dimension, &source, p, rect) {
+    if let Some(source) = &source {
+        for overlay in model::overlay_rects(actual, &dimension, source, p, rect) {
             game.native_fill(batch, overlay.rect, overlay.color);
         }
+        search::highlight(game, batch, source, &dimension, actual, rect);
         map_marks(
-            game, batch, &source, &dimension, actual, rect, p, true, aspect,
+            game, batch, source, &dimension, actual, rect, p, true, aspect,
         );
         if p.labels && actual.blocks_per_pixel <= 4.0 {
             let mut owners = BTreeSet::new();
@@ -1267,6 +1302,7 @@ pub(super) fn render(
                     Button::Center => ui::Icon::Locate,
                     Button::Death => ui::Icon::Skull,
                     Button::Fit => ui::Icon::Shield,
+                    Button::Search => ui::Icon::Search,
                     Button::Layer => ui::Icon::Layers,
                     Button::Grid => ui::Icon::Grid,
                     Button::Settings => ui::Icon::Settings,
@@ -1299,6 +1335,7 @@ pub(super) fn render(
                     &caption,
                     icon,
                     (matches!(button, Button::Grid) && p.grid)
+                        || (matches!(button, Button::Search) && search::is_open())
                         || (matches!(button, Button::Layer) && p.layer == model::Layer::Cave),
                     screen.mouse,
                 );
@@ -1306,6 +1343,9 @@ pub(super) fn render(
         }
     }
     draw_mob_filter(game, batch, size, screen.mouse);
+    if let Some(source) = &source {
+        search::render(game, batch, size, source, screen.mouse);
+    }
     ui::finish(
         game,
         batch,
@@ -1447,6 +1487,12 @@ pub(super) fn mouse(
     }
     *canceled = true;
     let size = [screen.rect[2], screen.rect[3]];
+    if let Some(hit) = search::mouse(size, screen.mouse, button, pressed) {
+        if let Some(area) = &hit {
+            look_at(area);
+        }
+        return true;
+    }
     if state(|s| s.mob_filter) && !crate::game::claim_borders_seed_view::active() {
         let r = mob_filter_rect(size);
         if contains(r, screen.mouse) {
@@ -1619,6 +1665,9 @@ pub(super) fn scroll(
     }
     *canceled = true;
     let size = [screen.rect[2], screen.rect[3]];
+    if search::scroll(size, screen.mouse, amount) {
+        return true;
+    }
     if state(|s| s.mob_filter) && contains(mob_filter_rect(size), screen.mouse) {
         if amount.is_finite() && amount != 0.0 {
             state(|s| {
@@ -1660,6 +1709,12 @@ pub(super) fn key(game: &Game<'_>, key: &str, canceled: &mut bool) -> bool {
         return false;
     }
     *canceled = true;
+    if let Some(hit) = search::key(key) {
+        if let Some(area) = &hit {
+            look_at(area);
+        }
+        return true;
+    }
     if key == "key.keyboard.escape" && state(|s| s.mob_filter) {
         state(|s| s.mob_filter = false);
         return true;

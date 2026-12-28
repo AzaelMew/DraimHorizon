@@ -91,6 +91,8 @@ pub use chat_preferences as claim_borders_chat_preferences;
 #[path = "../mixins/draimhorizon/claim_map.rs"]
 pub mod claim_map;
 pub use claim_map as claim_borders_map;
+#[path = "../mixins/draimhorizon/claim_search.rs"]
+pub mod claim_search;
 
 #[path = "../mixins/draimhorizon/inventory_sort.rs"]
 pub mod inventory_sort;

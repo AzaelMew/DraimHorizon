@@ -446,6 +446,15 @@ pub struct View {
     pub blocks_per_pixel: f32,
 }
 impl View {
+    pub fn fit(min: [f64; 2], max: [f64; 2]) -> Self {
+        let mut view = Self {
+            center: [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5],
+            blocks_per_pixel: (((max[0] - min[0]).max(max[1] - min[1]) + 32.0) / 110.0)
+                .clamp(0.25, 524288.0) as f32,
+        };
+        view.constrain();
+        view
+    }
     pub fn world(self, pixel: [f32; 2], size: f32) -> [f64; 2] {
         [
             self.center[0] + f64::from((pixel[0] - size * 0.5) * self.blocks_per_pixel),

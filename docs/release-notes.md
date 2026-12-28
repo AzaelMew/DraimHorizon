@@ -9,6 +9,7 @@
 - **New chat format.** `Name »  message` lines are player chat again, with heads, names and translation.
 - **Full messages with "In chat" notifications.** System messages and advancements wrap instead of being cut to one line; joins, leaves and deaths still show in the feed.
 - **Pats while invisible.** With "Show invisible entities" on, pats by invisible players show, your own included.
+- **Find a player's claims.** Both maps have a "Find player" button: type a name, pick an area, and the map jumps there with their land marked in gold. It searches the claims the mod already knows.
 - **`/th`.** Short for `/team home`.
 - **Block frame clicks.** Inventory editor (Ctrl+O) → Safety: a right click no longer rotates or fills an item frame when there is nothing to open through it. Off by default; Shift bypasses it.
 - **Through frames / Through signs stick.** These switches are saved at once instead of being undone when the editor closes without Save.

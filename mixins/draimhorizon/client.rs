@@ -3302,6 +3302,14 @@ pub(super) fn online_players(game: &mut Game<'_>) -> Vec<(u128, String)> {
     cached_online(game)
 }
 
+pub(super) fn own_name() -> Option<String> {
+    state(|c| {
+        c.tab_cache
+            .iter()
+            .find(|(uuid, _)| *uuid == c.own)
+            .map(|(_, name)| name.clone())
+    })
+}
 pub(super) fn claim_identity() -> String {
     state(|c| c.own_code.clone())
 }

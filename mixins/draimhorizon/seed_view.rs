@@ -1,6 +1,7 @@
 // Fullscreen seed atlas with dimension tabs, searchable icon filters and native item markers.
 use crate::game::{
-    Game, claim_borders as claims, claim_borders_map as map, claim_borders_map_view as terrain,
+    Game, claim_borders as claims, claim_borders_claim_search_view as search,
+    claim_borders_map as map, claim_borders_map_view as terrain,
     claim_borders_seed_found_view as found_view, claim_borders_seed_map as model,
     claim_borders_seed_poi as poi, claim_borders_seed_worker as worker,
     claim_borders_ui_view as ui,
@@ -71,6 +72,36 @@ fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
         .get_or_init(|| Mutex::new(State::default()))
         .lock()
         .unwrap_or_else(|e| e.into_inner()))
+}
+pub(super) fn close_filters() {
+    state(|s| {
+        s.filters = false;
+        s.search_focus = false;
+        s.drag = None;
+        s.poi_click = None;
+    });
+}
+pub(super) fn look_at(area: &crate::game::claim_borders_claim_search::Area) -> bool {
+    state(|s| {
+        if s.active
+            && let Some(world) = model::DIMENSIONS.iter().position(|d| *d == area.dimension)
+        {
+            s.selected = world;
+            s.preferences.dimension = world;
+            if s.preferences
+                .biome
+                .as_ref()
+                .is_some_and(|b| model::biome_dimension(b) != world)
+            {
+                s.preferences.biome = None;
+            }
+            s.views[world] = area.view();
+            s.drag = None;
+            s.group = None;
+            s.offset = 0;
+        }
+        s.active
+    })
 }
 pub(super) fn active() -> bool {
     state(|s| s.active)
@@ -199,6 +230,7 @@ enum Control {
     Settings,
     Close,
     Claims,
+    Search,
 }
 fn language() -> Language {
     crate::game::claim_borders_chat_view::current_language()
@@ -240,6 +272,11 @@ fn controls(size: [f32; 2]) -> Vec<(Control, [f32; 4], &'static str)> {
             Control::Claims,
             [8.0, 162.0, 24.0, 24.0],
             lang.text("Приваты", "Claims"),
+        ),
+        (
+            Control::Search,
+            [8.0, 176.0, 24.0, 24.0],
+            lang.text("Найти игрока", "Find player"),
         ),
         (
             Control::Settings,
@@ -816,6 +853,7 @@ pub(super) fn render(
                 0x9cb0bf,
             );
         }
+        search::highlight(game, batch, &source, dim, view, r);
         terrain::map_marks(game, batch, &source, dim, view, r, p, true, aspect);
         terrain::map_frame(game, batch, r, view, aspect, false);
         ui::fill(game, batch, [0.0, 0.0, s.size[0], r[1]], 0xf0151e27);
@@ -846,6 +884,7 @@ pub(super) fn render(
                         Control::Center => ui::Icon::Locate,
                         Control::Filters => ui::Icon::Layers,
                         Control::Claims => ui::Icon::Shield,
+                        Control::Search => ui::Icon::Search,
                         Control::Settings => ui::Icon::Settings,
                         _ => ui::Icon::Close,
                     };
@@ -868,6 +907,7 @@ pub(super) fn render(
                         &caption,
                         icon,
                         matches!(control, Control::Filters) && s.filters
+                            || matches!(control, Control::Search) && search::is_open()
                             || matches!(control, Control::Claims) && s.preferences.claims,
                         screen.mouse,
                     );
@@ -938,6 +978,7 @@ pub(super) fn render(
         if s.filters {
             filters(game, batch, s, screen.mouse);
         }
+        search::render(game, batch, s.size, &source, screen.mouse);
         ui::finish(game, batch, start, "seed-map", dim);
     });
     true
@@ -1036,7 +1077,9 @@ fn act(game: &Game<'_>, control: Control) {
             s.right_click = None;
             save(game, s);
         }),
+        Control::Search => terrain::toggle_search(),
         Control::Filters => state(|s| {
+            search::reset();
             s.filters = !s.filters;
             s.search_focus = false;
             s.drag = None;

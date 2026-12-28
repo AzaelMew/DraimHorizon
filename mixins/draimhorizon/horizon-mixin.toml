@@ -686,6 +686,18 @@ bindings = [
 ]
 
 [[module]]
+id = "claim-search"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_claim_search"
+source = "claim_search.rs"
+
+[[module]]
+id = "claim-search-view"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_claim_search_view"
+source = "claim_search_view.rs"
+
+[[module]]
 id = "claim-map"
 file = "crates/horizon-client/src/game.rs"
 name = "claim_borders_map"

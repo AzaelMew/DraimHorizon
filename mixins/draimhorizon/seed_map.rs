@@ -932,7 +932,7 @@ mod tests {
             for height in [180.0, 240.0, 360.0, 540.0] {
                 let size = [width, height];
                 let map = map_rect(size);
-                for i in 0..8 {
+                for i in 0..10 {
                     let r = tool_rect(size, i);
                     assert!(r[0] >= map[0] && r[1] >= map[1]);
                     assert!(r[0] + r[2] <= width && r[1] + r[3] <= map[1] + map[3]);
