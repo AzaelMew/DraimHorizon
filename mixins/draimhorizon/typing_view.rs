@@ -1,5 +1,5 @@
 use crate::game::{
-    Game, claim_borders_client as client, claim_borders_komitools::Switch,
+    Game, baritone, claim_borders_client as client, claim_borders_komitools::Switch,
     claim_borders_komitools_view as komi, claim_borders_overlay as overlay,
     claim_borders_typing::*, claim_borders_ui_view as ui,
 };
@@ -16,6 +16,7 @@ const EXPIRE: Duration = Duration::from_secs(5);
 const MAX_BUBBLES: usize = 16;
 #[derive(Default)]
 struct State {
+    draft: Draft,
     sent: Option<(String, Instant)>,
     bubbles: HashMap<u128, (String, String, Instant)>,
 }
@@ -50,7 +51,13 @@ pub(super) fn tick(game: &mut Game<'_>) {
     let draft = (game.screen == crate::game::Screen::Chat)
         .then(|| game.ui.chat_screen.as_ref().map(|s| s.input.value.clone()))
         .flatten()
-        .and_then(|d| shareable(&d));
+        .unwrap_or_default();
+    let prefix = if !draft.is_empty() && baritone::enabled(game) {
+        baritone::chat_prefix(game)
+    } else {
+        Some(String::new())
+    };
+    let draft = prefix.and_then(|prefix| state(|s| s.draft.share(&draft, &prefix)));
     let Some(text) = draft else {
         stop(game);
         return;

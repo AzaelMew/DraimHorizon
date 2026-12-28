@@ -22,7 +22,7 @@
   - Reconnect every minute, with no attempt limit. It also retries version refusals, never bans, whitelists or account problems. Windows opened in the first 20 seconds after such a rejoin are closed.
   - Container peek: what a chest, barrel, shulker box or ender chest held when you last opened it, shown beside the crosshair. Kept in memory only.
   - Chest ESP with a 16–128 block radius, and a crystal and respawn anchor aura with speed and aggression settings. Both ask for the Experiments consent, can have a key and can violate server rules.
-  - Typing bubbles: friends see your chat text before you send it. Sharing is off by default, commands are never shared, and only pinned friends on the relay receive it.
+  - Typing bubbles: friends see your chat text before you send it. Sharing is off by default and only pinned friends on the relay receive it. Commands are never shared: `/` lines, Baritone lines (`#` or your own prefix) and lines like `.friend` or `!home`. A line that was a command stays private until the box is empty, so deleting the `/` does not reveal the rest.
   - Elytra without cape: wings use the resource pack's texture instead of the player's cape.
 - Death events keep the weapon when the message names one: `Alex ← Steve [Excalibur]`.
 - Background price requests no longer leave a "run this command?" window open when the server has not sent its command list yet.

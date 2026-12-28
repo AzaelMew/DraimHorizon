@@ -6696,8 +6696,8 @@ impl Menu {
                     Switch::ShareTyping,
                     l.text("Показывать, что я пишу", "Share my typing"),
                     l.text(
-                        "Друзья видят текст до отправки, кроме команд",
-                        "Friends see your text before you send it, except commands",
+                        "Друзья видят текст до отправки, но не команды (/, #)",
+                        "Friends see your text before you send it, never commands (/, #)",
                     ),
                 ),
                 switch(

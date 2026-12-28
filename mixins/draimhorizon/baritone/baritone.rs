@@ -1190,6 +1190,10 @@ fn publish(b: &mut Baritone, game: &Game<'_>) {
     horizon_client::gizmos::baritone_lines::set(out.depth, out.top);
 }
 
+pub fn chat_prefix(game: &mut Game<'_>) -> Option<String> {
+    with(game, |b, _| b.core.settings.text("prefix"))
+}
+
 /// A line typed in chat: true when it was a Baritone command, so the server never sees it.
 pub fn chat(game: &mut Game<'_>, message: &str) -> bool {
     with(game, |b, game| {
