@@ -58,18 +58,29 @@ fn container(game: &Game<'_>, pos: [i32; 3]) -> bool {
     ) || name.ends_with("_shulker_box")
         || &**name == "minecraft:shulker_box"
 }
+fn handles_click(game: &Game<'_>) -> bool {
+    game.native_on(claims::ID)
+        && !game.keys.contains(&KeyCode::ShiftLeft)
+        && !game.keys.contains(&KeyCode::ShiftRight)
+        && game.guest_use.is_none()
+        && game.lan_acting.is_none()
+        && game.using.is_none()
+        && !game.spectator()
+}
+fn frame_blocked(game: &Game<'_>) -> bool {
+    let [_, _, guard] = inventory::interactions(game);
+    guard
+        && handles_click(game)
+        && game
+            .pick_entity_hit()
+            .flatten()
+            .is_some_and(|id| game.item_frames.iter().any(|f| f.id as i32 == id))
+}
 fn target(game: &Game<'_>) -> Option<Hit> {
-    if !game.native_on(claims::ID)
-        || game.keys.contains(&KeyCode::ShiftLeft)
-        || game.keys.contains(&KeyCode::ShiftRight)
-        || game.guest_use.is_some()
-        || game.lan_acting.is_some()
-        || game.using.is_some()
-        || game.spectator()
-    {
+    if !handles_click(game) {
         return None;
     }
-    let [frames, signs] = inventory::interactions(game);
+    let [frames, signs, _] = inventory::interactions(game);
     let original = game.pick_unfiltered()?;
     let (eye, dir) = game.aim()?;
     let support = if let Some(entity) = game.pick_entity_hit() {
@@ -144,6 +155,10 @@ pub(crate) fn remote(
         return;
     }
     let Some(hit) = target(game) else {
+        if frame_blocked(game) {
+            *swing = false;
+            *canceled = true;
+        }
         return;
     };
     let saved = game.forced_hit.replace(hit);
@@ -157,7 +172,9 @@ pub(crate) fn local(game: &mut Game<'_>) -> Option<horizon_client::Result<Option
     if game.remote.is_some() {
         return None;
     }
-    let hit = target(game)?;
+    let Some(hit) = target(game) else {
+        return frame_blocked(game).then_some(Ok(None));
+    };
     Some(
         game.with_hand(Hand::Main, |g| g.use_hand(Some(&hit)))
             .map(|used| used.then_some(Hand::Main)),

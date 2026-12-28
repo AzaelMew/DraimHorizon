@@ -55,6 +55,7 @@ enum Button {
     Cancel,
     Done,
     Frames,
+    FrameGuard,
     Signs,
     Virtual,
     Collapse,
@@ -167,9 +168,15 @@ fn load_settings(game: &Game<'_>) {
         s.loaded = true;
     });
 }
-pub(super) fn interactions(game: &Game<'_>) -> [bool; 2] {
+pub(super) fn interactions(game: &Game<'_>) -> [bool; 3] {
     load_settings(game);
-    state(|s| [s.preferences.frames, s.preferences.signs])
+    state(|s| {
+        [
+            s.preferences.frames,
+            s.preferences.signs,
+            s.preferences.frame_guard,
+        ]
+    })
 }
 /// The remote OpenScreen hook supplies physical provenance before use_target is consumed.
 pub(crate) fn entity_use(menu: &str) {
@@ -609,8 +616,9 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                     (if language()==Language::Russian{format!("Снять исключения ({})",p.ignored.len())}else{format!("Clear exclusions ({})",p.ignored.len())},Button::Clear,t("Вернуть все слоты выбранной области. Хотбар всегда защищён.", "Restore all slots of the selected area. The hotbar is always protected.").into()),
                     (t("Сбросить область", "Reset area").into(),Button::Default,t("Вернуть стандартную раскладку выбранной области.", "Restore the default layout of the selected area.").into()),
                     (t("Сохранить как шаблон", "Save as template").into(),Button::SaveDefault,t("Настройки кнопок и порядка для новых контейнеров. Исключения не копируются.", "Button and order settings for new containers. Exclusions are not copied.").into()),
-                    (if language()==Language::Russian{format!("Сквозь рамки: {}",on(s.preferences.frames))}else{format!("Through frames: {}",on(s.preferences.frames))},Button::Frames,t("Открывать хранилище под обычной / светящейся рамкой. Shift сохраняет обычное действие.", "Open storage behind a normal / glow item frame. Shift keeps the normal action.").into()),
-                    (if language()==Language::Russian{format!("Сквозь таблички: {}",on(s.preferences.signs))}else{format!("Through signs: {}",on(s.preferences.signs))},Button::Signs,t("Открывать хранилище, на котором закреплена табличка. Shift для редактирования.", "Open storage that has a sign attached. Shift to edit the sign.").into()),
+                    (if language()==Language::Russian{format!("Сквозь рамки: {}",on(s.preferences.frames))}else{format!("Through frames: {}",on(s.preferences.frames))},Button::Frames,t("Открывать хранилище под обычной / светящейся рамкой. Shift сохраняет обычное действие. Сохраняется сразу.", "Open storage behind a normal / glow item frame. Shift keeps the normal action. Saved at once.").into()),
+                    (if language()==Language::Russian{format!("Блокировать клик по рамкам: {}",on(s.preferences.frame_guard))}else{format!("Block frame clicks: {}",on(s.preferences.frame_guard))},Button::FrameGuard,t("Если сквозь рамку нечего открыть, правый клик не повернёт и не вставит предмет. Shift сохраняет обычное действие. Сохраняется сразу.", "When nothing opens through the frame, a right click does not rotate or insert an item. Shift keeps the normal action. Saved at once.").into()),
+                    (if language()==Language::Russian{format!("Сквозь таблички: {}",on(s.preferences.signs))}else{format!("Through signs: {}",on(s.preferences.signs))},Button::Signs,t("Открывать хранилище, на котором закреплена табличка. Shift для редактирования. Сохраняется сразу.", "Open storage that has a sign attached. Shift to edit the sign. Saved at once.").into()),
                     (if language()==Language::Russian{format!("Это меню: {}",if l.trusted{"разрешено"}else{"защищено"})}else{format!("This menu: {}",if l.trusted{"allowed"}else{"protected"})},Button::Virtual,t("Для виртуального меню сервера разрешай клики только если это хранилище. Магазины и обмены защищены.", "For a virtual server menu, allow clicks only if it is storage. Shops and trades are protected.").into()),
                     (t("Отменить изменения", "Undo changes").into(),Button::Undo,t("Вернуть все настройки на момент открытия редактора.", "Restore all settings to when the editor was opened.").into()),
                     (t("Отмена [Esc]", "Cancel [Esc]").into(),Button::Cancel,t("Закрыть без сохранения.", "Close without saving.").into()),
@@ -637,7 +645,11 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         ),
                         _ => matches!(
                             action,
-                            Button::Frames | Button::Signs | Button::Virtual | Button::Undo
+                            Button::Frames
+                                | Button::FrameGuard
+                                | Button::Signs
+                                | Button::Virtual
+                                | Button::Undo
                         ),
                     })
                     .collect();
@@ -777,6 +789,30 @@ fn edit(s: &mut State) {
         rect: [0.0; 4],
     });
 }
+fn save_settings(
+    game: &Game<'_>,
+    writable: bool,
+    preferences: &Preferences,
+) -> Result<(), SettingsError> {
+    if !writable {
+        return Err(SettingsError::NotWritable);
+    }
+    let dir = game.native_data_dir(claims::SETTINGS_ID);
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| {
+            let temp = dir.join("inventory_tools.tmp");
+            std::fs::write(&temp, preferences.encode())?;
+            std::fs::rename(temp, dir.join("inventory_tools"))
+        })
+        .map_err(SettingsError::Save)
+}
+fn switch_saved(game: &Game<'_>, s: &mut State, field: fn(&mut Preferences) -> &mut bool) {
+    let Some(editor) = s.editor.as_mut() else {
+        return;
+    };
+    s.preferences.switch_saved(&mut editor.before, field);
+    s.error = save_settings(game, s.writable, &editor.before).err();
+}
 fn operate(game: &Game<'_>, s: &mut State, l: &Layout, action: Button, right: bool) {
     if let Button::Run(storage, op) = action {
         if s.run.is_some() || s.request.is_some() {
@@ -846,8 +882,9 @@ fn operate(game: &Game<'_>, s: &mut State, l: &Layout, action: Button, right: bo
             s.preferences.defaults = p.clone();
             s.preferences.defaults.ignored.clear();
         }
-        Button::Frames => s.preferences.frames = !s.preferences.frames,
-        Button::Signs => s.preferences.signs = !s.preferences.signs,
+        Button::Frames => switch_saved(game, s, |p| &mut p.frames),
+        Button::FrameGuard => switch_saved(game, s, |p| &mut p.frame_guard),
+        Button::Signs => switch_saved(game, s, |p| &mut p.signs),
         Button::Virtual => {
             if !l.trusted {
                 s.preferences.virtual_menus.insert(l.virtual_key.clone());
@@ -861,22 +898,9 @@ fn operate(game: &Game<'_>, s: &mut State, l: &Layout, action: Button, right: bo
             s.editor = None;
         }
         Button::Done => {
-            if s.writable {
-                let dir = game.native_data_dir(claims::SETTINGS_ID);
-                let saved = std::fs::create_dir_all(&dir).and_then(|()| {
-                    let temp = dir.join("inventory_tools.tmp");
-                    std::fs::write(&temp, s.preferences.encode())?;
-                    std::fs::rename(temp, dir.join("inventory_tools"))
-                });
-                match saved {
-                    Ok(()) => {
-                        s.editor = None;
-                        s.error = None;
-                    }
-                    Err(e) => s.error = Some(SettingsError::Save(e)),
-                }
-            } else {
-                s.error = Some(SettingsError::NotWritable);
+            s.error = save_settings(game, s.writable, &s.preferences).err();
+            if s.error.is_none() {
+                s.editor = None;
             }
         }
         Button::Collapse => s.editor.as_mut().unwrap().collapsed = !collapsed,

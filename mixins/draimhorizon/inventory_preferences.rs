@@ -56,6 +56,7 @@ impl Policy {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preferences {
     pub frames: bool,
+    pub frame_guard: bool,
     pub signs: bool,
     pub defaults: Policy,
     pub policies: BTreeMap<String, Policy>,
@@ -66,6 +67,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             frames: true,
+            frame_guard: false,
             signs: true,
             defaults: Policy::default(),
             policies: BTreeMap::new(),
@@ -74,6 +76,11 @@ impl Default for Preferences {
     }
 }
 impl Preferences {
+    pub fn switch_saved(&mut self, saved: &mut Self, field: fn(&mut Self) -> &mut bool) {
+        let on = !*field(self);
+        *field(self) = on;
+        *field(saved) = on;
+    }
     pub fn policy(&self, key: &str) -> Policy {
         self.policies.get(key).cloned().unwrap_or_else(|| {
             // A default button layout/order must not silently lock another container's items.
@@ -84,7 +91,7 @@ impl Preferences {
     }
     pub fn encode(&self) -> String {
         let policies: BTreeMap<_, _> = self.policies.iter().map(|(k, p)| (k, p.encode())).collect();
-        json!({"schema":1,"frames":self.frames,"signs":self.signs,"defaults":self.defaults.encode(),
+        json!({"schema":1,"frames":self.frames,"frame_guard":self.frame_guard,"signs":self.signs,"defaults":self.defaults.encode(),
             "policies":policies,"virtual_menus":self.virtual_menus})
         .to_string()
     }
@@ -98,6 +105,7 @@ impl Preferences {
         }
         let mut p = Self {
             frames: v["frames"].as_bool().unwrap_or(true),
+            frame_guard: v["frame_guard"].as_bool().unwrap_or(false),
             signs: v["signs"].as_bool().unwrap_or(true),
             ..Self::default()
         };
@@ -181,6 +189,26 @@ mod tests {
         assert!(decoded.policy("chest").ignored.is_empty());
         assert!(decoded.policy("chest").columns);
         assert!(decoded.virtual_menus.contains("custom bag"));
+    }
+    #[test]
+    fn interaction_switches_survive_cancelling_the_editor() {
+        let fields: [fn(&mut Preferences) -> &mut bool; 3] =
+            [|p| &mut p.frames, |p| &mut p.frame_guard, |p| &mut p.signs];
+        for field in fields {
+            let mut saved = Preferences::default();
+            let initial = *field(&mut saved);
+            let mut draft = saved.clone();
+            draft.defaults.columns = true;
+            for expected in [!initial, initial] {
+                draft.switch_saved(&mut saved, field);
+                let mut reopened = Preferences::decode(&saved.encode()).unwrap();
+                assert_eq!(*field(&mut draft), expected);
+                assert_eq!(*field(&mut reopened), expected);
+                assert!(!reopened.defaults.columns);
+            }
+        }
+        let old = Preferences::decode(r#"{"schema":1,"frames":false}"#).unwrap();
+        assert!(!old.frames && !old.frame_guard && old.signs);
     }
     #[test]
     fn malformed_and_future_settings_are_not_silently_replaced() {
