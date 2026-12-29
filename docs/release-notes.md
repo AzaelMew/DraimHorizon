@@ -1,3 +1,4 @@
+- **Pats show on Horizon.** You now see other players' arms move when they pat, and your own in third person. Before, only Sunrise showed it.
 - **Villager auto-trade is back.** Shift-click an offer in the trading window to repeat the trade until the price or the stock runs out.
 - **Abandoned Camps on the Seed Map.** All camp variants are one entry in the structure filter.
 - **Cave biomes on the Seed Map.** Choosing Ice Caves (new in 26.4, Horizon only), Lush, Dripstone or Sulfur Caves or Deep Dark draws the map underground, where they are.

@@ -1,5 +1,5 @@
 //! Third-person pat arms. The game thread publishes one pose per animated player entity each
-//! frame; the model pass (a helper in horizon_client_lib) blends the patting arm towards it.
+//! frame; the mod's `set_player_pose` listener blends the patting arm towards it.
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -54,6 +54,28 @@ pub fn pose_for(entity: u32, join: u64) -> Option<Arm> {
     select(&arms, Model { entity, join })
 }
 
+pub fn player_arm(arms: &[Arm], local: bool, entity: u32) -> Option<Arm> {
+    arms.iter()
+        .find(|a| (a.model.join == 0) == local && (local || a.model.entity == entity))
+        .copied()
+}
+
+pub fn arm_of(local: bool, entity: u32) -> Option<Arm> {
+    if !ANY.load(Ordering::Acquire) {
+        return None;
+    }
+    let arms = ARMS.lock().unwrap_or_else(|e| e.into_inner());
+    player_arm(&arms, local, entity)
+}
+
+pub fn blend(from: [f32; 3], arm: Arm) -> [f32; 3] {
+    let mirror = if arm.left == Some(true) { -1.0 } else { 1.0 };
+    let [x, y, z] = arm.rotation;
+    let goal = [x, y * mirror, z * mirror];
+    let weight = arm.weight.clamp(0.0, 1.0);
+    std::array::from_fn(|i| from[i] + (goal[i] - from[i]) * weight)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,5 +124,39 @@ mod tests {
             ),
             None
         );
+    }
+
+    #[test]
+    fn a_player_is_told_apart_from_the_own_model_and_other_ids() {
+        let own = arm(0, -2.0);
+        let other = Arm {
+            model: Model {
+                entity: 9,
+                join: 73,
+            },
+            ..arm(73, -1.0)
+        };
+        for arms in [[own, other], [other, own]] {
+            assert_eq!(player_arm(&arms, true, 512), Some(own));
+            assert_eq!(player_arm(&arms, false, 9), Some(other));
+            assert_eq!(player_arm(&arms, false, 0), None);
+        }
+        assert_eq!(player_arm(&[other], true, 9), None);
+    }
+
+    #[test]
+    fn the_arm_moves_from_the_game_pose_to_the_pat_and_mirrors_for_the_left() {
+        let pat = |weight, left| Arm {
+            left: Some(left),
+            weight,
+            rotation: [-2.0, 0.5, 0.2],
+            ..arm(1, 0.0)
+        };
+        let near = |a: [f32; 3], b: [f32; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-6);
+        let walking = [0.4, 0.1, 0.0];
+        assert!(near(blend(walking, pat(0.0, false)), walking));
+        assert!(near(blend(walking, pat(1.0, false)), [-2.0, 0.5, 0.2]));
+        assert!(near(blend(walking, pat(1.0, true)), [-2.0, -0.5, -0.2]));
+        assert!(near(blend(walking, pat(0.5, false)), [-0.8, 0.3, 0.1]));
     }
 }

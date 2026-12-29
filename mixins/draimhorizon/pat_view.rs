@@ -177,7 +177,7 @@ fn arm(model: &horizon_client::mobs::Mob, left: Option<bool>, p: pat::Pose) -> p
             entity: model.id,
             join: model.join.get(),
         },
-        left,
+        left: Some(left.unwrap_or_else(|| model.main_arm_left())),
         weight: a.weight,
         rotation: a.rotation,
     }

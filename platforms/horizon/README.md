@@ -25,10 +25,9 @@ The relay's key-exchange crates live in the mod crate
 copy the game's lock next to a copy of the project without its `horizon-mod-api` dependency and run
 `cargo metadata`. Check with `horizon-launcher native-build --version <Nightly> --server-output <new folder> <project>`.
 
-## Not ported yet
+## Patting arm
 
-- `pat-arm`: the third-person patting arm. `mobs::anim::setup` is a lower-crate function the SDK does not make
-  replaceable; Horizon's own `BodyPose` hook (`horizon_hooks::players`) is the intended route.
+The third-person patting arm uses the public `set_player_pose` hook (`smod/lib.rs`, `overlay/crate/pat.rs`), so it needs a Nightly that has it (`fbf1ec3` or later).
 
 ## Map images
 

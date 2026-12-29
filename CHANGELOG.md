@@ -1,5 +1,9 @@
 # История версий
 
+## 0.52.1
+
+- Horizon: pats move the arm on player bodies, on other players and on your own in third person. The `.hmod` package had left this out, so a pat there showed only your first-person hand and the "patted you" line. It uses the client's own `set_player_pose` hook, which the Nightly `fbf1ec3` has.
+
 ## 0.52.0
 
 - Villager auto-trade is back: Shift-click an offer in a villager's or wandering trader's window to repeat the trade until the price runs out, the offer sells out or the window closes. It was removed in 0.49.0 with the trading panel, which it does not need.

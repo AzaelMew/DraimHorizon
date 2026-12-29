@@ -1,8 +1,9 @@
 // Mod crate template: tools/sunrise.py smod appends `pub mod <name>;` for overlay/crate/*.rs.
 // Mod crate: runs in the game process. Game-side modules may call it as `mod_draimhorizon::...`.
 use mod_api::{
-    self, ClientHost, Hooks, RegisterClientCommandsEvent, Registrar,
+    self, ClientHost, Hooks, HumanoidPart, RegisterClientCommandsEvent, Registrar,
     RegistrationContext, RenderHandEvent, ScreenCharTypedPreEvent, ScreenRenderPostEvent,
+    SetPlayerPoseEvent,
 };
 
 // The relay's key-exchange crates, for the game-side relay module (the prebuilt game does not link them).
@@ -37,6 +38,22 @@ impl Hooks for Mod {
     }
     fn render_hand(&self, _: &dyn ClientHost, _: &mut RenderHandEvent<'_, '_>) -> mod_api::Flow {
         mod_api::Flow::Continue
+    }
+    fn set_player_pose(&self, _: &dyn ClientHost, event: &mut SetPlayerPoseEvent<'_>) {
+        let Some(arm) = pat::arm_of(event.who.local, event.player.id) else {
+            return;
+        };
+        let part = if arm.left == Some(true) {
+            HumanoidPart::LeftArm
+        } else {
+            HumanoidPart::RightArm
+        };
+        let Some(mut pose) = event.pose.get(part) else {
+            return;
+        };
+        [pose.x_rot, pose.y_rot, pose.z_rot] =
+            pat::blend([pose.x_rot, pose.y_rot, pose.z_rot], arm);
+        let _ = event.pose.set(part, pose);
     }
 }
 
