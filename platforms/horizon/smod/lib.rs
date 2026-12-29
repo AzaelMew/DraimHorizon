@@ -9,6 +9,7 @@ use mod_api::{
 pub use chacha20poly1305;
 pub use curve25519_dalek;
 pub use hkdf;
+pub use sha1;
 pub use sha2;
 
 #[derive(Default)]

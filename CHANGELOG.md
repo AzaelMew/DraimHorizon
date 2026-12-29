@@ -1,5 +1,13 @@
 # История версий
 
+## 0.49.1
+
+- The Horizon package targets the official Nightly `fbf1ec3` (29 December 2026, Minecraft Java 26.4.1). It is built for that Nightly only. The Sunrise package stays on the Dev build `ba1f24e`, Java 26.3.
+- Horizon: reconnecting uses the client's new connection handling. The retry after ordinary kicks and KomiTools' "reconnect every minute" keep their rules, including no retry after bans, whitelist refusals and invalid sessions.
+- Horizon: "Elytra without cape" follows the client's current wing drawing, so bent bodies, hidden wing layers and tints from other mods apply to it.
+- Horizon: the Seed Map forecast is labelled Java 26.4.1, whose structure data it reads.
+- The package check refuses a package whose game version differs from the SDK's.
+
 ## 0.49.0
 
 - Trading is removed: the Trading tab and its settings, the trading workspace (B), the custom auction and market screens (F8), price requests and scans, the balance and price overlay, the hints over server menus, villager auto-trade, the Trade button in Friends, the `/trade` request cards and the `/shop` alias. The server's own `/ah`, `/market` and `/trade` work as without the mod.

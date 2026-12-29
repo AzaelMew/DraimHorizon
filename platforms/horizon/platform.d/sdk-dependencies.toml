@@ -1,0 +1,4 @@
+[smod.dependencies]
+webpki-roots = '"=1.0.12"'
+rustls-pki-types = '{ version = "=1.16.0", features = ["web"] }'
+zeroize = '"=1.9.2"'

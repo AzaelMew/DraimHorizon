@@ -1,0 +1,4 @@
+[[rewrite]]
+pattern = '\bJava 26\.3\b'
+replace = 'Java 26.4.1'
+files = ["seed_view.rs"]

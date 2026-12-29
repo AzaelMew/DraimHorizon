@@ -1,6 +1,6 @@
 [mod]
 id = "draimhorizon"
-version = "0.49.0"
+version = "0.49.1"
 priority = 100
 
 [[module]]
@@ -54,7 +54,7 @@ bindings = [
 
 # Client chat and world gizmo adapters target exact source, not just stable hooks.
 [compatibility]
-horizon_revision = "f1bb66f353cf67f2aa4665293fc75c8d91186fc7"
+horizon_revision = "fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6"
 
 [[module]]
 id = "runtime"

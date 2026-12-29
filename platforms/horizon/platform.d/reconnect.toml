@@ -1,0 +1,14 @@
+[[module]]
+id = "reconnect-watch"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_reconnect_watch"
+source = "reconnect_watch.rs"
+
+[injection.reconnect-after-disconnect]
+target = "horizon_client::game::world_session::Game<'_>::reconnect_when_due"
+kind = "HEAD"
+cancellable = false
+helper = "reconnect_watch_hook.rs"
+bindings = [
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]

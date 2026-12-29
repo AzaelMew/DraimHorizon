@@ -508,7 +508,7 @@ def import_traits(out, modules, injections, traits):
 
 SMOD_ID = "draimhorizon"
 SMOD_DESCRIPTION = "Friends, map, chat, waypoints. J: menu, M: map, X: waypoint. /horizonmenu"
-SMOD_GAME = "26.3"  # compatibility.json has no game field; override with sunrise.game when added
+SMOD_GAME = {"horizon": "26.4.1", "sunrise": "26.3"}[S]
 SMOD_CRATE = "mod-draimhorizon"
 RELAY = "claim_borders_relay_client"
 RELAY_PATH = f"crate::game::{RELAY}"
@@ -533,9 +533,6 @@ license = "MIT"
 
 [dependencies]
 {S}-mod-api = {{ path = ".{S}/sdk/api/crates/{S}-mod-api" }}
-webpki-roots = "=1.0.10"
-rustls-pki-types = {{ version = "=1.15.1", features = ["web"] }}
-zeroize = "=1.9.1"
 """
 # Horizon's prebuilt game does not link the relay's key-exchange crates, so the mod crate carries them
 # (exact versions, as relay_client pins them) and the game-side relay module reaches them through it.
@@ -545,9 +542,24 @@ HORIZON_CRYPTO = (
     ("curve25519-dalek", '{ version = "=4.1.3", default-features = false, features = ["rand_core"] }'),
     ("chacha20poly1305", '"=0.10.1"'),
     ("hkdf", '"=0.12.4"'),
+    ("sha1", '"=0.10.7"'),
     ("sha2", '"=0.10.9"'),
 )
-CRYPTO_PATH = re.compile(r"(?<![\w:])(curve25519_dalek|chacha20poly1305|hkdf|sha2)::")
+
+
+def mod_dependencies():
+    dependencies = {
+        "webpki-roots": '"=1.0.10"',
+        "rustls-pki-types": '{ version = "=1.15.1", features = ["web"] }',
+        "zeroize": '"=1.9.1"',
+    }
+    if S == "horizon":
+        dependencies.update(HORIZON_CRYPTO)
+    dependencies.update(load_platform().get("smod", {}).get("dependencies", {}))
+    return "".join(f"{name} = {spec}\n" for name, spec in dependencies.items())
+
+
+CRYPTO_PATH = re.compile(r"(?<![\w:])(curve25519_dalek|chacha20poly1305|hkdf|sha1|sha2)::")
 INLINE_DECL = re.compile(r"^(?P<pub>pub\s+)?mod\s+(?P<name>\w+);[ \t]*$", re.M)
 
 
@@ -678,10 +690,8 @@ def command_smod(args):
     ))
     (out / MANIFEST).write_text(smod_manifest(bundle, compat, injections, modules), encoding="utf-8")
     cargo = SMOD_CARGO.replace("{version}", bundle["mod"]["version"])
-    if S == "horizon":
-        cargo += "".join(f"{name} = {spec}\n" for name, spec in HORIZON_CRYPTO)
     # Registry crates the platform's moved modules use, pinned as the game's lock pins them.
-    cargo += "".join(f"{name} = {spec}\n" for name, spec in load_platform().get("smod", {}).get("dependencies", {}).items())
+    cargo += mod_dependencies()
     (out / "Cargo.toml").write_text(cargo, encoding="utf-8")
     lock = (PLATFORM / "smod" / "Cargo.lock").read_text(encoding="utf-8")
     lock = re.sub(r'name = "mod-draim-probe"\nversion = "[^"]*"', f'name = "{SMOD_CRATE}"\nversion = "{bundle["mod"]["version"]}"', lock)
@@ -803,6 +813,11 @@ def command_smod_check(args):
     native = manifest.get("native", {})
     if native.get(S) != compat["revision"] or native.get("mixins") != compat["mixins_revision"]:
         problems.append("the package pins differ from compatibility.json")
+    metadata = sdk / "sdk.json"
+    if metadata.is_file():
+        game = json.loads(metadata.read_text(encoding="utf-8"))["build"].get("game")
+        if game and native.get("game") != game:
+            problems.append(f"the package targets game {native.get('game')}, the SDK is for {game}")
     if problems:
         raise SystemExit("\n".join(problems))
     if tool.is_file():
@@ -943,6 +958,19 @@ def flatten_paths(root):
 LOCAL_INCLUDE = re.compile(r'^[ \t]*include!\("(?P<file>[^"]+\.rs)"\);[ \t]*$', re.M)
 
 
+EXAMPLE_BIN = re.compile(r'^\[\[bin\]\]\n(?:[^\[\n].*\n)*?path = "[^"]*/examples/[^"]*"\n(?:[^\[\n].*\n)*', re.M)
+
+
+def drop_example_bins(root):
+    manifest = root / "crates" / f"{CLIENT}-lib" / "Cargo.toml"
+    if not manifest.is_file():
+        return 0
+    text, count = EXAMPLE_BIN.subn("", manifest.read_text(encoding="utf-8"))
+    if count:
+        manifest.write_text(text, encoding="utf-8")
+    return count
+
+
 def inline_local_includes(root):
     """`include!("file.rs")` is invisible to the mixin tool; paste the file where it is included."""
     src = root / CLIENT_SRC
@@ -1064,6 +1092,7 @@ def command_stage(args):
     if S == "sunrise":
         strip_parity_fixture_attributes(indexed)
     print("linked/dropped #[path] modules: %d/%d" % flatten_paths(indexed), file=sys.stderr)
+    print(f"dropped {drop_example_bins(indexed)} example binaries", file=sys.stderr)
     command_generate(argparse.Namespace(sunrise=indexed, stage=True))
     # The launcher names the mod-render crate by its package; in source it is the `mod_render` library.
     for path in (OUT / "mods").rglob("*"):
@@ -1123,6 +1152,8 @@ LAUNCHER_ACCESS = [
 if S == "horizon":
     # The Horizon terrain bridge still reads the engine minimap.
     LAUNCHER_ACCESS += [
+        ("crates/horizon-client/src/game/blocks/maps/mod.rs", r"^fn packed_rgba\(", "pub(crate) fn packed_rgba(",
+         "the SDK lists the map color helper used by map_art_view.rs"),
         ("crates/horizon-client-render/src/minimap.rs", r"^    tiles: FxHashMap", "    pub tiles: FxHashMap",
          "the launcher's internals expose Minimap::tiles to terrain_bridge.rs"),
         ("crates/horizon-client-render/src/minimap.rs", r"^struct Tile \{", "pub struct Tile {", "...and its Tile type"),
@@ -1150,9 +1181,7 @@ def add_mod_crate(modded, bundle, compat):
     (crate / "Cargo.toml").write_text(
         f'[package]\nname = "mod-draimhorizon"\nversion = "{version}"\nedition = "2024"\npublish = false\n\n'
         '[dependencies]\nmod_api = { package = "' + f'{S}-mod-api", path = "../{S}-mod-api" }}\n'
-        'webpki-roots = "1"\nrustls-pki-types = { version = "1", features = ["web"] }\nzeroize = "1"\n'
-        + ("".join(f"{name} = {spec}\n" for name, spec in HORIZON_CRYPTO) if S == "horizon" else "")
-        + "".join(f"{name} = {spec}\n" for name, spec in load_platform().get("smod", {}).get("dependencies", {}).items()),
+        + mod_dependencies(),
         encoding="utf-8")
     files = sorted((bundle / "crate").glob("*.rs"))
     lib = (PLATFORM / "smod" / "lib.rs").read_text(encoding="utf-8") + "".join(f"pub mod {f.stem};\n" for f in files)

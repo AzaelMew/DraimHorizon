@@ -1,0 +1,21 @@
+[[rewrite]]
+pattern = '(?m)^([ \t]*)view_formats: &\[\],'
+replace = '\1view_formats: &[],\n\1texture_binding_view_dimension: None,'
+files = ["ghost_render.rs"]
+
+[[rewrite]]
+pattern = 'StructureRegistry::potential_chunk\('
+replace = 'self.sets.potential_chunk('
+files = ["seed_worker.rs"]
+
+[[rewrite]]
+pattern = '\bgame\.block_reach\b'
+replace = 'game.block_interaction_range()'
+files = ["clickthrough_view.rs"]
+
+[injection.visibility-models]
+target = "horizon_client::game::entity_draw::Game<'_>::joined_geometry"
+
+[injection.elytra-cape]
+target = "horizon_client::game::perspective::Game<'_>::player_elytra_geometry"
+helper = "horizon/elytra_cape_hook.rs"

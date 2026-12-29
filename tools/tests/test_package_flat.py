@@ -192,17 +192,22 @@ class FlatPackageTests(unittest.TestCase):
         self.assertIn("batch.patches.push(crate::game::claim_borders_map_images::seed_patch(", seed_view)
         self.assertNotIn("terrain::seed_patch(", seed_view)
 
-    def test_only_horizon_source_stage_exposes_engine_minimap_tiles(self):
+    def test_only_horizon_source_stage_exposes_minimap_and_map_palette(self):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp)
             horizon_lib = source / "crates/horizon-client/src/lib.rs"
             sunrise_lib = source / "crates/sunrise-client/src/lib.rs"
             minimap = source / "crates/horizon-client-render/src/minimap.rs"
+            maps = source / "crates/horizon-client/src/game/blocks/maps/mod.rs"
+            maps.parent.mkdir(parents=True)
+            palette = "fn packed_rgba(packed: u8) -> [u8; 4] { [packed; 4] }\n"
+            maps.write_text(palette, encoding="utf-8")
             for lib in (horizon_lib, sunrise_lib):
-                lib.parent.mkdir(parents=True)
+                lib.parent.mkdir(parents=True, exist_ok=True)
                 lib.write_text("#![forbid(unsafe_code)]\n", encoding="utf-8")
             load_sunrise("sunrise").relax_for_launcher_access(source)
             self.assertFalse(minimap.exists())
+            self.assertEqual(maps.read_text(encoding="utf-8"), palette)
             minimap.parent.mkdir(parents=True)
             minimap.write_text(
                 "struct Tile {\n    color: u8,\n}\n"
@@ -214,6 +219,26 @@ class FlatPackageTests(unittest.TestCase):
             self.assertIn("pub struct Tile", text)
             self.assertIn("pub color:", text)
             self.assertIn("pub tiles:", text)
+            self.assertIn("pub(crate) fn packed_rgba(", maps.read_text(encoding="utf-8"))
+
+    def test_each_platform_names_its_own_game_and_each_dependency_once(self):
+        for platform, game in (("horizon", "26.4.1"), ("sunrise", "26.3")):
+            tool = load_sunrise(platform)
+            self.assertEqual(tool.SMOD_GAME, game)
+            names = [line.split(" = ", 1)[0] for line in tool.mod_dependencies().splitlines()]
+            self.assertEqual(len(names), len(set(names)))
+
+    def test_source_stage_drops_only_binaries_built_from_examples(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp)
+            manifest = source / "crates/horizon-client-lib/Cargo.toml"
+            manifest.parent.mkdir(parents=True)
+            kept = '[[bin]]\nname = "ctl"\npath = "../horizon-client/src/bin/ctl.rs"\n\n'
+            tail = '[lints]\nworkspace = true\n'
+            bench = '[[bin]]\nname = "bench"\npath = "../horizon-client/examples/bench.rs"\n\n'
+            manifest.write_text(kept + bench + tail, encoding="utf-8")
+            self.assertEqual(load_sunrise("horizon").drop_example_bins(source), 1)
+            self.assertEqual(manifest.read_text(encoding="utf-8").split(), (kept + tail).split())
 
 
 if __name__ == "__main__":
