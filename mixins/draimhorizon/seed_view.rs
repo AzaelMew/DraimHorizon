@@ -774,10 +774,11 @@ pub(super) fn render(
                 .into()
         } else {
             format!(
-                "{} {} · {} Y64 · Java 26.3",
+                "{} {} · {} Y{} · Java 26.3",
                 language().text("Сид", "Seed"),
                 seed,
-                language().text("Биомы", "Biomes")
+                language().text("Биомы", "Biomes"),
+                model::biome_y(s.preferences.biome.as_deref())
             )
         };
         let covered = s.filters && model::contains(filter_rect(s.size), screen.mouse);

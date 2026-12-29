@@ -35,3 +35,4 @@ render = "sunrise_client::game::debug_renderers::Game<'_>::debug_renderer_gizmos
 server-tps-packets = "sunrise_client::game::entity_sections::Game<'_>::handle_packet"
 
 chat-suggest = "sunrise_client_render::chat::ChatScreen::update_command_info"
+villager-trade-click = "sunrise_client::game::trading::Game<'_>::merchant_click"

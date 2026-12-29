@@ -56,7 +56,7 @@ impl Structure {
         language.text(self.label, self.label_en)
     }
 }
-pub const STRUCTURES: [Structure; 35] = [
+pub const STRUCTURES: [Structure; 36] = [
     Structure {
         id: "village_plains",
         label: "Равнинная деревня",
@@ -337,7 +337,16 @@ pub const STRUCTURES: [Structure; 35] = [
         item: "minecraft:elytra",
         color: 0xead88a,
     },
+    Structure {
+        id: "abandoned_camp",
+        label: "Заброшенный лагерь",
+        label_en: "Abandoned Camp",
+        group: Group::Surface,
+        item: "minecraft:campfire",
+        color: 0xe59a5c,
+    },
 ];
+const FIRST_KNOWN: u64 = 35;
 const LEGACY: [&str; 18] = [
     "village",
     "desert_pyramid",
@@ -393,7 +402,7 @@ impl Preferences {
         }
     }
     pub fn encode(&self) -> String {
-        json!({"schema":3,"biomes":self.biomes,"biome":self.biome,"structures":self.structures,"claims":self.claims,"dimension":self.dimension.min(2)}).to_string()
+        json!({"schema":3,"biomes":self.biomes,"biome":self.biome,"structures":self.structures,"known":STRUCTURES.len(),"claims":self.claims,"dimension":self.dimension.min(2)}).to_string()
     }
     pub fn decode(raw: &str) -> Result<Self, String> {
         if raw.len() > 4096 {
@@ -423,6 +432,10 @@ impl Preferences {
         if v["schema"] == 2 && structures & (1 << structure_index("end_city").unwrap()) != 0 {
             structures |= 1 << structure_index("end_city_ship").unwrap();
         }
+        let known = v["known"].as_u64().unwrap_or(FIRST_KNOWN);
+        if structures != 0 && known < STRUCTURES.len() as u64 {
+            structures |= d.structures & !((1u64 << known) - 1);
+        }
         Ok(Self {
             biomes: v["biomes"].as_bool().unwrap_or(true),
             biome: v["biome"]
@@ -437,6 +450,11 @@ impl Preferences {
 }
 pub fn structure_index(id: &str) -> Option<usize> {
     let id = id.strip_prefix("minecraft:").unwrap_or(id);
+    let id = if id.starts_with("abandoned_camp_") {
+        "abandoned_camp"
+    } else {
+        id
+    };
     STRUCTURES.iter().position(|s| s.id == id)
 }
 pub fn filter_indices(dimension: usize, group: Option<Group>, search: &str) -> Vec<usize> {
@@ -727,9 +745,18 @@ pub fn biome_dimension(id: &str) -> usize {
         _ => 0,
     }
 }
+pub fn biome_y(selected: Option<&str>) -> i32 {
+    match selected.map(|id| id.strip_prefix("minecraft:").unwrap_or(id)) {
+        Some("deep_dark") => -48,
+        Some(id) if id.ends_with("_caves") => 0,
+        _ => 64,
+    }
+}
 /// Stable, readable biome colours; names come from the bundled generator.
 pub fn biome_color(id: &str) -> u32 {
-    if id.contains("ocean") {
+    if id.contains("ice_caves") {
+        0x7fc4e8
+    } else if id.contains("ocean") {
         if id.contains("warm") {
             0x4095aa
         } else if id.contains("frozen") {
@@ -896,7 +923,7 @@ mod tests {
             assert!(s.item.starts_with("minecraft:"));
             assert!(Preferences::default().shows(s.id));
         }
-        assert_eq!(names.len(), 35);
+        assert_eq!(names.len(), 36);
         assert!(names.contains("mineshaft_mesa"));
         assert!(names.contains("nether_fossil"));
         assert!(names.contains("trail_ruins"));
@@ -908,6 +935,42 @@ mod tests {
         assert_eq!(p, Preferences::default());
         assert_eq!(Preferences::decode(&p.encode()).unwrap(), p);
         assert!(Preferences::decode(r#"{"schema":99}"#).is_err());
+    }
+    #[test]
+    fn camps_are_one_filter_and_appear_for_saved_choices() {
+        let camp = structure_index("abandoned_camp").unwrap();
+        assert_eq!(
+            structure_index("minecraft:abandoned_camp_pale_garden"),
+            Some(camp)
+        );
+        assert_eq!(structure_index("abandoned_campfire"), None);
+        let all_before = (1u64 << 35) - 1;
+        let saved = |mask: u64| {
+            Preferences::decode(&format!(r#"{{"schema":3,"structures":{mask}}}"#)).unwrap()
+        };
+        assert_eq!(saved(all_before), Preferences::default());
+        assert!(saved(1).shows("abandoned_camp") && !saved(1).shows("igloo"));
+        assert_eq!(saved(0).structures, 0);
+        let mut p = Preferences::default();
+        p.toggle(camp);
+        assert!(
+            !Preferences::decode(&p.encode())
+                .unwrap()
+                .shows("abandoned_camp")
+        );
+    }
+    #[test]
+    fn cave_biomes_are_looked_for_underground() {
+        assert_eq!(biome_y(None), 64);
+        assert_eq!(biome_y(Some("minecraft:plains")), 64);
+        assert_eq!(biome_y(Some("minecraft:ice_caves")), 0);
+        assert_eq!(biome_y(Some("minecraft:lush_caves")), 0);
+        assert_eq!(biome_y(Some("minecraft:deep_dark")), -48);
+        assert_eq!(biome_dimension("minecraft:ice_caves"), 0);
+        assert_ne!(
+            biome_color("minecraft:ice_caves"),
+            biome_color("minecraft:ice_spikes")
+        );
     }
     #[test]
     fn end_cities_have_independent_ship_filters_and_migrate_old_choice() {

@@ -11,7 +11,7 @@ text{font-family:system-ui,'Segoe UI',Arial,sans-serif;fill:#eaf0ff}
 </style>
 <rect width="1120" height="420" rx="22" fill="#121b30"/>
 <path d="M25 30V390" stroke="#a99bff" stroke-width="3"/>
-<text x="52" y="52" class="k">BARITONE · FARM</text>
+<text x="52" y="52" class="k">AUTOMATION · FARM</text>
 <text x="52" y="96" class="t">A farm that runs itself.</text>
 <circle cx="60" cy="134" r="3.5" fill="#a99bff"/><text x="76" y="140" class="s">Plots: /farm pos1, /farm pos2, /farm save.</text>
 <circle cx="60" cy="172" r="3.5" fill="#a99bff"/><text x="76" y="178" class="s">Fair quarters for up to four crops; no limit.</text>

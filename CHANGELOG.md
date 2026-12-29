@@ -1,5 +1,12 @@
 # История версий
 
+## 0.52.0
+
+- Villager auto-trade is back: Shift-click an offer in a villager's or wandering trader's window to repeat the trade until the price runs out, the offer sells out or the window closes. It was removed in 0.49.0 with the trading panel, which it does not need.
+- Seed Map: Abandoned Camps can be shown and filtered, as one entry for all 18 biome variants. They are switched on for saved settings unless every structure was hidden.
+- Seed Map: Ice Caves, the biome new in Java 26.4, has its own colour (Horizon; Sunrise generates 26.3, which does not have it).
+- Seed Map: choosing a cave biome draws the map underground, where the biome is: Y 0 for Ice, Lush, Dripstone and Sulfur Caves, Y −48 for Deep Dark. Before, the map stayed at Y 64 and showed little or nothing of them. The line under the map names the height.
+
 ## 0.51.0
 
 - KomiTools → Chests: container peek works through item frames. Looking at a frame that hangs on a chest, barrel or shulker box shows what the container held, at the full block reach and without switching "Through frames" on.

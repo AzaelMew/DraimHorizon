@@ -1,6 +1,6 @@
 [mod]
 id = "draimhorizon"
-version = "0.51.0"
+version = "0.52.0"
 priority = 100
 
 [[module]]
@@ -1456,6 +1456,22 @@ bindings = [
 ]
 
 
+
+[[module]]
+id = "villager-trade-view"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_villager_trade_view"
+source = "villager_trade_view.rs"
+
+[[injection]]
+id = "villager-trade-click"
+kind = "RETURN"
+target = "horizon_client::game::trading::Game<'_>::merchant_click"
+helper = "villager_trade_hook.rs"
+bindings = [
+  { name = "value", ty = "bool", value = "$value" },
+  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
+]
 
 # The port's settings screen: its model and drawing. DraimHorizon does not hook it into Options > Mods.
 

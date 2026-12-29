@@ -237,6 +237,7 @@ impl Engine {
             pixels = old_pixels;
             biomes = old_biomes;
         } else {
+            let level = model::biome_y(query.preferences.biome.as_deref()).div_euclid(4);
             for y in 0..SIDE {
                 if canceled() {
                     return Err("canceled".into());
@@ -253,7 +254,7 @@ impl Engine {
                         );
                         [
                             (world[0].floor() as i32).div_euclid(4),
-                            16,
+                            level,
                             (world[1].floor() as i32).div_euclid(4),
                         ]
                     })

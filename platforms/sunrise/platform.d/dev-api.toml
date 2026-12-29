@@ -22,6 +22,13 @@ pattern = 'game\.native_fill\(batch, r, color\);'
 replace = 'let _ = batch.fill(r, color);'
 files = ["inventory_search_view.rs"]
 
+[injection.villager-trade-click]
+target = "sunrise_client::game::stations::Game<'_>::station_click"
+kind = "MODIFY_EXPRESSION_VALUE"
+selector = "self.merchant_click(local)"
+require = 1
+ordinal = 0
+
 [[rewrite]]
 pattern = 'game\.pvp\.chat_search\b'
 replace = 'game.pvp.chat_search_aside.is_some()'

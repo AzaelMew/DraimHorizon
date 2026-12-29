@@ -1,10 +1,13 @@
+- **Villager auto-trade is back.** Shift-click an offer in the trading window to repeat the trade until the price or the stock runs out.
+- **Abandoned Camps on the Seed Map.** All camp variants are one entry in the structure filter.
+- **Cave biomes on the Seed Map.** Choosing Ice Caves (new in 26.4, Horizon only), Lush, Dripstone or Sulfur Caves or Deep Dark draws the map underground, where they are.
 - **Peek through item frames.** KomiTools → Chests → Container peek also works when you look at an item frame on a chest, barrel or shulker box.
 - **Logout tools removed.** KomiTools has no auto logout and no "Reconnect every minute" any more. The client's own auto reconnect is unchanged.
 - **Freecam key.** Set it in J → KomiTools → Other → "Freecam key" (Sunrise). It is unbound by default.
 - **Discord role colours.** Chat tab → Style / position → "Discord role colours" draws the names of players linked on Discord in their role colour in public chat. Your own Important colours still win. Off by default; while it is on, the mod downloads the colour list from `roles.azael.moe` every 5 minutes on Horizon SMP.
 - **Pats work again.** Since 0.48.0 the other player got no arm movement and no "patted you" line. The player being patted needs this version. Typing bubbles only show between players who both have it.
 - **Horizon Nightly for 26.4.1.** The Horizon package is built for the Nightly `fbf1ec3` (29 December 2026). Update Horizon to that Nightly before installing it. The Sunrise package is still for the Dev build `ba1f24e` (26.3).
-- **Trading removed.** The Trading tab, its settings, the trading workspace (B), the custom auction and market screens, price checks, villager auto-trade and the trade request buttons are gone. `/ah`, `/market` and `/trade` show the server's own screens.
+- **Trading removed.** The Trading tab, its settings, the trading workspace (B), the custom auction and market screens, price checks and the trade request buttons are gone. `/ah`, `/market` and `/trade` show the server's own screens.
 - **Sale notices stay.** The Trade tab in chat still collects listings, sales and trade requests, and your sales are still pinned as important messages.
 - **Moved settings.** "Hide server sidebar" is in J → Settings → Sidebar, "Hide routine command replies" in J → Settings → General.
 - **Freecam (Sunrise).** KomiTools → Other → Freecam: the camera flies away from the player (WASD, jump, sneak, sprint), with its own speed and key. Attacks and clicks are blocked while it is on.
