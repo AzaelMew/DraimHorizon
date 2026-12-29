@@ -1,5 +1,13 @@
 # История версий
 
+## 0.49.0
+
+- Trading is removed: the Trading tab and its settings, the trading workspace (B), the custom auction and market screens (F8), price requests and scans, the balance and price overlay, the hints over server menus, villager auto-trade, the Trade button in Friends, the `/trade` request cards and the `/shop` alias. The server's own `/ah`, `/market` and `/trade` work as without the mod.
+- The Trade tab in chat stays, with trade requests, listings and sales. "Auction · your lot sold" and "Auction · lot listed" notices work as before.
+- The custom sidebar and player list keep their settings. The sidebar shows the balance the server's own sidebar gives instead of asking for `/bal`. "Hide server sidebar" moved to Settings → Sidebar and "Hide routine command replies" to Settings → General; saved values are kept.
+- The farm's status line shows how many items were sold, no longer how much they brought.
+- The mod no longer sends `/bal` and `/worth` in the background. A saved Trading tab opens Waypoints.
+
 ## 0.48.2
 
 - KomiTools → Other: Freecam (Sunrise). While it is on, the camera leaves the player and flies on its own: the mouse turns it, forward/back fly along the look, left/right sideways, jump up, sneak down, sprint 2.5 times faster. The speed is set next to it (1–50 blocks/s, default 10), and it can be bound to a key ("KomiTools: Freecam", unbound by default). The player stays where it stood and gets no movement keys; attack, use and pick block do nothing while the camera is free. Leaving the world switches it off, and switching it off brings back the earlier perspective. Horizon builds keep the setting but have no free camera.

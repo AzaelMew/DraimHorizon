@@ -7,7 +7,7 @@
 <text x="52" y="92" font-size="34" font-weight="750">Follow the conversation.</text>
 <rect x="664" y="32" width="424" height="276" rx="16" fill="#202d47" stroke="#405377"/>
 <text x="688" y="61" class="small">FEATURE DIAGRAM</text>
-<circle cx="60" cy="135" r="3" fill="#a99bff"/><text x="76" y="141" class="step">Use All, DM, Friends and Trading channels.</text>
+<circle cx="60" cy="135" r="3" fill="#a99bff"/><text x="76" y="141" class="step">Use All, DM, Friends and Trade channels.</text>
 <circle cx="60" cy="178" r="3" fill="#a99bff"/><text x="76" y="184" class="step">Click a translated message to reveal the original.</text>
 <circle cx="60" cy="221" r="3" fill="#a99bff"/><text x="76" y="227" class="step">Read the gray source-language tag at the end.</text>
 <circle cx="60" cy="264" r="3" fill="#a99bff"/><text x="76" y="270" class="step">Compact spacing keeps the same readable font.</text>

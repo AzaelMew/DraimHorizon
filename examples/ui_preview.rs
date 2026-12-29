@@ -216,13 +216,6 @@ fn main() -> std::io::Result<()> {
                 [240.0, 216.0],
             ),
             (
-                "trading",
-                menu::Tab::Trading,
-                4,
-                menu::ExperimentalSection::Ores,
-                [800.0, 500.0],
-            ),
-            (
                 "players",
                 menu::Tab::Settings,
                 5,

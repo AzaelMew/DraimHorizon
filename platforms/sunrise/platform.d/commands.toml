@@ -1,5 +1,5 @@
 # Sunrise DEV removed Hooks::command. Observe the client dispatch boundary so
-# server-bound commands still update the shared claim/economy observers.
+# server-bound commands still update the shared claim observers.
 [injection.command]
 target = "sunrise_client::game::native_server::Game<'_>::run_client_native_command_in_chain"
 kind = "HEAD"

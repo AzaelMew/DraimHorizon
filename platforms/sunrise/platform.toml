@@ -89,9 +89,6 @@ bindings = [
 # mob_geometry is test-only in Sunrise; other_creature_geometry runs once a frame from entity_geometry.
 [injection.visibility-models]
 target = "sunrise_client::game::creatures::Game<'_>::other_creature_geometry"
-# Sunrise's draw_inventory returns whether the inventory painter ran.
-[injection.live-commerce-inventory]
-helper = "sunrise/commerce_inventory_hook.rs"
 # Sunrise's chat_key_code returns whether it handled the key.
 [injection.chat-nickname-completion]
 helper = "sunrise/chat_completion_hook.rs"
@@ -546,20 +543,6 @@ files = ["seed_worker.rs"]
 pattern = '''None => 0,(\s*\};\s*Material \{ rgb, tint \})'''
 replace = '''_ => 0,\1'''
 files = ["terrain_colors.rs"]
-
-# Sunrise's `canon_stack` encodes against the game's item registry, which the caller passes in.
-[[rewrite]]
-pattern = '''fn remember_stacks\(lots: &\[\(u64, ItemStack\)\]\)'''
-replace = '''fn remember_stacks(lots: &[(u64, ItemStack)], game: &Game<'_>)'''
-files = ["economy_client.rs"]
-[[rewrite]]
-pattern = '''canon_stack\(Some\(stack\)\)'''
-replace = '''canon_stack(Some(stack), game.res.items())'''
-files = ["economy_client.rs"]
-[[rewrite]]
-pattern = '''data::remember_stacks\(&lots\)'''
-replace = '''data::remember_stacks(&lots, game)'''
-files = ["commerce_view.rs"]
 
 # Horizon's `chat_line` is Sunrise's `add_chat_line`: the same body and signature, in the remote module.
 [injection.chat]

@@ -1,9 +1,6 @@
 use crate::game::claim_borders_ui_view as ui;
-// Optional server presentation, with separately labelled money and daily sale allowance.
-use crate::game::{
-    Game, Screen, claim_borders as claims, claim_borders_economy_client as data,
-    claim_borders_economy_view::label,
-};
+// Optional server presentation: the sidebar cards and the player list.
+use crate::game::{Game, Screen, claim_borders as claims, claim_borders_economy_client as data};
 use claim_borders_relay_client::translation::Language;
 use horizon_client::hud::HudBatch;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -26,7 +23,7 @@ pub(super) fn page(game: &Game<'_>, key: &str) -> bool {
     if game.native_on(claims::ID)
         && game.screen == Screen::Playing
         && game.keys.contains(&winit::keyboard::KeyCode::Tab)
-        && data::read(|_, p, _, _| p.flag("custom_tab"))
+        && data::read(|p, _| p.flag("custom_tab"))
     {
         match key {
             "key.keyboard.page.up" => {
@@ -45,10 +42,21 @@ pub(super) fn page(game: &Game<'_>, key: &str) -> bool {
         false
     }
 }
-fn money(value: Option<(i64, u64)>) -> String {
-    value.map_or("—".into(), |(v, _)| {
-        crate::game::claim_borders_economy::fmt(v)
-    })
+fn label(game: &Game<'_>, batch: &mut HudBatch, text: &str, at: [f32; 2], width: f32, color: u32) {
+    static LABELS: std::sync::OnceLock<
+        std::sync::Mutex<crate::game::claim_borders_text_layout::LabelCache>,
+    > = std::sync::OnceLock::new();
+    let font = (game.gui.atlas.revision, game.gui.atlas.font.epoch());
+    let shown = LABELS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clip(font, text, width - 7.0, |s| game.native_text_width(s));
+    ui::text(game, batch, &shown, at, color, false);
+}
+pub(super) fn hide_sidebar(game: &Game<'_>) -> bool {
+    game.native_on(claims::ID)
+        && data::read(|p, _| p.flag("custom_sidebar") || p.flag("hide_sidebar"))
 }
 /// One line of a sidebar card: an icon, a muted name and a coloured value on the right.
 struct Row {
@@ -65,7 +73,7 @@ fn row(icon: ui::Icon, label: &str, value: String, color: u32) -> Row {
         color,
     }
 }
-/// Sidebar settings read once per frame so no draw call runs under the economy lock.
+/// Sidebar settings read once per frame so no draw call runs under the panel lock.
 #[derive(Clone, Copy)]
 struct Look {
     scale: i64,
@@ -73,13 +81,13 @@ struct Look {
     corner: i64,
     opacity: i64,
 }
-/// Everything the two cards show, copied out of the economy state.
+/// Everything the two cards show, copied out of the panel state.
 struct Facts {
     look: Look,
     tps: bool,
     online: Option<String>,
     playtime: Option<String>,
-    balance: Option<(i64, u64)>,
+    balance: Option<String>,
     richest: Vec<(String, String)>,
 }
 const ROW: f32 = 14.0;
@@ -215,14 +223,13 @@ pub(super) fn sidebar(
     {
         return;
     }
-    // Copy what is shown and release the economy state before any drawing.
-    let Some(facts) = data::read(|book, p, status, _| {
+    // Copy what is shown and release the panel state before any drawing.
+    let Some(facts) = data::read(|p, sidebar| {
         if !p.flag("custom_sidebar") {
             return None;
         }
         let value = |keys: &[&str]| {
-            status
-                .sidebar
+            sidebar
                 .iter()
                 .find(|(k, _)| {
                     keys.iter()
@@ -231,8 +238,7 @@ pub(super) fn sidebar(
                 .map(|(_, v)| v.trim().to_owned())
         };
         let richest = if batch.height >= 230.0 {
-            status
-                .sidebar
+            sidebar
                 .iter()
                 .filter(|(k, _)| {
                     let k = k.trim();
@@ -254,7 +260,7 @@ pub(super) fn sidebar(
             tps: p.flag("sidebar_tps"),
             online: value(&["Online", "Онлайн"]),
             playtime: value(&["Playtime", "Время игры"]),
-            balance: book.balance,
+            balance: value(&["Balance", "Баланс"]),
             richest,
         })
     }) else {
@@ -301,7 +307,7 @@ pub(super) fn sidebar(
     let mut economy = vec![row(
         ui::Icon::Coins,
         lang().text("Баланс", "Balance"),
-        money(facts.balance),
+        facts.balance.unwrap_or_else(|| "—".into()),
         0xf0d68a,
     )];
     for (i, (k, v)) in facts.richest.iter().enumerate() {
@@ -329,7 +335,7 @@ pub(super) fn tab(game: &mut Game<'_>, batch: &mut HudBatch) -> bool {
         || game.remote.is_none()
         || game.screen != Screen::Playing
         || !game.keys.contains(&winit::keyboard::KeyCode::Tab)
-        || !data::read(|_, p, _, _| p.flag("custom_tab"))
+        || !data::read(|p, _| p.flag("custom_tab"))
     {
         return false;
     }
@@ -337,7 +343,7 @@ pub(super) fn tab(game: &mut Game<'_>, batch: &mut HudBatch) -> bool {
     let mut players = crate::game::scoreboard::claim_borders_economy_sidebar::prepare_tab(game);
     let friends = crate::game::claim_borders_client::friend_ids();
     let is_friend = |id| friends.iter().any(|(uuid, _)| *uuid == id);
-    data::read(|_, p, _, _| {
+    data::read(|p, _| {
         players.sort_by(|a, b| {
             let friend = if p.flag("tab_friends") {
                 is_friend(b.uuid).cmp(&is_friend(a.uuid))

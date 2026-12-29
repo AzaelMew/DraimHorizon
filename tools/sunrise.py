@@ -507,7 +507,7 @@ def import_traits(out, modules, injections, traits):
 
 
 SMOD_ID = "draimhorizon"
-SMOD_DESCRIPTION = "Friends, map, chat, trades, waypoints. J: menu, M: map, B: trades, X: waypoint. /horizonmenu"
+SMOD_DESCRIPTION = "Friends, map, chat, waypoints. J: menu, M: map, X: waypoint. /horizonmenu"
 SMOD_GAME = "26.3"  # compatibility.json has no game field; override with sunrise.game when added
 SMOD_CRATE = "mod-draimhorizon"
 RELAY = "claim_borders_relay_client"

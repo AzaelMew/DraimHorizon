@@ -1,3 +1,6 @@
+- **Trading removed.** The Trading tab, its settings, the trading workspace (B), the custom auction and market screens, price checks, villager auto-trade and the trade request buttons are gone. `/ah`, `/market` and `/trade` show the server's own screens.
+- **Sale notices stay.** The Trade tab in chat still collects listings, sales and trade requests, and your sales are still pinned as important messages.
+- **Moved settings.** "Hide server sidebar" is in J → Settings → Sidebar, "Hide routine command replies" in J → Settings → General.
 - **Freecam (Sunrise).** KomiTools → Other → Freecam: the camera flies away from the player (WASD, jump, sneak, sprint), with its own speed and key. Attacks and clicks are blocked while it is on.
 - **Baritone removed.** Baritone is no longer supported: its tab, settings, commands and keys are gone, and so is draining. The farm, the sorter and the schematic tools work without it.
 - **Menu from the title screen (Sunrise).** A "DraimHorizon (J)" button under Options... opens the mod menu without joining a world.

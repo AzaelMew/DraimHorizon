@@ -8,11 +8,6 @@ fn claim_borders_menu_mouse(
         crate::game::claim_borders_menu_view::mouse(game, screen, button, true, canceled);
         return;
     }
-    // The auction catalogue loads through the scanner: its own controls (search, sort, pager)
-    // must not stop it. It cancels the walk itself for purchases, server pages and closing.
-    if !crate::game::claim_borders_commerce_view::catalog_active(game) {
-        crate::game::claim_borders_economy_client::cancel_scan();
-    }
     if crate::game::claim_borders_ui_view::mouse(game, screen, button, true, canceled) {
         return;
     }
@@ -20,13 +15,7 @@ fn claim_borders_menu_mouse(
     {
         return;
     }
-    if crate::game::claim_borders_commerce_view::mouse(game, screen, button, true, canceled) {
-        return;
-    }
     if crate::game::claim_borders_waypoint_view::mouse(game, screen, button, canceled) {
-        return;
-    }
-    if crate::game::claim_borders_economy_view::mouse(game, screen, button, true, canceled) {
         return;
     }
     crate::game::claim_borders_teleport_view::mouse(game, screen, button, canceled);

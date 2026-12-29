@@ -1,6 +1,4 @@
 use claim_borders::{
-    economy,
-    economy_ui::{DetailScroll, Panel},
     menu::{
         self, Action, BaritoneMode, Control, ExperimentalSection, FarmSection, Helper,
         HelperCategory, Language, Menu, Tab, ViewModel,
@@ -136,90 +134,6 @@ fn baritone_footer_text_and_controls_have_separate_rows_in_both_languages() {
 }
 
 #[test]
-fn trading_is_a_dedicated_destination_and_all_groups_remain_reachable() {
-    for language in [Language::Russian, Language::English] {
-        for size in [[240.0, 216.0], [400.0, 280.0], [800.0, 500.0]] {
-            let model = ViewModel::default();
-            let mut menu = Menu::default();
-            menu.language = language;
-            menu.tab = Tab::Settings;
-            assert!(
-                !menu
-                    .layout(&model, size[0], size[1])
-                    .iter()
-                    .any(|w| w.control == Some(Control::SettingsTab(4)))
-            );
-            if menu
-                .layout(&model, size[0], size[1])
-                .iter()
-                .any(|w| w.control == Some(Control::NavigationMenu))
-            {
-                click(&mut menu, &model, size, Control::NavigationMenu);
-            }
-            click(&mut menu, &model, size, Control::Tab(Tab::Trading));
-            assert_eq!(menu.tab, Tab::Trading);
-            let mut keys = BTreeSet::new();
-            for group in 0..5 {
-                click(&mut menu, &model, size, Control::TradingGroup(group));
-                for _ in 0..64 {
-                    let widgets = menu.layout(&model, size[0], size[1]);
-                    let controls: Vec<_> = widgets.iter().filter(|w| w.control.is_some()).collect();
-                    for (i, a) in controls.iter().enumerate() {
-                        bounded(a.rect, size);
-                        for b in &controls[i + 1..] {
-                            assert!(
-                                separate(a.rect, b.rect),
-                                "{:?} overlaps {:?} at {size:?}",
-                                a.control,
-                                b.control
-                            );
-                        }
-                        if let Some(Control::EconomySetting(key, _) | Control::EconomyChoice(key)) =
-                            a.control
-                        {
-                            keys.insert(key);
-                        }
-                    }
-                    assert!(
-                        widgets
-                            .iter()
-                            .any(|w| w.control == Some(Control::TradingGroup(group)) && w.selected)
-                    );
-                    assert!(widgets.iter().any(|w| w.control == Some(Control::Economy)));
-                    let page = menu.settings_page;
-                    // A single page has no paging controls.
-                    if !widgets
-                        .iter()
-                        .any(|w| w.control == Some(Control::SettingsPage(1)))
-                    {
-                        break;
-                    }
-                    click(&mut menu, &model, size, Control::SettingsPage(1));
-                    if menu.settings_page == page {
-                        break;
-                    }
-                    assert!(menu.settings_page < 64);
-                }
-            }
-            assert_eq!(
-                keys,
-                economy::SETTINGS
-                    .iter()
-                    .filter(|s| s.group <= 4)
-                    .map(|s| s.key)
-                    .collect()
-            );
-            click(&mut menu, &model, size, Control::Tab(Tab::Settings));
-            assert!(
-                menu.layout(&model, size[0], size[1])
-                    .iter()
-                    .any(|w| matches!(w.control, Some(Control::SettingsTab(_))) && w.selected)
-            );
-        }
-    }
-}
-
-#[test]
 fn compact_navigation_reaches_every_destination_without_starting_a_task() {
     let model = ViewModel {
         experiments_accepted: true,
@@ -230,7 +144,6 @@ fn compact_navigation_reaches_every_destination_without_starting_a_task() {
         Tab::Claims,
         Tab::Party,
         Tab::Chat,
-        Tab::Trading,
         Tab::Helpers,
         Tab::Experimental,
         Tab::KomiTools,
@@ -777,7 +690,7 @@ fn helper_rail_and_compact_navigation_keep_usable_targets_for_every_destination(
                 .filter(|w| matches!(w.control, Some(Control::Tab(_))))
                 .count(),
             // Baritone is not supported in this mod: its tab is not offered.
-            10,
+            9,
             "{size:?}"
         );
         for (i, a) in tabs.iter().enumerate() {
@@ -837,55 +750,6 @@ fn modal_and_tabbed_inventory_geometry_reserves_readable_rows_and_actions() {
             assert!(r[1] >= panel.rect[1] + 48.0);
             for other in &rows[i + 1..] {
                 assert!(separate(*r, *other));
-            }
-        }
-    }
-}
-
-#[test]
-fn detail_scroll_reaches_hidden_content_and_clamps_after_resize() {
-    let mut scroll = DetailScroll::default();
-    scroll.set_limit(240.0);
-    for _ in 0..20 {
-        scroll.move_by(24.0);
-    }
-    assert_eq!(scroll.offset(), 240.0);
-    scroll.set_limit(48.0);
-    assert_eq!(scroll.offset(), 48.0);
-    scroll.move_by(-24.0);
-    assert_eq!(scroll.offset(), 24.0);
-    scroll.move_by(f32::NAN);
-    assert_eq!(scroll.offset(), 24.0);
-    scroll.move_by(-100.0);
-    assert_eq!(scroll.offset(), 0.0);
-    scroll.set_limit(f32::INFINITY);
-    scroll.move_by(24.0);
-    assert_eq!(scroll.offset(), 0.0);
-}
-
-#[test]
-fn small_trading_workspace_uses_full_width_detail_and_visible_sort_choices() {
-    for size in [
-        [240.0, 216.0],
-        [320.0, 240.0],
-        [640.0, 216.0],
-        [800.0, 500.0],
-    ] {
-        let panel = Panel::new(size);
-        let inner = [panel.rect[2], panel.rect[3]];
-        let detail = panel.details();
-        assert!(detail[2] >= 180.0 && detail[3] > 0.0);
-        if panel.compact() {
-            assert_eq!(detail[0], 8.0);
-            assert_eq!(detail[2], panel.list_width());
-        } else {
-            assert!(panel.list_width() + 8.0 < detail[0]);
-        }
-        let options: Vec<_> = (0..7).map(|i| panel.sort_option(i)).collect();
-        for (i, option) in options.iter().enumerate() {
-            bounded(*option, inner);
-            for other in &options[i + 1..] {
-                assert!(separate(*option, *other));
             }
         }
     }
@@ -1828,7 +1692,7 @@ fn saved_views_restore_the_new_tab_and_the_old_helpers_path() {
     for (saved, tab) in [
         ("tab=baritone", Tab::Experimental),
         ("tab=schematics", Tab::Schematics),
-        ("tab=trading", Tab::Trading),
+        ("tab=trading", Tab::Waypoints),
     ] {
         let mut menu = Menu::default();
         menu.restore_view(saved);

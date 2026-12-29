@@ -40,13 +40,6 @@ pub(super) fn native_mod(language: Language) -> NativeMod {
                 crate::game::claim_borders_komitools::Bind::UNBOUND.into(),
             ],
             [
-                "trades".into(),
-                language
-                    .text("DraimHorizons: Торги", "DraimHorizons: Trades")
-                    .into(),
-                "key.keyboard.b".into(),
-            ],
-            [
                 "waypoint".into(),
                 language
                     .text(
@@ -806,7 +799,6 @@ pub(super) fn open_map(game: &mut Game<'_>) {
 pub(super) fn tick(game: &mut Game<'_>) {
     crate::game::claim_borders_navigation_view::keep_running_unfocused(game);
     crate::game::claim_borders_workshop_view::store_frame(game);
-    crate::game::claim_borders_villager_trade_view::frame(game);
     if !game.native_on(claims::ID) {
         state(|c| {
             c.relay = Relay::Off;
@@ -1816,21 +1808,9 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
             experimental_status: crate::game::claim_borders_ore_view::status(),
             map_preferences,
             claim_rows,
-            economy_preferences: crate::game::claim_borders_economy_client::read(|_, p, _, _| {
-                p.clone()
-            }),
+            economy_preferences: crate::game::claim_borders_economy_client::read(|p, _| p.clone()),
         }
     })
-}
-
-pub(super) fn open_trades(game: &mut Game<'_>) {
-    if !game.native_on(claims::ID) || !ensure(game) {
-        return;
-    }
-    if game.native_mod_screen_open(claims::ID) {
-        menu_view::reset();
-        crate::game::claim_borders_economy_view::open();
-    }
 }
 
 /// The first opening of a session shows the tab the menu was left on last time.
@@ -2318,9 +2298,7 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
             menu_view::reset();
             let what = match (kind, language()) {
                 (menu::PlayerRequest::Teleport, Language::Russian) => "Запрос телепортации",
-                (menu::PlayerRequest::Trade, Language::Russian) => "Запрос обмена",
                 (menu::PlayerRequest::Teleport, Language::English) => "Teleport request",
-                (menu::PlayerRequest::Trade, Language::English) => "Trade request",
             };
             game.native_chat(&tr!(
                 "[Друзья] {what} для {name} отправлен.",
@@ -2420,10 +2398,6 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
         }
         Action::EconomySetting(key, dir) => {
             crate::game::claim_borders_economy_client::configure(game, key, dir);
-            Ok(Vec::new())
-        }
-        Action::OpenEconomy => {
-            crate::game::claim_borders_economy_view::open();
             Ok(Vec::new())
         }
         Action::ToggleAutoTrust => {

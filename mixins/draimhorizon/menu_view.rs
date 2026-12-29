@@ -47,14 +47,6 @@ pub(super) fn claims_settings() {
         s.menu.focus = None;
     });
 }
-pub(super) fn trading_settings() {
-    state(|s| {
-        s.menu.tab = model::Tab::Trading;
-        s.menu.navigation_menu = false;
-        s.menu.settings_page = 0;
-        s.menu.focus = None;
-    });
-}
 pub(super) fn experiments_prompt() -> bool {
     state(|s| s.menu.experiments_prompt)
 }
@@ -340,7 +332,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         model::Control::Tab(_)
                             | model::Control::NavigationMenu
                             | model::Control::Language
-                            | model::Control::Economy
                             | model::Control::Close
                     )
                 )
@@ -386,10 +377,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                                     "запросить телепортацию к игроку",
                                     "request teleport to the player"
                                 ),
-                                model::PlayerRequest::Trade => s
-                                    .menu
-                                    .language
-                                    .text("предложить обмен игроку", "offer a trade to the player"),
                             }
                         ),
                         Err(error) => error,
@@ -434,10 +421,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                     model::Tab::Settings => (
                         "Оформление, связь, список игроков и боковая панель",
                         "Appearance, network, player list and sidebar",
-                    ),
-                    model::Tab::Trading => (
-                        "Торговые инструменты и настройки по разделам",
-                        "Trading tools and preferences by category",
                     ),
                     model::Tab::KomiTools => (
                         "Авто-выход, реконнект, сундуки, PvP и набор текста",
@@ -706,7 +689,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                     widget.control,
                     Some(
                         model::Control::SettingsTab(_)
-                            | model::Control::TradingGroup(_)
                             | model::Control::ExperimentalTab(_)
                             | model::Control::HelperCategory(_)
                             | model::Control::BaritoneMode(_)
@@ -1092,7 +1074,6 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                                 model::Tab::Baritone => ("Baritone", "Baritone"),
                                 model::Tab::Schematics => ("Схемы", "Schematics"),
                                 model::Tab::Settings => ("Настройки", "Settings"),
-                                model::Tab::Trading => ("Торговля", "Trading"),
                                 model::Tab::KomiTools => ("KomiTools", "KomiTools"),
                             };
                             s.menu.language.text(ru, en).into()

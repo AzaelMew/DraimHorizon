@@ -24,7 +24,6 @@ inventory-entity = "horizon_client::game::remote::interaction_prediction::Game<'
 inventory-open = "horizon_client::game::remote::Game<'_>::remote_open_screen"
 inventory-search-highlight = "horizon_client::game::native_hooks::base::Game<'_>::native_item_decorations"
 inventory-tools-below-items = "horizon_client::game::inventory_slots::Game<'_>::draw_carried"
-live-commerce-inventory = "horizon_client::game::inventory_slots::Game<'_>::draw_inventory"
 map-flush-on-exit = "horizon_client::game::world_session::Game<'_>::save_for_exit"
 menu-char = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_char_typed_pre"
 menu-key = "horizon_client::game::native_hooks::base::Game<'_>::native_screen_key_pressed_pre"
@@ -42,7 +41,6 @@ reconnect-after-disconnect = "horizon_client::game::extras::reconnect::Game<'_>:
 render = "horizon_client::game::debug_renderers::Game<'_>::debug_renderer_gizmos"
 server-tps-packets = "horizon_client::game::entity_sections::Game<'_>::handle_packet"
 shulker-peek-measure = "horizon_client::game::native_hooks::base::Game<'_>::native_tooltip_component"
-villager-trade-click = "horizon_client::game::trading::Game<'_>::merchant_click"
 visibility-models = "horizon_client::game::creatures::Game<'_>::mob_geometry"
 
 chat-suggest = "horizon_client_render::chat::ChatScreen::update_command_info"

@@ -1,8 +1,7 @@
 // Farm and schematic jobs share the normal movement, attack and placement drivers.
 use crate::game::{
     Game, Screen, claim_borders as claims, claim_borders_construction_view as placement,
-    claim_borders_draining as drain, claim_borders_economy as econ,
-    claim_borders_economy_client as econ_data, claim_borders_farm_plots as plots,
+    claim_borders_draining as drain, claim_borders_farm_plots as plots,
     claim_borders_farm_storage as store, claim_borders_farming as farm,
     claim_borders_navigation as nav, claim_borders_navigation_view as driver,
     claim_borders_schematic as schema, claim_borders_schematic_files as files,
@@ -181,7 +180,6 @@ struct State {
     // Harvest sold since the job started (counted from the hand going down after each
     // `/sell hand`), and when it started (unix ms, to match the server's sale messages).
     sold: u32,
-    sold_since: u64,
     // Failed placements in a row, and cells given up on, for the end message.
     errors: u8,
     missed: u16,
@@ -240,7 +238,6 @@ impl Default for State {
             sell_due: false,
             sell_blocked: Instant::now(),
             sold: 0,
-            sold_since: econ_data::now(),
             errors: 0,
             missed: 0,
             falling: false,
@@ -3281,27 +3278,11 @@ pub(super) fn tick(game: &Game<'_>) {
     });
 }
 pub(super) fn snapshot() -> Option<(String, bool)> {
-    // What the farm sold: the count from the hand, and the money from the server's sale
-    // messages for the crops' yield since the job started (when the server sends them).
-    let sales = state(|s| match &s.task {
-        Some(Task::Farm { config, .. }) => {
-            Some((s.sold, s.sold_since, config.selected().collect::<Vec<_>>()))
+    let sold = state(|s| match &s.task {
+        Some(Task::Farm { .. }) if s.sold > 0 => {
+            Some(format!(" · {} {}", text("продано", "sold"), s.sold))
         }
         _ => None,
-    });
-    let sold = sales.map(|(sold, since, crops)| {
-        let earned: econ::Coins = econ_data::read(|book, _, _, _| {
-            book.trades
-                .iter()
-                .filter(|t| !t.buying && t.at >= since && store::yields(&crops, &t.item))
-                .map(|t| t.net)
-                .fold(0, econ::Coins::saturating_add)
-        });
-        match (sold, earned) {
-            (0, 0) => String::new(),
-            (n, 0) => format!(" · {} {n}", text("продано", "sold")),
-            (n, money) => format!(" · {} {n} (+{})", text("продано", "sold"), econ::fmt(money)),
-        }
     });
     state(|s| {
         let label = match s.task.as_ref() {

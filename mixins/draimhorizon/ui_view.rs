@@ -970,7 +970,6 @@ pub(super) fn mouse(
         return true;
     }
     let gear = game.native_mod_screen() == Some(claims::ID)
-        && !crate::game::claim_borders_economy_view::visible()
         && !crate::game::claim_borders_map_view::visible()
         && state(|s| s.gear.is_some_and(|r| style::contains(r, screen.mouse)));
     if gear && pressed && button == 0 {

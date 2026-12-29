@@ -226,7 +226,6 @@ fn list_owned(game: &Game<'_>) -> bool {
         && !crate::game::claim_borders_menu_view::navigation_open()
         && crate::game::claim_borders_menu_view::waypoints_tab()
         && !crate::game::claim_borders_map_view::visible()
-        && !crate::game::claim_borders_economy_view::visible()
         && !quick()
 }
 fn button(

@@ -11,9 +11,6 @@ fn claim_borders_menu_mouse(
     {
         return;
     }
-    if crate::game::claim_borders_commerce_view::mouse(game, screen, button, false, canceled) {
-        return;
-    }
     if crate::game::claim_borders_waypoint_view::release(button, canceled) {
         return;
     }
@@ -22,9 +19,6 @@ fn claim_borders_menu_mouse(
     }
     crate::game::claim_borders_inventory_sort_view::release(button, canceled);
     if *canceled {
-        return;
-    }
-    if crate::game::claim_borders_economy_view::mouse(game, screen, button, false, canceled) {
         return;
     }
     if crate::game::claim_borders_map_view::mouse(game, screen, button, false, canceled) {

@@ -1,7 +1,6 @@
 //! Secondary-screen layout atlas, not screenshots. No game/server data is loaded.
 //! Uses production geometry and system fonts; native compositing and hit handling differ.
 use claim_borders::{
-    economy_ui::Panel,
     menu::Language,
     outgoing::{TranslationScreen, TranslationTargets},
     seed_map, ui_style as style, waypoints,
@@ -87,7 +86,6 @@ fn main() -> std::io::Result<()> {
         "Translation language editor",
         "Appearance — first settings page",
         "Inventory tools — Sorting category",
-        "Trading — compact details geometry",
         "Server transaction confirmation — no transaction",
         "Seed-map structure filters — no terrain data",
     ]
@@ -238,72 +236,6 @@ fn main() -> std::io::Result<()> {
                 svg.text(240.0, 120.0, "Inventory stays visible", style::MUTED);
             }
             5 => {
-                let panel = Panel::new(size);
-                svg.rect(panel.rect, style::BACKGROUND);
-                let [x, y, w, h] = panel.rect;
-                svg.button([x + 8.0, y + 5.0, 54.0, 18.0], "Back", false);
-                svg.text(x + 72.0, y + 10.0, "Trading workspace", style::TEXT);
-                for (i, label) in ["Overview", "Prices", "Auction", "Profit", "Plan"]
-                    .into_iter()
-                    .enumerate()
-                {
-                    svg.button(
-                        [
-                            x + 8.0 + i as f32 * (w - 16.0) / 5.0,
-                            y + 30.0,
-                            (w - 16.0) / 5.0 - 2.0,
-                            18.0,
-                        ],
-                        label,
-                        i == 1,
-                    );
-                }
-                let [rx, ry, rw, _] = panel.details();
-                svg.button([x + rx, y + 56.0, rw - 52.0, 18.0], "Back to list", false);
-                svg.text(
-                    x + rx,
-                    y + ry + 4.0,
-                    "Server-provided prices and item details",
-                    style::TEXT,
-                );
-                svg.text(
-                    x + rx,
-                    y + ry + 22.0,
-                    "Scrollable detail viewport — no sample prices",
-                    style::MUTED,
-                );
-                svg.button(
-                    [x + rx, y + h - 72.0, (rw - 4.0) * 0.5, 18.0],
-                    "/worth price",
-                    false,
-                );
-                svg.button(
-                    [
-                        x + rx + (rw + 4.0) * 0.5,
-                        y + h - 72.0,
-                        (rw - 4.0) * 0.5,
-                        18.0,
-                    ],
-                    "Watch",
-                    false,
-                );
-                for (i, label) in ["Market", "Find auction", "Scan market", "Scan auction"]
-                    .into_iter()
-                    .enumerate()
-                {
-                    svg.button(
-                        [
-                            x + 8.0 + i as f32 * (w - 20.0) / 4.0,
-                            y + h - 48.0,
-                            (w - 22.0) / 4.0,
-                            18.0,
-                        ],
-                        label,
-                        false,
-                    );
-                }
-            }
-            6 => {
                 let form = style::DialogLayout::new(size, [440.0, 270.0]);
                 svg.frame(form.panel, "Confirm action");
                 svg.text(

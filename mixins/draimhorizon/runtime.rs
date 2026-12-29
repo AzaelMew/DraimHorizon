@@ -8,15 +8,15 @@ pub const ID: &str = "draimhorizon";
 /// Key under which settings and data were saved before the mod id became `draimhorizon`.
 pub const SETTINGS_ID: &str = "claim_borders";
 pub const NAME: &str = "DraimHorizon";
-pub const VERSION: &str = "0.48.2";
-pub const DESCRIPTION: &str = "M: друзья, карта, чат. B: торги. J: карта, X: метка. /horizonmenu";
+pub const VERSION: &str = "0.49.0";
+pub const DESCRIPTION: &str = "M: друзья, карта, чат. J: карта, X: метка. /horizonmenu";
 pub fn description_in(language: Language) -> &'static str {
     language.text(
         DESCRIPTION,
-        "M: friends, map, chat. B: trades. J: map, X: waypoint. /horizonmenu",
+        "M: friends, map, chat. J: map, X: waypoint. /horizonmenu",
     )
 }
-/// The only server whose commands (/claims, /bal, /worth, /market ...) the mod may send.
+/// The only server whose commands (/claims, /trust ...) the mod may send.
 pub const HORIZON_SMP_HOST: &str = "playhorizon.dev";
 /// True for `playhorizon.dev` and its subdomains (`play.playhorizon.dev`), with or without a port.
 pub fn is_horizon_smp(address: &str) -> bool {

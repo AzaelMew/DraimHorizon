@@ -83,9 +83,8 @@ Real in-game chat examples, with normal and compact spacing. Sample player text 
 
 **Show invisible entities** — After accepting experimental features, enable **J → QOL → Survival → Show invisible entities** to see invisible players and mobs locally. Off by default. This can violate server rules and lead to a ban; experimental consent does not grant server permission. Models use normal depth testing and view range, not a through-wall overlay. Potion timers, server gameplay and other players' views do not change; the client cannot reveal entities the server does not send. Invisible armour stands and item frames are left alone.
 
-## Items and trading
+## Items
 
-![Auction catalogue with search and purchase confirmation](docs/showcase/trading.svg)
 ![Inventory search, sorting and click-through](docs/showcase/inventory.svg)
 
 ## Automation and schematics

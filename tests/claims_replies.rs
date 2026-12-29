@@ -193,7 +193,6 @@ fn production_calls_in_order_a_reconnect_with_cached_land_starts_clean() {
 fn there_is_no_shared_recently_hidden_text_list_and_every_family_decides_per_delivery() {
     let capture = source("chat_capture_hook.rs");
     for call in [
-        "economy_client::deliver",
         "claim_replies::on_shown_line",
         "auto_trust_view::deliver",
         "claim_observations_view::deliver",
@@ -204,9 +203,6 @@ fn there_is_no_shared_recently_hidden_text_list_and_every_family_decides_per_del
         !capture.contains("economy_client::quiet("),
         "the exact-text bridge is gone"
     );
-    let economy = source("economy_client.rs");
-    assert!(!economy.contains("fn silence("));
-    assert!(!economy.contains("fn quiet("));
     for file in [
         "chat.rs",
         "auto_trust_view.rs",

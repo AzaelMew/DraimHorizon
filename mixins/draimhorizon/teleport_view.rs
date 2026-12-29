@@ -80,9 +80,7 @@ pub(super) fn draw(game: &Game<'_>, batch: &mut HudBatch) {
             ui::icon(
                 game,
                 batch,
-                if r.trade {
-                    ui::Icon::Transfer
-                } else if r.here {
+                if r.here {
                     ui::Icon::Portal
                 } else {
                     ui::Icon::Pin
@@ -95,13 +93,11 @@ pub(super) fn draw(game: &Game<'_>, batch: &mut HudBatch) {
                 batch,
                 &format!(
                     "{} · {} · {}{}",
-                    match (r.trade, r.here, language) {
-                        (true, _, Language::Russian) => "Обмен",
-                        (false, true, Language::Russian) => "Телепорт к игроку",
-                        (false, false, Language::Russian) => "Телепорт",
-                        (true, _, Language::English) => "Trade",
-                        (false, true, Language::English) => "Teleport to",
-                        (false, false, Language::English) => "Teleport",
+                    match (r.here, language) {
+                        (true, Language::Russian) => "Телепорт к игроку",
+                        (false, Language::Russian) => "Телепорт",
+                        (true, Language::English) => "Teleport to",
+                        (false, Language::English) => "Teleport",
                     },
                     r.name,
                     remain.div_ceil(1000),
@@ -180,18 +176,7 @@ pub(super) fn command(text: &str) {
         state(|s| {
             s.requests
                 .entries
-                .retain(|r| r.trade || !r.name.eq_ignore_ascii_case(words[1]))
-        });
-    }
-}
-
-pub(super) fn trade_command(text: &str) {
-    let words: Vec<_> = text.split_whitespace().collect();
-    if words.len() == 3 && words[0] == "trade" && ["accept", "deny"].contains(&words[1]) {
-        state(|s| {
-            s.requests
-                .entries
-                .retain(|r| !r.trade || !r.name.eq_ignore_ascii_case(words[2]))
+                .retain(|r| !r.name.eq_ignore_ascii_case(words[1]))
         });
     }
 }

@@ -6,10 +6,9 @@
 - **Map and claims**: Claims (list, filters, refresh), Map, Borders, Colors and Storage. The explored/seed maps' Settings button opens Map.
 - **Friends**: friends, online mod users, invitations and important players. Identity verification and consent are unchanged.
 - **Chat**: Style / position (including the translation switches), Notifications, Anti-spam and DeepL.
-- **Trading**: a dedicated navigation destination. General, economy overlay, updates, profit and fees preferences are grouped here; **Open trading workspace** opens prices, auction observations, estimates and sale planning. Trading is not duplicated as a normal Settings category.
 - **QOL** (Russian: Помощники): its own tab, grouped as Survival, Gear and Controls (Auto Resume, Human Look, Auto Click, Auto reconnect); each switch sits with the choices that depend on it and shows a localized on/off state. It also holds Protect glow berry vines, Show invisible entities, Shulker preview and Auto reconnect, which left Settings → General. Switching a helper on, or Show invisible entities on, before the experimental warning is accepted still shows it.
 - **Experiments**: ore overlay and the Automation section (Farm and Drain); Baritone and Schematics have their own tabs. Explicit experimental consent is preserved; opening a page does not start a task.
-- **Settings**: General, Network, Player list and Sidebar. Existing persistence keys and defaults are unchanged.
+- **Settings**: General, Network, Player list and Sidebar. General also holds Hide routine command replies. Existing persistence keys and defaults are unchanged.
 
 Wide, sufficiently tall GUIs use the labelled rail. Smaller GUIs use a labelled Section selector with a two-column destination chooser, rather than six truncated tab captions. Settings and language remain available outside the chooser.
 
@@ -23,11 +22,6 @@ Wide, sufficiently tall GUIs use the labelled rail. Smaller GUIs use a labelled 
 
 | Screen or menu | Organization and interaction |
 | --- | --- |
-| Trading workspace overview | Summary cards and explicit actions; one Back path returns to Trading preferences. |
-| Prices, auction, profit and selling-plan tabs | Large GUIs retain list/detail columns. Small GUIs show the list or full-width details with Back to list. Details scroll with visible controls, wheel over the details, or Page Up/Down when no text field owns input. A compact detail view consumes Escape before leaving the workspace. |
-| Trading sort chooser | Two columns on short/narrow GUIs keep all seven choices visible. |
-| Auction catalogue | Opening the auction walks All listings in the background and shows every lot in one searchable, sortable list with one pager. Buying confirms (switchable: Ask before buying at the auction) and sends `/ah buy <number>`, which buys at once; My listings, Mail and server confirmation pages show the server's own page. Market keeps one pager across server pages. Compact by default; Trading → General → Large auction and market windows for GUI scale 2. |
-| Auction and Market inventory replacements | Existing server-supplied categories, search, item cards and explicit transaction gates remain. Confirmation dialogs use the shared modal frame and action-specific Buy/Sell/Place bid/Claim labels. |
 | Explored map | Dimension navigation and responsive map tools are preserved. Grid state is named; Fit claims explains the bounds action; mob filters have a visible close control. |
 | Seed map | Shared dimension/tool geometry; structure/biome filter sections, search and existing found markers remain. Claims overlay state is named. |
 | Waypoint list | World filtering, create-here action, edit-on-row and pagination. Deleting from the list requires a named confirmation dialog. Existing deliberate double-click map gestures remain unchanged. |
@@ -43,6 +37,6 @@ Russian is the default; interface labels and new explanations have Russian and E
 
 ## Verification boundaries
 
-`tests/ui_navigation.rs` exercises actual menu clicks, compact navigation, all Trading setting keys, helper reachability, translation-language choices, modal/editor geometry, responsive trading geometry and bounded detail scrolling. Existing tests cover preferences, saved data and gameplay logic. Native-client checking compiles the adapters after applying the official pinned Horizon mixins.
+`tests/ui_navigation.rs` exercises actual menu clicks, compact navigation, helper reachability, translation-language choices, and modal/editor geometry. Existing tests cover preferences, saved data and gameplay logic. Native-client checking compiles the adapters after applying the official pinned Horizon mixins.
 
 `cargo run --locked --example ui_preview` generates **offline layout previews**, not in-game screenshots. Previews use production menu geometry, labels, palette and official Lucide paths, but use system fonts and simplified compositing. They do not prove live inventory/transaction rendering or SMP behavior. Those flows require a live game session; neither an offline preview nor a successful compile should be reported as live visual verification.

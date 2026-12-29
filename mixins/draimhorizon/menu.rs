@@ -297,11 +297,10 @@ pub struct ViewModel {
     pub claim_rows: Vec<ClaimRow>,
     pub economy_preferences: super::claim_borders_economy::Preferences,
 }
-/// Requests are plain server commands; neither action accepts a request or a trade.
+/// Requests are plain server commands; the action never accepts a request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayerRequest {
     Teleport,
-    Trade,
 }
 impl PlayerRequest {
     pub fn command(self, name: &str, language: Language) -> Result<String, String> {
@@ -315,19 +314,6 @@ impl PlayerRequest {
         }
         match self {
             Self::Teleport => Ok(format!("/tpa {name}")),
-            Self::Trade
-                if ["accept", "deny", "cancel", "money"]
-                    .iter()
-                    .any(|verb| name.eq_ignore_ascii_case(verb)) =>
-            {
-                Err(language
-                    .text(
-                        "Ник совпадает с подкомандой /trade; быстрый запрос недоступен",
-                        "The name matches a /trade subcommand; quick request is unavailable",
-                    )
-                    .into())
-            }
-            Self::Trade => Ok(format!("/trade {name}")),
         }
     }
     /// Resolve the same player again immediately before sending, using the current server roster.
@@ -545,7 +531,6 @@ pub enum Action {
         name: String,
     },
     RefreshClaims,
-    OpenEconomy,
     EconomySetting(&'static str, i64),
     Appearance,
     ToggleAutoTrust,
@@ -779,7 +764,6 @@ impl std::fmt::Debug for Action {
                 .field(dir)
                 .finish(),
             Self::Appearance => f.write_str("Appearance"),
-            Self::OpenEconomy => f.write_str("OpenEconomy"),
             Self::ToggleAutoTrust => f.write_str("ToggleAutoTrust"),
             Self::RefreshClaims => f.write_str("RefreshClaims"),
             Self::RelayOff => f.write_str("RelayOff"),
@@ -822,7 +806,6 @@ pub enum Tab {
     Baritone,
     /// Schematics (Litematica-style), a tab of its own under Baritone.
     Schematics,
-    Trading,
     KomiTools,
     Settings,
 }
@@ -837,7 +820,6 @@ impl Tab {
             Self::Experimental => language.text("Эксперименты", "Experiments"),
             Self::Baritone => "Baritone",
             Self::Schematics => language.text("Схемы", "Schematics"),
-            Self::Trading => language.text("Торговля", "Trading"),
             Self::KomiTools => "KomiTools",
             Self::Settings => language.text("Настройки", "Settings"),
         }
@@ -1282,7 +1264,6 @@ pub enum Control {
     HelperPage(usize),
     ToggleReconnect,
     SettingsTab(u8),
-    TradingGroup(u8),
     ConfirmExperiments,
     DeclineExperiments,
     KomiSection(KomiSection),
@@ -1320,7 +1301,6 @@ pub enum Control {
     PriorityTray,
     PriorityTime(i8),
     PriorityRows(i8),
-    Economy,
     ToggleAutoTrust,
     PartyFilter(PartyFilter),
     ToggleAutoRelay,
@@ -1481,7 +1461,6 @@ pub struct Menu {
     pub tab: Tab,
     pub navigation_menu: bool,
     pub settings_section: u8,
-    pub trading_group: u8,
     pub settings_page: usize,
     pub claim_owner: String,
     pub claim_filter: u8,
@@ -1570,7 +1549,6 @@ impl Default for Menu {
             tab: Tab::Waypoints,
             navigation_menu: false,
             settings_section: 0,
-            trading_group: 0,
             settings_page: 0,
             claim_owner: String::new(),
             claim_filter: 0,
@@ -1714,7 +1692,6 @@ impl Menu {
             Tab::Experimental => "experimental",
             Tab::Baritone => "baritone",
             Tab::Schematics => "schematics",
-            Tab::Trading => "trading",
             Tab::KomiTools => "komitools",
             Tab::Settings => "settings",
         };
@@ -1748,12 +1725,11 @@ impl Menu {
             FarmSection::Plots => "plots",
         };
         format!(
-            "tab={tab};exp={exp};hc={hc};bs={bs};bm={bm};fs={fs};set={};chat={};claims={};party={};trade={}",
+            "tab={tab};exp={exp};hc={hc};bs={bs};bm={bm};fs={fs};set={};chat={};claims={};party={}",
             self.settings_section,
             self.chat_section as u8,
             self.claims_section as u8,
             self.party_filter as u8,
-            self.trading_group,
         )
     }
     /// Puts back what `view_state` kept.
@@ -1774,7 +1750,6 @@ impl Menu {
                         "experimental" => Tab::Experimental,
                         "baritone" => Tab::Experimental,
                         "schematics" => Tab::Schematics,
-                        "trading" => Tab::Trading,
                         "komitools" => Tab::KomiTools,
                         "settings" => Tab::Settings,
                         _ => self.tab,
@@ -1866,11 +1841,6 @@ impl Menu {
                         Some(2) => PartyFilter::Invitations,
                         Some(3) => PartyFilter::Important,
                         _ => self.party_filter,
-                    }
-                }
-                "trade" => {
-                    if let Some(n) = number().filter(|n| *n < 16) {
-                        self.trading_group = n;
                     }
                 }
                 _ => {}
@@ -2190,7 +2160,6 @@ impl Menu {
             | Tab::Experimental
             | Tab::Baritone
             | Tab::Schematics
-            | Tab::Trading
             | Tab::KomiTools
             | Tab::Settings => None,
         });
@@ -2283,18 +2252,16 @@ impl Menu {
             | Tab::Experimental
             | Tab::Baritone
             | Tab::Schematics
-            | Tab::Trading
             | Tab::KomiTools
             | Tab::Settings => 0,
         }
     }
-    /// The preferences page on screen: Settings shows its own category, while Map and claims,
-    /// Chat and Trading show their preferences in their own tabs.
+    /// The preferences page on screen: Settings shows its own category, while Map and claims
+    /// and Chat show their preferences in their own tabs.
     pub fn section(&self) -> u8 {
         match self.tab {
             Tab::Claims => 2,
             Tab::Chat => 3,
-            Tab::Trading => 4,
             _ => self.settings_section,
         }
     }
@@ -2311,7 +2278,7 @@ impl Menu {
         let panel_w = (width - 16.0).clamp(220.0, 720.0);
         let panel_h = (height - 16.0).clamp(200.0, 400.0);
         let sidebar = rail_width(panel_w, panel_h);
-        let nav_step = ((panel_h - 104.0) / 9.0).min(28.0);
+        let nav_step = ((panel_h - 104.0) / 8.0).min(28.0);
         let x = (width - panel_w) * 0.5;
         let y = (height - panel_h) * 0.5;
         let mut widgets = self.legacy_layout(model, panel_w - sidebar, panel_h);
@@ -2340,14 +2307,13 @@ impl Menu {
                     Tab::Claims => 1,
                     Tab::Party => 2,
                     Tab::Chat => 3,
-                    Tab::Trading => 4,
-                    Tab::Helpers => 5,
-                    Tab::Experimental => 6,
+                    Tab::Helpers => 4,
+                    Tab::Experimental => 5,
                     // Baritone is not supported in this mod: its tab is never offered.
-                    Tab::Baritone => 7,
-                    Tab::Schematics => 7,
-                    Tab::KomiTools => 8,
-                    Tab::Settings => 9,
+                    Tab::Baritone => 6,
+                    Tab::Schematics => 6,
+                    Tab::KomiTools => 7,
+                    Tab::Settings => 8,
                 };
                 widget.rect = [
                     x + 6.0,
@@ -3406,10 +3372,6 @@ impl Menu {
                 self.language.text("Схемы", "Schematics"),
             ),
             (
-                Control::Tab(Tab::Trading),
-                self.language.text("Торговля", "Trading"),
-            ),
-            (
                 Control::Tab(Tab::KomiTools),
                 Tab::KomiTools.label(self.language),
             ),
@@ -3436,10 +3398,7 @@ impl Menu {
             Some(Control::Language),
             false,
         ));
-        if matches!(
-            self.tab,
-            Tab::Settings | Tab::Trading | Tab::Chat | Tab::Claims
-        ) {
+        if matches!(self.tab, Tab::Settings | Tab::Chat | Tab::Claims) {
             return self.settings_layout(model, x, w, height, out);
         }
         if self.tab == Tab::Helpers {
@@ -3718,13 +3677,6 @@ impl Menu {
     ) -> Vec<Widget> {
         // Map and chat preferences live in their own tabs; Settings keeps what is mod-wide.
         let titles = match self.tab {
-            Tab::Trading => vec![
-                (0, self.language.text("Основное", "General")),
-                (1, self.language.text("Панель", "Overlay")),
-                (2, self.language.text("Обновления", "Updates")),
-                (3, self.language.text("Прибыль", "Profit")),
-                (4, self.language.text("Комиссии", "Fees")),
-            ],
             Tab::Settings => vec![
                 (0, self.language.text("Общее", "General")),
                 (1, self.language.text("Связь", "Network")),
@@ -3754,16 +3706,8 @@ impl Menu {
                     20.0,
                 ],
                 title,
-                Some(if self.tab == Tab::Trading {
-                    Control::TradingGroup(section)
-                } else {
-                    Control::SettingsTab(section)
-                }),
-                if self.tab == Tab::Trading {
-                    self.trading_group == section
-                } else {
-                    self.settings_section == section
-                },
+                Some(Control::SettingsTab(section)),
+                self.settings_section == section,
             ));
         }
         let section = self.section();
@@ -3823,6 +3767,20 @@ impl Menu {
                             "A line above the hotbar when someone pats you",
                         ),
                     ),
+                    (
+                        localized!(
+                            self.language,
+                            "Скрывать ответы фоновых команд: {}",
+                            "Hide routine command replies: {}",
+                            self.on(model.economy_preferences.flag("quiet"))
+                        ),
+                        Control::EconomySetting("quiet", 1),
+                        model.economy_preferences.flag("quiet"),
+                        self.language.text(
+                            "Ответы на /claims и /trust, которые мод отправил сам",
+                            "Replies to the /claims and /trust the mod sends itself",
+                        ),
+                    ),
                 ];
                 // Hints show under the switches when every row and its hint fit.
                 let detailed = height >= 54.0 + rows.len() as f32 * 52.0;
@@ -3874,15 +3832,9 @@ impl Menu {
             section => {
                 let settings: Vec<_> = super::claim_borders_economy::SETTINGS
                     .iter()
-                    .filter(|setting| match section {
-                        4 if self.tab == Tab::Trading => setting.group == self.trading_group,
-                        4 => setting.group <= 4,
-                        5 => setting.group == 6,
-                        _ => setting.group == 5,
-                    })
+                    .filter(|setting| setting.group == if section == 5 { 6 } else { 5 })
                     .collect();
-                let reserve = if self.tab == Tab::Trading { 82.0 } else { 56.0 };
-                let per = (((height - body_top - reserve) / 22.0).floor() as usize).max(1);
+                let per = (((height - body_top - 56.0) / 22.0).floor() as usize).max(1);
                 let pages = settings.len().div_ceil(per).max(1);
                 let page = self.settings_page.min(pages - 1);
                 for (i, setting) in settings.into_iter().skip(page * per).take(per).enumerate() {
@@ -3920,15 +3872,6 @@ impl Menu {
                         [x + w - 22.0, y, 22.0, 20.0],
                         "+",
                         Some(Control::EconomySetting(setting.key, 1)),
-                        false,
-                    ));
-                }
-                if self.tab == Tab::Trading {
-                    out.push(widget(
-                        [x, height - 74.0, w, 22.0],
-                        self.language
-                            .text("Открыть торговый кабинет", "Open trading workspace"),
-                        Some(Control::Economy),
                         false,
                     ));
                 }
@@ -7127,23 +7070,12 @@ impl Menu {
                 Some(Control::Next),
                 false,
             ));
-            for (i, (kind, label)) in [
-                (
-                    PlayerRequest::Teleport,
-                    self.language.text("Запрос ТП", "Teleport request"),
-                ),
-                (PlayerRequest::Trade, self.language.text("Обмен", "Trade")),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                out.push(widget(
-                    [x + i as f32 * w / 2.0, height - 56.0, w / 2.0 - 3.0, 20.0],
-                    label,
-                    Some(Control::PlayerRequest(kind)),
-                    false,
-                ));
-            }
+            out.push(widget(
+                [x, height - 56.0, w, 20.0],
+                self.language.text("Запрос ТП", "Teleport request"),
+                Some(Control::PlayerRequest(PlayerRequest::Teleport)),
+                false,
+            ));
         }
         out
     }
@@ -7852,18 +7784,6 @@ impl Menu {
                 Some(Action::EconomySetting(key, direction))
             }
             Control::ToggleReconnect => Some(Action::ToggleReconnect),
-            Control::TradingGroup(group) => {
-                self.trading_group = group.min(4);
-                self.settings_page = 0;
-                self.focus = None;
-                None
-            }
-            Control::SettingsTab(4) => {
-                self.tab = Tab::Trading;
-                self.settings_page = 0;
-                self.focus = None;
-                None
-            }
             Control::SettingsTab(2) => {
                 self.tab = Tab::Claims;
                 self.claims_section = ClaimsSection::Map;
@@ -7909,20 +7829,11 @@ impl Menu {
                 None
             }
             Control::SettingsPage(dir) => {
-                let reserve = if self.tab == Tab::Trading {
-                    186.0
-                } else {
-                    160.0
-                };
-                let per = (((height - reserve) / 22.0).floor() as usize).max(1);
+                let per = (((height - 160.0) / 22.0).floor() as usize).max(1);
+                let group = if self.settings_section == 5 { 6 } else { 5 };
                 let count = super::claim_borders_economy::SETTINGS
                     .iter()
-                    .filter(|s| match self.settings_section {
-                        _ if self.tab == Tab::Trading => s.group == self.trading_group,
-                        4 => s.group <= 4,
-                        5 => s.group == 6,
-                        _ => s.group == 5,
-                    })
+                    .filter(|s| s.group == group)
                     .count();
                 self.settings_page = self
                     .settings_page
@@ -7959,7 +7870,6 @@ impl Menu {
                     },
                 )
             }
-            Control::Economy => Some(Action::OpenEconomy),
             Control::ToggleAutoTrust => Some(Action::ToggleAutoTrust),
             Control::Decline => self
                 .selected
@@ -9173,7 +9083,7 @@ mod tests {
                     .unwrap(),
                     ..ViewModel::default()
                 };
-                for section in 4..7 {
+                for section in 5..7 {
                     for page in 0..32 {
                         let mut menu = Menu {
                             language,
@@ -9228,10 +9138,11 @@ mod tests {
     }
     #[test]
     fn corner_choices_use_names_and_wrap_without_affecting_numeric_settings() {
-        for key in ["corner", "sidebar_corner"] {
+        {
+            let key = "sidebar_corner";
             let mut model = ViewModel::default();
             let original = model.economy_preferences.get(key);
-            let width = model.economy_preferences.get("width");
+            let width = model.economy_preferences.get("sidebar_width");
             let mut menu = Menu::default();
             for _ in 0..4 {
                 let current = model.economy_preferences.get(key);
@@ -9243,7 +9154,7 @@ mod tests {
                 assert_eq!(changed, key);
                 model.economy_preferences.adjust(changed, direction);
                 assert_eq!(model.economy_preferences.get(key), (current + 1) % 4);
-                assert_eq!(model.economy_preferences.get("width"), width);
+                assert_eq!(model.economy_preferences.get("sidebar_width"), width);
             }
             assert_eq!(model.economy_preferences.get(key), original);
         }
@@ -9252,7 +9163,7 @@ mod tests {
                 .activate(
                     &ViewModel::default(),
                     400.0,
-                    Control::EconomyChoice("width")
+                    Control::EconomyChoice("sidebar_width")
                 )
                 .is_none()
         );
@@ -9262,7 +9173,7 @@ mod tests {
         let model = ViewModel::default();
         for language in [Language::Russian, Language::English] {
             for size in [[240.0, 216.0], [800.0, 500.0]] {
-                for section in 4..7 {
+                for section in 5..7 {
                     for page in 0..32 {
                         let menu = Menu {
                             language,
@@ -9308,10 +9219,10 @@ mod tests {
         }
     }
     #[test]
-    fn every_trading_player_and_hud_setting_can_be_adjusted_after_paging() {
+    fn every_player_list_and_sidebar_setting_can_be_adjusted_after_paging() {
         let model = ViewModel::default();
         for size in [[240.0, 216.0], [640.0, 360.0], [800.0, 500.0]] {
-            for section in 4..7 {
+            for section in 5..7 {
                 let mut menu = Menu {
                     tab: Tab::Settings,
                     settings_section: section,
@@ -9351,7 +9262,6 @@ mod tests {
                 for setting in super::super::claim_borders_economy::SETTINGS
                     .iter()
                     .filter(|s| match section {
-                        4 => s.group <= 4,
                         5 => s.group == 6,
                         _ => s.group == 5,
                     })
@@ -9808,7 +9718,7 @@ mod tests {
         assert!(widgets.iter().any(|w| w.text == "Settings"));
     }
     #[test]
-    fn unified_settings_keep_work_tabs_clean_and_separate_tab_from_trades() {
+    fn unified_settings_keep_work_tabs_clean() {
         let model = ViewModel::default();
         for tab in [Tab::Party, Tab::Chat, Tab::Claims] {
             let menu = Menu {
@@ -9822,7 +9732,7 @@ mod tests {
             )));
             assert!(!widgets.iter().any(|w| w.text == "Приглашения"));
         }
-        for section in 0..7 {
+        for section in [0, 1, 2, 3, 5, 6] {
             let menu = Menu {
                 tab: Tab::Settings,
                 settings_section: section,
@@ -9852,7 +9762,7 @@ mod tests {
                             .unwrap()
                             .group;
                         assert!(match section {
-                            4 => group <= 4,
+                            0 => group == 0,
                             5 => group == 6,
                             6 => group == 5,
                             _ => false,
@@ -9933,7 +9843,6 @@ mod tests {
             ..Menu::default()
         };
         let tp = Control::PlayerRequest(PlayerRequest::Teleport);
-        let trade = Control::PlayerRequest(PlayerRequest::Trade);
         assert_eq!(menu.activate(&model, 400.0, tp), None);
         assert_eq!(menu.activate(&model, 400.0, Control::Row(0)), None);
         assert_eq!(
@@ -9949,18 +9858,17 @@ mod tests {
         model.party[0].local_only = true;
         model.party[0].blocked = true;
         assert!(matches!(
-            menu.activate(&model, 400.0, trade),
+            menu.activate(&model, 400.0, tp),
             Some(Action::PlayerRequest {
-                kind: PlayerRequest::Trade,
+                kind: PlayerRequest::Teleport,
                 ..
             })
         ));
         model.party[0].server_online = false;
         assert_eq!(menu.activate(&model, 400.0, tp), None);
-        assert_eq!(menu.activate(&model, 400.0, trade), None);
     }
     #[test]
-    fn quick_requests_validate_current_identity_and_never_run_trade_subcommands() {
+    fn quick_requests_validate_current_identity() {
         let online = vec![(42, "Alex".into())];
         assert_eq!(
             PlayerRequest::Teleport
@@ -9968,19 +9876,13 @@ mod tests {
                 .unwrap(),
             "/tpa Alex"
         );
-        assert_eq!(
-            PlayerRequest::Trade
-                .resolve(42, "Alex", 1, &online, Language::Russian)
-                .unwrap(),
-            "/trade Alex"
-        );
         assert!(
-            PlayerRequest::Trade
+            PlayerRequest::Teleport
                 .resolve(99, "Alex", 1, &online, Language::Russian)
                 .is_err()
         );
         assert!(
-            PlayerRequest::Trade
+            PlayerRequest::Teleport
                 .resolve(42, "OldName", 1, &online, Language::Russian)
                 .is_err()
         );
@@ -10007,18 +9909,6 @@ mod tests {
                     .command(name, Language::Russian)
                     .is_err()
             );
-            assert!(
-                PlayerRequest::Trade
-                    .command(name, Language::Russian)
-                    .is_err()
-            );
-        }
-        for name in ["accept", "deny", "cancel", "money"] {
-            assert!(
-                PlayerRequest::Trade
-                    .command(name, Language::Russian)
-                    .is_err()
-            );
         }
     }
     #[test]
@@ -10031,7 +9921,7 @@ mod tests {
         for width in [240.0, 400.0, 800.0] {
             for height in [216.0, 300.0, 500.0] {
                 let rows = menu.layout(&model, width, height);
-                let mut footer: Vec<_> = rows
+                let footer: Vec<_> = rows
                     .iter()
                     .filter(|w| {
                         matches!(
@@ -10044,11 +9934,9 @@ mod tests {
                         )
                     })
                     .collect();
-                assert_eq!(footer.len(), 2);
-                footer.sort_by(|a, b| a.rect[0].total_cmp(&b.rect[0]));
-                for pair in footer.windows(2) {
-                    assert!(pair[0].rect[0] + pair[0].rect[2] <= pair[1].rect[0]);
-                }
+                assert_eq!(footer.len(), 1);
+                assert!(footer[0].rect[0] >= 0.0);
+                assert!(footer[0].rect[0] + footer[0].rect[2] <= width);
             }
         }
     }
@@ -11110,7 +10998,6 @@ mod tests {
             chat_section: ChatSection::Spam,
             claims_section: ClaimsSection::Colours,
             party_filter: PartyFilter::Important,
-            trading_group: 2,
             ..Menu::default()
         };
         menu.baritone_section_page = BaritoneSection::Mining.page();
@@ -11135,7 +11022,6 @@ mod tests {
             Tab::Chat,
             Tab::Experimental,
             Tab::Schematics,
-            Tab::Trading,
             Tab::KomiTools,
             Tab::Settings,
         ] {
@@ -12898,7 +12784,7 @@ mod tests {
         }
     }
     #[test]
-    fn rail_keeps_nine_destinations_and_settings_apart_at_its_smallest_height() {
+    fn rail_keeps_eight_destinations_and_settings_apart_at_its_smallest_height() {
         let model = ViewModel::default();
         // The rail is only used where every destination keeps a readable target height.
         for height in [RAIL_MIN_HEIGHT + 16.0, 400.0 + 16.0] {
@@ -12907,8 +12793,8 @@ mod tests {
                 .iter()
                 .filter(|w| matches!(w.control, Some(Control::Tab(_))))
                 .collect();
-            // Nine destinations and Settings: Baritone is not offered.
-            assert_eq!(tabs.len(), 10);
+            // Eight destinations and Settings: Baritone is not offered.
+            assert_eq!(tabs.len(), 9);
             for (i, a) in tabs.iter().enumerate() {
                 assert!(a.rect[3] >= 18.0, "{:?}", a.rect);
                 for b in &tabs[i + 1..] {

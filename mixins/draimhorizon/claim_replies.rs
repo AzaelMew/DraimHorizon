@@ -1,14 +1,22 @@
 // Hide the reply to the mod's own background `/claims` refresh, and only that.
 //
-// The same bounded policy as the routine economy replies (economy_requests): when an automatic
+// A bounded policy: when an automatic
 // `/claims` was actually sent, the next `BUDGET` incoming chat messages are looked at, and a
 // message is hidden only if it is a complete, valid claims list; every message spends the
 // budget and then the window closes. A `/claims` the player types cancels the window at once, so
-// its list is shown. The window lives here, not in the Economy module, so it does not depend on
-// the Economy module being enabled. Map and claim state are updated by the parser either way.
-use super::claim_borders_economy_requests::{BUDGET, EXPIRY_MS, MANUAL_HOLD_MS, MANUAL_WAIT_MS};
+// its list is shown. Map and claim state are updated by the parser either way.
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
+/// Incoming messages watched after an automatic command; what is beyond the budget
+/// stays visible.
+pub const BUDGET: u8 = 2;
+/// Secondary guard: a window nobody answered is dropped after this many milliseconds.
+pub const EXPIRY_MS: u64 = 4000;
+/// After a command the player typed, routine sends wait this long so none overlaps its reply.
+pub const MANUAL_HOLD_MS: u64 = 3000;
+/// A typed command whose reply has not been seen yet also keeps routine sends back, up to this
+/// long, so a slow reply is not overtaken by an automatic query of the same family.
+pub const MANUAL_WAIT_MS: u64 = 10_000;
 #[derive(Default)]
 pub struct Replies {
     /// (opened at, messages left)

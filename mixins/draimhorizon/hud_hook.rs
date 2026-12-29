@@ -13,7 +13,6 @@ fn claim_borders_hud(
     crate::game::claim_borders_automation_bridge::hud(game, batch);
     crate::game::claim_borders_schematic_view::hud(game, batch);
     crate::game::claim_borders_server_ui::sidebar(game, batch, corners);
-    crate::game::claim_borders_economy_view::hud(game, batch, corners);
     let (friends, markers, _) = crate::game::claim_borders_client::visuals(game);
     crate::game::claim_borders_overlay_view::draw(game, batch, corners, &friends, &markers);
 }

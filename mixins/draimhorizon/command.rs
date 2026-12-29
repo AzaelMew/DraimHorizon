@@ -1,6 +1,5 @@
 fn claim_borders_command(game: &mut crate::game::Game<'_>, command: &str, ran: &mut bool) {
     use crate::game::claim_borders as m;
-    crate::game::claim_borders_economy_client::synchronize(game);
     if !game.native_on(m::ID) {
         m::with_state(|state| state.clear());
         crate::game::claim_borders_claim_replies::leave();
@@ -8,17 +7,8 @@ fn claim_borders_command(game: &mut crate::game::Game<'_>, command: &str, ran: &
     }
     crate::game::claim_borders_claim_observations_view::command(game, command);
     crate::game::claim_borders_teleport_view::command(command);
-    crate::game::claim_borders_teleport_view::trade_command(command);
     crate::game::claim_borders_auto_trust_view::manual(game, command);
-    crate::game::claim_borders_economy_client::command(command);
     if *ran {
-        return;
-    }
-    // /shop is /market on this server: the typed command is answered with the one the mod knows.
-    if command.trim() == "shop" && crate::game::claim_borders_client::on_horizon(game) {
-        *ran = true;
-        crate::game::claim_borders_economy_client::command("market");
-        game.send_unattended_command("market");
         return;
     }
     if command.trim() == "th" {
