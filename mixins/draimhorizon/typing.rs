@@ -1,4 +1,4 @@
-pub const PREFIX: &str = "[DHT1] ";
+pub const PREFIX: &str = "[DHY1] ";
 pub const MAX_CHARS: usize = 120;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Typing {
@@ -129,9 +129,9 @@ mod tests {
         let t = Typing::Text("cześć, co tam?".into());
         assert_eq!(decode(&encode(&t)), Some(t));
         assert_eq!(decode(&encode(&Typing::Stopped)), Some(Typing::Stopped));
-        assert_eq!(decode("[DHT1] 1 "), None);
+        assert_eq!(decode("[DHY1] 1 "), None);
         assert_eq!(decode("[DHP1] [\"s\"]"), None);
-        assert_eq!(decode("[DHT1] 1 a\u{7}b"), Some(Typing::Text("ab".into())));
+        assert_eq!(decode("[DHY1] 1 a\u{7}b"), Some(Typing::Text("ab".into())));
         assert_eq!(clean(&"x".repeat(500)).chars().count(), MAX_CHARS);
         assert!(encode(&Typing::Text(clean(&"ż".repeat(500)))).len() <= 1024);
         assert_eq!(tail_that_fits("abcdef", |t| t.chars().count() <= 4), "…def");

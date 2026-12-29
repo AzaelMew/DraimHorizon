@@ -4,6 +4,7 @@
 
 - Chat → Style / position → "Discord role colours": in public chat, the names of players who linked their account on Discord are drawn in their Discord role colour. Your own Important colour comes first, then the role colour, then the friend green. Very dark role colours are lightened. Whispers, team chat, nearby chat, joins, leaves and deaths keep their colours, and role players are not pinned or shown when global chat is off. Off by default.
 - While the switch is on and you are on Horizon SMP, the mod downloads the list of linked names and colours from `https://roles.azael.moe/v1/players` every 5 minutes in the background. If a request fails the last colours stay; leaving the server clears them.
+- Pats reach the other player again. Since 0.48.0 typing bubbles used the pat message's relay prefix, so the receiving client dropped every pat, even with typing bubbles off. Typing bubbles now use `[DHY1]`; pats keep `[DHT1]`. The patted player needs this version, and typing bubbles do not show between this version and 0.48.0–0.49.1.
 
 ## 0.49.1
 
