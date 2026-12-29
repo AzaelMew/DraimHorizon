@@ -1,3 +1,4 @@
+- **Discord role colours.** Chat tab → Style / position → "Discord role colours" draws the names of players linked on Discord in their role colour in public chat. Your own Important colours still win. Off by default; while it is on, the mod downloads the colour list from `roles.azael.moe` every 5 minutes on Horizon SMP.
 - **Horizon Nightly for 26.4.1.** The Horizon package is built for the Nightly `fbf1ec3` (29 December 2026). Update Horizon to that Nightly before installing it. The Sunrise package is still for the Dev build `ba1f24e` (26.3).
 - **Trading removed.** The Trading tab, its settings, the trading workspace (B), the custom auction and market screens, price checks, villager auto-trade and the trade request buttons are gone. `/ah`, `/market` and `/trade` show the server's own screens.
 - **Sale notices stay.** The Trade tab in chat still collects listings, sales and trade requests, and your sales are still pinned as important messages.

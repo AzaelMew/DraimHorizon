@@ -62,6 +62,17 @@ pub fn rgb_hsv(rgb: u32) -> (f32, f32, f32) {
     };
     (hue.rem_euclid(360.0), sat, max)
 }
+pub fn readable(color: u32) -> u32 {
+    const MIN: f32 = 110.0;
+    let part = |shift: u32| ((color >> shift) & 0xff) as f32;
+    let light = 0.299 * part(16) + 0.587 * part(8) + 0.114 * part(0);
+    if light >= MIN {
+        return color & 0xffffff;
+    }
+    let mix = (MIN - light) / (255.0 - light);
+    let lift = |shift: u32| ((part(shift) + (255.0 - part(shift)) * mix).round() as u32) << shift;
+    lift(16) | lift(8) | lift(0)
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rule {
     pub color: u32,
@@ -136,6 +147,13 @@ impl Preferences {
                 })
             })
     }
+    pub fn name_color(&self, name: &str, friend: bool, role: Option<u32>) -> Option<u32> {
+        self.rules
+            .get(&name.to_ascii_lowercase())
+            .map(|rule| rule.color)
+            .or_else(|| role.map(readable))
+            .or_else(|| self.rule(name, friend).map(|rule| rule.color))
+    }
     pub fn encode(&self) -> String {
         json!({"schema":1,"rules":self.rules.iter().map(|(name,r)|json!([name,r.color,r.pinned])).collect::<Vec<_>>(),"friends":self.friends,"tray":self.tray,"seconds":self.seconds,"rows":self.rows}).to_string()
     }
@@ -190,6 +208,30 @@ mod tests {
         assert_eq!(hsv(f32::NAN, f32::NAN, f32::NAN), 0x000000);
         assert_eq!(hsv(-120.0, 1.0, 1.0), 0x0000ff);
         assert_eq!(rgb_hsv(0x808080).1, 0.0);
+    }
+    #[test]
+    fn dark_role_colours_are_lifted_and_bright_ones_kept() {
+        assert_eq!(readable(0xff8866), 0xff8866);
+        for dark in [0x000001, 0x0000ff, 0x1f1f1f, 0x992d22] {
+            let c = readable(dark);
+            let light = 0.299 * ((c >> 16) & 255) as f32
+                + 0.587 * ((c >> 8) & 255) as f32
+                + 0.114 * (c & 255) as f32;
+            assert!(
+                (109.0..=111.5).contains(&light),
+                "{dark:06x} {c:06x} {light}"
+            );
+        }
+    }
+    #[test]
+    fn own_colour_beats_the_role_and_the_role_beats_the_friend_green() {
+        let mut p = Preferences::default();
+        p.set("Alex", 0x112233, true).unwrap();
+        assert_eq!(p.name_color("ALEX", true, Some(0xff8866)), Some(0x112233));
+        assert_eq!(p.name_color("Steve", true, Some(0xff8866)), Some(0xff8866));
+        assert_eq!(p.name_color("Steve", true, None), Some(0x77d9b0));
+        assert_eq!(p.name_color("Steve", false, None), None);
+        assert!(p.rule("Steve", false).is_none());
     }
     #[test]
     fn english_errors_are_not_cyrillic() {

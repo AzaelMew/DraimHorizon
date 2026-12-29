@@ -1,5 +1,10 @@
 # История версий
 
+## 0.50.0
+
+- Chat → Style / position → "Discord role colours": in public chat, the names of players who linked their account on Discord are drawn in their Discord role colour. Your own Important colour comes first, then the role colour, then the friend green. Very dark role colours are lightened. Whispers, team chat, nearby chat, joins, leaves and deaths keep their colours, and role players are not pinned or shown when global chat is off. Off by default.
+- While the switch is on and you are on Horizon SMP, the mod downloads the list of linked names and colours from `https://roles.azael.moe/v1/players` every 5 minutes in the background. If a request fails the last colours stay; leaving the server clears them.
+
 ## 0.49.1
 
 - The Horizon package targets the official Nightly `fbf1ec3` (29 December 2026, Minecraft Java 26.4.1). It is built for that Nightly only. The Sunrise package stays on the Dev build `ba1f24e`, Java 26.3.

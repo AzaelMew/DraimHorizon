@@ -153,8 +153,9 @@ class SmodTests(unittest.TestCase):
     def test_relay_files_become_nested_modules_with_rewritten_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp)
-            write(src, "lib.rs", "//! doc\nmod crypto;\npub mod translation;\nmod websocket;\npub struct Config;\n")
+            write(src, "lib.rs", "//! doc\nmod crypto;\npub mod roles;\npub mod translation;\nmod websocket;\npub struct Config;\n")
             write(src, "crypto.rs", "use crate::Config;\n")
+            write(src, "roles.rs", "pub struct RoleColors;\n")
             write(src, "websocket.rs", f"fn r() {{ {sunrise.ROOTS_OLD}; }}\n")
             write(src, "translation.rs", 'use crate::websocket::Url;\n#[path = "translation_languages.rs"]\nmod languages;\n')
             write(src, "translation_languages.rs", "use super::Language;\n")
@@ -163,6 +164,7 @@ class SmodTests(unittest.TestCase):
         self.assertIn(f"mod crypto {{\nuse {prefix}::Config;", out)
         self.assertIn(f"pub mod translation {{\nuse {prefix}::websocket::Url;", out)
         self.assertIn("mod languages {\nuse super::Language;", out)
+        self.assertIn("pub mod roles {\npub struct RoleColors;", out)
         self.assertIn("mod_draimhorizon::tls_roots_der()", out)
         self.assertNotIn("webpki_roots", out)
         self.assertNotIn("mod crypto;", out)

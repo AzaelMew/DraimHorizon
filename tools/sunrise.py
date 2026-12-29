@@ -576,7 +576,7 @@ def inline_relay(src):
 
     nested = {
         "crypto": "crypto.rs", "language": "language.rs", "translation": "translation.rs",
-        "websocket": "websocket.rs",
+        "websocket": "websocket.rs", "roles": "roles.rs",
     }
     parts = {"languages": "translation_languages.rs"}
 

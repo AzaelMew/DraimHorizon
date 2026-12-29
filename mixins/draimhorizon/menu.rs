@@ -1349,6 +1349,7 @@ pub enum Control {
     ChatGroupColor(Group),
     /// Original text first, translation while Alt is held.
     ChatOriginalFirst,
+    ChatDiscordRoles,
     ChatRepeats,
     ChatPrefix,
     ChatReset,
@@ -4488,6 +4489,16 @@ impl Menu {
                     .into(),
                     Control::ChatOriginalFirst,
                     p.original_first,
+                )],
+                vec![(
+                    localized!(
+                        self.language,
+                        "Цвета ролей Discord: {}",
+                        "Discord role colours: {}",
+                        self.on(p.discord_roles)
+                    ),
+                    Control::ChatDiscordRoles,
+                    p.discord_roles,
                 )],
                 pair(
                     ChatOption::Width,
@@ -8086,6 +8097,11 @@ impl Menu {
                 p.original_first = !p.original_first;
                 Some(Action::SetChat(p))
             }
+            Control::ChatDiscordRoles => {
+                let mut p = model.chat_preferences;
+                p.discord_roles = !p.discord_roles;
+                Some(Action::SetChat(p))
+            }
             Control::ChatGroupColor(group) => {
                 self.open_group_picker(group, model.chat_preferences.group_color(group));
                 None
@@ -10485,6 +10501,45 @@ mod tests {
         assert_eq!(menu.baritone_mode, BaritoneMode::Farm);
     }
 
+    #[test]
+    fn discord_role_colour_switch_is_shown_in_both_languages_and_toggles() {
+        for (language, off, on) in [
+            (
+                Language::Russian,
+                "Цвета ролей Discord: выкл.",
+                "Цвета ролей Discord: вкл.",
+            ),
+            (
+                Language::English,
+                "Discord role colours: off",
+                "Discord role colours: on",
+            ),
+        ] {
+            let mut menu = Menu {
+                tab: Tab::Settings,
+                settings_section: 3,
+                chat_section: ChatSection::Appearance,
+                language,
+                ..Menu::default()
+            };
+            let mut model = ViewModel {
+                language,
+                ..ViewModel::default()
+            };
+            for (text, next) in [(off, true), (on, false)] {
+                let row =
+                    reveal_control(&mut menu, &model, [320.0, 224.0], Control::ChatDiscordRoles);
+                assert_eq!(row.text, text);
+                let Some(Action::SetChat(p)) =
+                    menu.activate(&model, 224.0, Control::ChatDiscordRoles)
+                else {
+                    panic!("the switch changes chat preferences");
+                };
+                assert_eq!(p.discord_roles, next);
+                model.chat_preferences = p;
+            }
+        }
+    }
     #[test]
     fn original_first_switch_names_both_states_and_toggles_back() {
         for (language, normal, inverted) in [

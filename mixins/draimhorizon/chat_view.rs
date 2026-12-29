@@ -7,6 +7,7 @@ use crate::game::{
     Game, Screen, claim_borders as claims, claim_borders_card_layout as card,
     claim_borders_chat_feed as model, claim_borders_translation_plan as plan,
 };
+use claim_borders_relay_client::roles::RoleColors;
 use claim_borders_relay_client::translation::{
     Language, SourcePolicy, TargetLanguage, Translator, valid_deepl_key,
 };
@@ -24,6 +25,7 @@ use std::{
 };
 const TRANSLATION_RETRY_MS: u64 = 15_000;
 const DEEPL_KEY_SETTING: &str = "deepl_api_key";
+const ROLE_COLORS: &str = "https://roles.azael.moe/v1/players";
 #[derive(Clone, Copy)]
 pub(super) struct Settings {
     pub deepl_configured: bool,
@@ -61,6 +63,7 @@ struct State {
     bounds: Option<[f32; 4]>,
     priority: crate::game::claim_borders_chat_priority::Preferences,
     friends: HashSet<String>,
+    roles: Option<RoleColors>,
 }
 impl Default for State {
     fn default() -> Self {
@@ -97,6 +100,7 @@ impl Default for State {
             bounds: None,
             priority: crate::game::claim_borders_chat_priority::Preferences::default(),
             friends: HashSet::new(),
+            roles: None,
         }
     }
 }
@@ -317,6 +321,17 @@ fn priority_rule(name: &str) -> Option<crate::game::claim_borders_chat_priority:
             .rule(name, s.friends.contains(&name.to_ascii_lowercase()))
     })
 }
+fn name_color(entry: &model::Entry) -> Option<u32> {
+    state(|s| {
+        let role = s
+            .roles
+            .as_ref()
+            .filter(|_| entry.kind.is_chat())
+            .and_then(|roles| roles.get(&entry.name));
+        let friend = s.friends.contains(&entry.name.to_ascii_lowercase());
+        s.priority.name_color(&entry.name, friend, role)
+    })
+}
 pub(super) fn configure(game: &Game<'_>, preferences: options::Preferences) {
     let preferences = preferences.normalized();
     game.native_set_setting(
@@ -448,7 +463,12 @@ pub(super) fn frame(game: &Game<'_>) {
             }
         });
     }
+    let wanted = settings(game).preferences.discord_roles
+        && crate::game::claim_borders_client::on_horizon(game);
     state(|s| {
+        if s.roles.is_some() != wanted {
+            s.roles = wanted.then(|| RoleColors::start(ROLE_COLORS.into()));
+        }
         poll_archive(s);
         if s.archive_saved.elapsed().as_secs() >= 2 {
             save_archive(s, false);
@@ -483,6 +503,7 @@ pub(super) fn reset() {
         s.layouts.clear();
         s.snapshot = None;
         s.translator = None;
+        s.roles = None;
     });
 }
 pub(super) fn capture_content(
@@ -829,7 +850,7 @@ fn draw_card(
         .map(|n| n.color())
         .or_else(|| matches!(entry.kind, model::Kind::Whisper(_)).then_some(0xd1a7ff))
         .or(group_color)
-        .or_else(|| priority_rule(&entry.name).map(|r| r.color))
+        .or_else(|| name_color(entry))
         .unwrap_or(match entry.kind {
             model::Kind::Presence if entry.joined == Some(false) => 0xe1c69e,
             model::Kind::Presence => 0xa2d0b7,

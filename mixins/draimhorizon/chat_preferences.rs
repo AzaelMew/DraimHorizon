@@ -143,6 +143,7 @@ pub struct Preferences {
     pub nearby_color: u32,
     /// Chat shows the original text and holding Alt shows the translation, instead of the reverse.
     pub original_first: bool,
+    pub discord_roles: bool,
 }
 /// The team chat colour a new or unreadable setting starts with.
 pub const TEAM_COLOR: u32 = 0x77d9b0;
@@ -191,6 +192,7 @@ impl Default for Preferences {
             team_color: TEAM_COLOR,
             nearby_color: NEARBY_COLOR,
             original_first: false,
+            discord_roles: false,
         }
     }
 }
@@ -239,7 +241,7 @@ impl Preferences {
         json!({"schema":1,"width":p.width,"height":p.height,"scale":p.scale,"compact_messages":p.compact_messages,"placement":p.placement as u8,
             "offset_x":p.offset_x,"offset_y":p.offset_y,"notifications":p.notifications as u8,
             "presence":p.presence,"presence_style":p.presence_style as u8,"deaths":p.deaths,"duration":p.duration,"opacity":p.opacity,
-            "event_width":p.event_width,"repeats":p.repeats as u8,"repeat_window":p.repeat_window,"ignore_prefix":p.ignore_prefix,"hide_global":p.hide_global,"team_color":p.team_color,"nearby_color":p.nearby_color,"original_first":p.original_first}).to_string()
+            "event_width":p.event_width,"repeats":p.repeats as u8,"repeat_window":p.repeat_window,"ignore_prefix":p.ignore_prefix,"hide_global":p.hide_global,"team_color":p.team_color,"nearby_color":p.nearby_color,"original_first":p.original_first,"discord_roles":p.discord_roles}).to_string()
     }
     pub fn decode(text: &str) -> Result<Self, String> {
         if text.len() > 4096 {
@@ -266,6 +268,7 @@ impl Preferences {
         p.compact_messages = v["compact_messages"].as_bool().unwrap_or(false);
         p.hide_global = v["hide_global"].as_bool().unwrap_or(false);
         p.original_first = v["original_first"].as_bool().unwrap_or(false);
+        p.discord_roles = v["discord_roles"].as_bool().unwrap_or(false);
         let color = |key: &str, default: u32| {
             v[key]
                 .as_u64()
@@ -610,6 +613,20 @@ mod tests {
         // Settings saved before the switch existed have no key: global chat stays on.
         let old = r#"{"schema":1,"width":320,"height":180}"#;
         assert!(!Preferences::decode(old).unwrap().hide_global);
+    }
+    #[test]
+    fn discord_role_colours_are_off_until_switched_on_and_are_saved() {
+        assert!(!Preferences::default().discord_roles);
+        assert!(
+            !Preferences::decode(r#"{"schema":1}"#)
+                .unwrap()
+                .discord_roles
+        );
+        let on = Preferences {
+            discord_roles: true,
+            ..Preferences::default()
+        };
+        assert_eq!(Preferences::decode(&on.encode()).unwrap(), on);
     }
     #[test]
     fn alt_swaps_original_and_translation_and_the_switch_inverts_it() {

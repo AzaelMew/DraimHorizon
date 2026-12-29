@@ -2,6 +2,7 @@
 //! UUIDs and names are self-claimed. Callers must pair identity codes out of band.
 mod crypto;
 pub mod language;
+pub mod roles;
 pub mod translation;
 mod websocket;
 use crypto::{Identity, Verified, string};
