@@ -1,6 +1,6 @@
 [mod]
 id = "draimhorizon"
-version = "0.52.1"
+version = "0.52.2"
 priority = 100
 
 [[module]]

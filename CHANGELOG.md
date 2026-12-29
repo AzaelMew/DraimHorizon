@@ -1,5 +1,9 @@
 # История версий
 
+## 0.52.2
+
+- Trade requests show the Accept/Decline card again, for 60 seconds, next to teleport cards. The request also stays in the Trade tab. The card was removed in 0.49.0 with the trading panel.
+
 ## 0.52.1
 
 - Horizon: pats move the arm on player bodies, on other players and on your own in third person. The `.hmod` package had left this out, so a pat there showed only your first-person hand and the "patted you" line. It uses the client's own `set_player_pose` hook, which the Nightly `fbf1ec3` has.
