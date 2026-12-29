@@ -2364,10 +2364,6 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
             crate::game::claim_borders_komitools_view::set(game, switch, on);
             Ok(Vec::new())
         }
-        Action::SetKomiTrigger(trigger, on) => {
-            crate::game::claim_borders_komitools_view::set_trigger(game, trigger, on);
-            Ok(Vec::new())
-        }
         Action::StepKomiLevel(level, direction) => {
             crate::game::claim_borders_komitools_view::step(game, level, direction);
             Ok(Vec::new())

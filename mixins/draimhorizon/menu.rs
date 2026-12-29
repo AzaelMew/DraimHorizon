@@ -493,7 +493,6 @@ pub enum Action {
     ToggleReconnect,
     AcceptExperiments,
     SetKomiSwitch(super::claim_borders_komitools::Switch, bool),
-    SetKomiTrigger(super::claim_borders_komitools::Trigger, bool),
     StepKomiLevel(super::claim_borders_komitools::Level, i8),
     SetKomiBind(super::claim_borders_komitools::Bind, Option<String>),
     SetDeepLKey(Option<String>),
@@ -708,11 +707,6 @@ impl std::fmt::Debug for Action {
                 .field(switch)
                 .field(on)
                 .finish(),
-            Self::SetKomiTrigger(trigger, on) => f
-                .debug_tuple("SetKomiTrigger")
-                .field(trigger)
-                .field(on)
-                .finish(),
             Self::StepKomiLevel(level, direction) => f
                 .debug_tuple("StepKomiLevel")
                 .field(level)
@@ -787,7 +781,6 @@ enum HelperRow {
     },
     Click,
     Limit {
-        toggle: Option<(String, Control, bool)>,
         name: &'static str,
         value: String,
         level: super::claim_borders_komitools::Level,
@@ -915,16 +908,14 @@ pub enum ExperimentalSection {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum KomiSection {
     #[default]
-    Logout,
     Containers,
     Pvp,
     Other,
 }
 impl KomiSection {
-    pub const ALL: [Self; 4] = [Self::Logout, Self::Containers, Self::Pvp, Self::Other];
+    pub const ALL: [Self; 3] = [Self::Containers, Self::Pvp, Self::Other];
     pub fn label(self, language: Language) -> &'static str {
         match self {
-            Self::Logout => language.text("Выход", "Logout"),
             Self::Containers => language.text("Сундуки", "Chests"),
             Self::Pvp => "PvP",
             Self::Other => language.text("Прочее", "Other"),
@@ -1268,7 +1259,6 @@ pub enum Control {
     DeclineExperiments,
     KomiSection(KomiSection),
     KomiSwitch(super::claim_borders_komitools::Switch),
-    KomiTrigger(super::claim_borders_komitools::Trigger),
     KomiLevel(super::claim_borders_komitools::Level, i8),
     KomiBind(super::claim_borders_komitools::Bind),
     SaveDeepLKey,
@@ -6415,99 +6405,8 @@ impl Menu {
         }
         self.helper_rows_layout(model, x, w, height, out)
     }
-    fn komi_trigger_row(
-        &self,
-        model: &ViewModel,
-        trigger: super::claim_borders_komitools::Trigger,
-    ) -> HelperRow {
-        use super::claim_borders_komitools::{Level, Trigger};
-        let l = self.language;
-        let on = model.komitools.trigger(trigger);
-        let (label, hint) = match trigger {
-            Trigger::Health => (
-                l.text("Мало здоровья", "Low health"),
-                l.text(
-                    "Выйти, когда здоровье упадёт до порога",
-                    "Leave when health drops to this value",
-                ),
-            ),
-            Trigger::Totem => (
-                l.text("Сработал тотем", "Totem used"),
-                l.text(
-                    "Выйти, когда сработает тотем бессмертия",
-                    "Leave when a totem of undying is used up",
-                ),
-            ),
-            Trigger::Mace => (
-                l.text("Булава сверху", "Mace above"),
-                l.text(
-                    "Выйти, если игрок с булавой падает сверху",
-                    "Leave when a player with a mace falls from above",
-                ),
-            ),
-            Trigger::Elytra => (
-                l.text("Элитры на меня", "Elytra at me"),
-                l.text(
-                    "Выйти, если игрок быстро летит на вас",
-                    "Leave when a player flies at you fast",
-                ),
-            ),
-            Trigger::Stranger => (
-                l.text("Чужой рядом", "Stranger near"),
-                l.text(
-                    "Выйти, если рядом игрок не из друзей",
-                    "Leave when a player who is not a friend is near",
-                ),
-            ),
-            Trigger::Fall => (
-                l.text("Падение", "Falling"),
-                l.text(
-                    "Выйти при падении без элитр, координаты копируются",
-                    "Leave when falling without an elytra; copies coordinates",
-                ),
-            ),
-            Trigger::Explosive => (
-                l.text("Взрыв рядом", "Explosive near"),
-                l.text(
-                    "Выйти, если рядом поставили кристалл или якорь",
-                    "Leave when a crystal or an anchor is placed nearby",
-                ),
-            ),
-        };
-        let label = format!("{label}: {}", self.on(on));
-        let control = Control::KomiTrigger(trigger);
-        if trigger == Trigger::Totem {
-            return HelperRow::Toggle {
-                label,
-                control,
-                on,
-                hint: hint.into(),
-                parent: None,
-            };
-        }
-        let level = Level::Trigger(trigger);
-        let value = model.komitools.level(level);
-        let (name, value) = match trigger {
-            Trigger::Health => (l.text("Порог", "At"), format!("{value} HP")),
-            Trigger::Fall => (
-                l.text("Высота", "From"),
-                localized!(l, "{} бл.", "{} blocks", value),
-            ),
-            _ => (
-                l.text("Радиус", "Radius"),
-                localized!(l, "{} бл.", "{} blocks", value),
-            ),
-        };
-        HelperRow::Limit {
-            toggle: Some((label, control, on)),
-            name,
-            value,
-            level,
-            hint,
-        }
-    }
     fn komi_blocks(&self, model: &ViewModel) -> Vec<Vec<HelperRow>> {
-        use super::claim_borders_komitools::{Bind, Level, Switch, Trigger};
+        use super::claim_borders_komitools::{Bind, Level, Switch};
         let l = self.language;
         let komi = &model.komitools;
         let switch = |switch: Switch, name: &str, hint: &str| {
@@ -6531,7 +6430,7 @@ impl Menu {
                 key
             };
             vec![HelperRow::Toggle {
-                label: localized!(l, "Клавиша: {}", "Key: {}", shown),
+                label: localized!(l, "Клавиша {}: {}", "{} key: {}", bind.name(), shown),
                 control: Control::KomiBind(bind),
                 on: capturing,
                 hint: l
@@ -6545,7 +6444,6 @@ impl Menu {
         };
         let step = |level: Level, name: &'static str, value: String, hint: &'static str| {
             vec![HelperRow::Limit {
-                toggle: None,
                 name,
                 value,
                 level,
@@ -6553,21 +6451,6 @@ impl Menu {
             }]
         };
         match self.komi_section {
-            KomiSection::Logout => std::iter::once(switch(
-                Switch::Reconnect,
-                l.text("Реконнект каждую минуту", "Reconnect every minute"),
-                l.text(
-                    "Без лимита попыток; авто-выход его выключает",
-                    "No attempt limit; an auto logout switches it off",
-                ),
-            ))
-            .chain(
-                Trigger::ALL
-                    .into_iter()
-                    .filter(|t| *t != Trigger::Explosive)
-                    .map(|t| vec![self.komi_trigger_row(model, t)]),
-            )
-            .collect(),
             KomiSection::Containers => vec![
                 switch(
                     Switch::Peek,
@@ -6632,7 +6515,6 @@ impl Menu {
                     ),
                 ),
                 bind(Bind::Aura),
-                vec![self.komi_trigger_row(model, Trigger::Explosive)],
             ],
             KomiSection::Other => vec![
                 switch(
@@ -6725,23 +6607,15 @@ impl Menu {
                     }
                 }
                 HelperRow::Limit {
-                    toggle,
                     name,
                     value,
                     level,
                     hint,
                 } => {
-                    let left = if let Some((label, control, on)) = toggle {
-                        let half = (w - 4.0) * 0.5;
-                        out.push(widget([x, y, half, 20.0], label, Some(*control), *on));
-                        half + 4.0
-                    } else {
-                        0.0
-                    };
-                    let half = (w - left) * 0.5;
+                    let half = w * 0.5;
                     for (column, sign, direction) in [(0.0, "−", -1), (1.0, "+", 1)] {
                         out.push(widget(
-                            [x + left + column * half, y, half, 20.0],
+                            [x + column * half, y, half, 20.0],
                             format!("{name} {sign} {value}"),
                             Some(Control::KomiLevel(*level, direction)),
                             false,
@@ -7760,10 +7634,6 @@ impl Menu {
             Control::KomiSwitch(switch) => {
                 Some(Action::SetKomiSwitch(switch, !model.komitools.on(switch)))
             }
-            Control::KomiTrigger(trigger) => Some(Action::SetKomiTrigger(
-                trigger,
-                !model.komitools.trigger(trigger),
-            )),
             Control::KomiLevel(level, direction) => Some(Action::StepKomiLevel(level, direction)),
             Control::KomiBind(bind) => {
                 self.komi_bind = (capturing != Some(bind)).then_some(bind);
@@ -8965,20 +8835,19 @@ impl Menu {
 mod tests {
     #[test]
     fn komitools_pages_fit_and_reach_every_control() {
-        use crate::komitools::{Bind, Level, Switch, Trigger};
+        use crate::komitools::{Bind, Level, Switch};
         let model = ViewModel {
             experiments_accepted: true,
             ..ViewModel::default()
         };
         let mut expected: Vec<Control> = Switch::ALL.map(Control::KomiSwitch).to_vec();
-        expected.extend(Trigger::ALL.map(Control::KomiTrigger));
         expected.extend(Bind::ALL.map(Control::KomiBind));
-        for level in Trigger::ALL
-            .into_iter()
-            .filter(|t| *t != Trigger::Totem)
-            .map(Level::Trigger)
-            .chain([Level::EspRadius, Level::AuraSpeed, Level::AuraAggression])
-        {
+        for level in [
+            Level::EspRadius,
+            Level::AuraSpeed,
+            Level::AuraAggression,
+            Level::FreecamSpeed,
+        ] {
             expected.extend([-1, 1].map(|d| Control::KomiLevel(level, d)));
         }
         for language in [Language::Russian, Language::English] {
@@ -9060,6 +8929,46 @@ mod tests {
                 );
             } else {
                 assert_eq!(action, Some(Action::SetKomiSwitch(switch, turn_on)));
+            }
+        }
+    }
+    #[test]
+    fn every_key_row_names_its_tool() {
+        use crate::komitools::Bind;
+        for (section, bind, russian, english) in [
+            (
+                KomiSection::Containers,
+                Bind::Esp,
+                "Клавиша Chest ESP: не назначена",
+                "Chest ESP key: not set",
+            ),
+            (
+                KomiSection::Pvp,
+                Bind::Aura,
+                "Клавиша Crystal aura: не назначена",
+                "Crystal aura key: not set",
+            ),
+            (
+                KomiSection::Other,
+                Bind::Freecam,
+                "Клавиша Freecam: не назначена",
+                "Freecam key: not set",
+            ),
+        ] {
+            for (language, text) in [(Language::Russian, russian), (Language::English, english)] {
+                let mut menu = Menu {
+                    tab: Tab::KomiTools,
+                    komi_section: section,
+                    language,
+                    ..Menu::default()
+                };
+                let model = ViewModel {
+                    language,
+                    ..ViewModel::default()
+                };
+                let row =
+                    reveal_control(&mut menu, &model, [640.0, 360.0], Control::KomiBind(bind));
+                assert_eq!(row.text, text);
             }
         }
     }

@@ -1,3 +1,6 @@
+- **Peek through item frames.** KomiTools → Chests → Container peek also works when you look at an item frame on a chest, barrel or shulker box.
+- **Logout tools removed.** KomiTools has no auto logout and no "Reconnect every minute" any more. The client's own auto reconnect is unchanged.
+- **Freecam key.** Set it in J → KomiTools → Other → "Freecam key" (Sunrise). It is unbound by default.
 - **Discord role colours.** Chat tab → Style / position → "Discord role colours" draws the names of players linked on Discord in their role colour in public chat. Your own Important colours still win. Off by default; while it is on, the mod downloads the colour list from `roles.azael.moe` every 5 minutes on Horizon SMP.
 - **Pats work again.** Since 0.48.0 the other player got no arm movement and no "patted you" line. The player being patted needs this version. Typing bubbles only show between players who both have it.
 - **Horizon Nightly for 26.4.1.** The Horizon package is built for the Nightly `fbf1ec3` (29 December 2026). Update Horizon to that Nightly before installing it. The Sunrise package is still for the Dev build `ba1f24e` (26.3).
@@ -22,7 +25,7 @@
 - **`/th`.** Short for `/team home`.
 - **Block frame clicks.** Inventory editor (Ctrl+O) → Safety: a right click no longer rotates or fills an item frame when there is nothing to open through it. Off by default; Shift bypasses it.
 - **Through frames / Through signs stick.** These switches are saved at once instead of being undone when the editor closes without Save.
-- **KomiTools tab.** Ported from BasicKomi's fork: auto logout, reconnect every minute, container peek, Chest ESP, crystal aura, typing bubbles for friends and elytra without cape. Everything that acts is off until you switch it on in J → KomiTools.
+- **KomiTools tab.** Ported from BasicKomi's fork: container peek, Chest ESP, crystal aura, typing bubbles for friends and elytra without cape. Everything that acts is off until you switch it on in J → KomiTools.
 - **Chest ESP and crystal aura can get you banned.** They ask for the Experiments consent first. Check the rules of the server you play on.
 - **Weapons in death messages.** `Alex ← Steve [Excalibur]` instead of `Alex ← Steve`.
 - **Smoother frames.** Settings are no longer read from disk on every frame.

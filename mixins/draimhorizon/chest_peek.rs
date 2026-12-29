@@ -29,6 +29,9 @@ pub fn color(kind: Kind) -> u32 {
 pub fn remembered(name: &str) -> bool {
     kind(name).is_some() || name == "minecraft:barrel"
 }
+pub fn holds_frame(block: [i32; 3], frame: [i32; 3], step: [i32; 3]) -> bool {
+    (0..3).all(|k| block[k].checked_add(step[k]) == Some(frame[k]))
+}
 pub fn box_edges(lo: [f64; 3], hi: [f64; 3]) -> Vec<([f64; 3], [f64; 3])> {
     let mut lines = Vec::with_capacity(12);
     for axis in 0..3 {
@@ -82,6 +85,23 @@ pub fn age(seconds: u64, english: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_block_behind_a_frame_holds_it() {
+        let chest = [10, 64, -3];
+        for step in [
+            [1, 0, 0],
+            [-1, 0, 0],
+            [0, 1, 0],
+            [0, -1, 0],
+            [0, 0, 1],
+            [0, 0, -1],
+        ] {
+            let frame = [0, 1, 2].map(|k| chest[k] + step[k]);
+            assert!(holds_frame(chest, frame, step));
+            assert!(!holds_frame(chest, frame, step.map(|c| -c)));
+            assert!(!holds_frame(frame, frame, step));
+        }
+    }
     #[test]
     fn kinds_and_outlines() {
         assert_eq!(kind("minecraft:chest"), Some(Kind::Chest));

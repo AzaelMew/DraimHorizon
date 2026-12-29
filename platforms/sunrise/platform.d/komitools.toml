@@ -1,35 +1,3 @@
-[[module]]
-id = "komitools-reconnect"
-file = "crates/sunrise-client/src/game.rs"
-name = "claim_borders_komitools_reconnect"
-source = "komitools_reconnect.rs"
-
-[injection.komitools-reconnect-ended]
-target = "sunrise_client::game::remote::connection::Game<'_>::connection_ended"
-kind = "HEAD"
-cancellable = true
-helper = "sunrise/komitools_reconnect_ended_hook.rs"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-  { name = "reason", ty = "&str", value = "reason" },
-  { name = "key", ty = "Option<&str>", value = "key" },
-  { name = "by", ty = "sunrise_hooks::connection::By", value = "by" },
-]
-
-[injection.komitools-reconnect-follow]
-target = "sunrise_client::game::remote::connection::Game<'_>::follow_retry"
-kind = "HEAD"
-cancellable = true
-helper = "sunrise/komitools_reconnect_follow_hook.rs"
-bindings = [
-  { name = "game", ty = "&mut crate::game::Game<'_>", value = "&mut *self" },
-]
-
-[[rewrite]]
-pattern = '''(            s\.dismiss_until = Some\(now \+ DISMISS_FOR\);\n)'''
-replace = '''\1            crate::game::claim_borders_komitools_reconnect::joined();\n'''
-files = ["komitools_view.rs"]
-
 [[rewrite]]
 pattern = '\bhorizon_items::'
 replace = 'sunrise_items::'
@@ -51,8 +19,3 @@ files = ["chest_peek_view.rs"]
 pattern = 'self\.remote_use_item_on\((sunrise_client::first_person::Hand::Main)\)'
 replace = 'self.remote_use_item_on(\1, mod_api::InteractionAttempt::Press, None)'
 files = ["remote_actions.rs"]
-
-[[rewrite]]
-pattern = 'KeyCode::Escape, None, None\)'
-replace = 'KeyCode::Escape, None)'
-files = ["komitools_view.rs"]

@@ -1,5 +1,11 @@
 # История версий
 
+## 0.51.0
+
+- KomiTools → Chests: container peek works through item frames. Looking at a frame that hangs on a chest, barrel or shulker box shows what the container held, at the full block reach and without switching "Through frames" on.
+- KomiTools: the Logout page is removed, with every auto logout trigger, "Explosive near" on the PvP page and "Reconnect every minute". The window closing after such a reconnect is gone too. The client's own auto reconnect works as before. Saved values of the removed switches are ignored.
+- KomiTools: the key rows name their tool ("Freecam key: not set" instead of "Key: not set"). The keys stay unbound until you set them.
+
 ## 0.50.0
 
 - Chat → Style / position → "Discord role colours": in public chat, the names of players who linked their account on Discord are drawn in their Discord role colour. Your own Important colour comes first, then the role colour, then the friend green. Very dark role colours are lightened. Whispers, team chat, nearby chat, joins, leaves and deaths keep their colours, and role players are not pinned or shown when global chat is off. Off by default.

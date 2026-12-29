@@ -1,21 +1,12 @@
 // Retry transient disconnects and ordinary kicks; permanent refusals require user action.
 pub fn allowed(reason: &str, key: Option<&str>) -> bool {
-    const KEYS: [&str; 3] = [
-        "multiplayer.disconnect.incompatible",
-        "multiplayer.disconnect.outdated_client",
-        "multiplayer.disconnect.outdated_server",
-    ];
-    persistent(reason, key)
-        && !key.is_some_and(|key| KEYS.iter().any(|prefix| key.starts_with(prefix)))
-        && !["incompatible", "outdated"]
-            .iter()
-            .any(|text| reason.to_lowercase().contains(text))
-}
-pub fn persistent(reason: &str, key: Option<&str>) -> bool {
-    const KEYS: [&str; 13] = [
+    const KEYS: [&str; 16] = [
         "multiplayer.disconnect.banned",
         "multiplayer.disconnect.ip_banned",
         "multiplayer.disconnect.not_whitelisted",
+        "multiplayer.disconnect.incompatible",
+        "multiplayer.disconnect.outdated_client",
+        "multiplayer.disconnect.outdated_server",
         "multiplayer.disconnect.duplicate_login",
         "multiplayer.disconnect.unverified_username",
         "disconnect.loginFailedInfo.invalidSession",
@@ -41,6 +32,8 @@ pub fn persistent(reason: &str, key: Option<&str>) -> bool {
         "invalid server address",
         "failed to verify username",
         "another location",
+        "incompatible",
+        "outdated",
         "not authenticated",
         "authentication failed",
         "multiplayer is disabled",
@@ -91,24 +84,5 @@ mod tests {
             "Custom text",
             Some("disconnect.loginFailedInfo.invalidSession")
         ));
-    }
-    #[test]
-    fn only_the_persistent_retry_survives_a_version_refusal() {
-        for (reason, key) in [
-            ("Outdated server! I'm still on 26.2", None),
-            ("Incompatible client! Please use 26.3", None),
-            ("?", Some("multiplayer.disconnect.outdated_client")),
-        ] {
-            assert!(!allowed(reason, key), "{reason}");
-            assert!(persistent(reason, key), "{reason}");
-        }
-        for (reason, key) in [
-            ("You are banned: outdated client", None),
-            ("?", Some("sunrise.multiplayer.not_signed_in")),
-            ("?", Some("horizon.multiplayer.invalid_address")),
-        ] {
-            assert!(!allowed(reason, key), "{reason}");
-            assert!(!persistent(reason, key), "{reason}");
-        }
     }
 }

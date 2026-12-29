@@ -1,7 +1,4 @@
-use crate::game::{
-    Game, claim_borders as claims, claim_borders_komitools::Switch,
-    claim_borders_komitools_view as komi, claim_borders_reconnect as policy,
-};
+use crate::game::{Game, claim_borders as claims, claim_borders_reconnect as policy};
 use horizon_client::{
     last_server::{DisconnectKind, LastDisconnect},
     multiplayer::Screen,
@@ -57,7 +54,6 @@ pub(crate) fn follow(game: &mut Game<'_>) {
         return;
     }
     let last = last.clone();
-    let every_minute = komi::on(game, Switch::Reconnect);
     let automatic = game.settings.extras.auto_reconnect;
     let Some(Mode::Multiplayer(Screen::Disconnected { reason, retry, .. })) =
         game.title.as_mut().map(|title| &mut title.mode)
@@ -68,9 +64,8 @@ pub(crate) fn follow(game: &mut Game<'_>) {
     let joined = state.joined.take();
     let key = reason.translation_key();
     let refused = refused_by_key(&last, key);
-    let persistent = every_minute && !refused && policy::persistent(&last.reason, key);
     let allowed = automatic && !refused && policy::allowed(&last.reason, key);
-    let Some(address) = last.address.filter(|_| persistent || allowed) else {
+    let Some(address) = last.address.filter(|_| allowed) else {
         state.tracker = None;
         *retry = None;
         return;
@@ -81,16 +76,5 @@ pub(crate) fn follow(game: &mut Game<'_>) {
     if let Some(at) = joined {
         tracker.joined(at);
     }
-    let mut plan = tracker.ended("Connection lost", None, false, now);
-    if persistent {
-        if plan.is_none() {
-            tracker.connecting(&address, &state.name, state.lan);
-            plan = tracker.ended("Connection lost", None, false, now);
-        }
-        if let Some(plan) = plan.as_mut() {
-            plan.at = now + komi::INTERVAL;
-        }
-        komi::scheduled();
-    }
-    *retry = plan;
+    *retry = tracker.ended("Connection lost", None, false, now);
 }

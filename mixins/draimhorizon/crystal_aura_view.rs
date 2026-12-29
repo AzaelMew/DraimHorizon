@@ -1,15 +1,11 @@
 use crate::game::{
     Game,
     claim_borders_crystal_aura::*,
-    claim_borders_komitools::{Level, Switch, Trigger},
+    claim_borders_komitools::{Level, Switch},
     claim_borders_komitools_view as komi,
 };
-use claim_borders_relay_client::translation::Language;
 use horizon_client::first_person::{Hand, SwingAnimation};
-use std::{
-    cell::RefCell,
-    collections::{HashMap, HashSet},
-};
+use std::cell::RefCell;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Stage {
     Placed,
@@ -30,11 +26,6 @@ struct Aura {
     idle: u32,
     mine: Vec<([i32; 3], u64)>,
     hit: Vec<(u32, u64)>,
-    scope: Option<String>,
-    crystals_seen: HashSet<u32>,
-    anchors_known: HashMap<[i32; 3], bool>,
-    last_pos: Option<[f64; 3]>,
-    threat: Option<String>,
 }
 thread_local! {
     static AURA: RefCell<Aura> = RefCell::new(Aura::default());
@@ -51,9 +42,6 @@ pub(super) fn stop() {
         s.anchor = None;
         s.cooldown = 0;
     });
-}
-pub(super) fn take_threat() -> Option<String> {
-    state(|s| s.threat.take())
 }
 fn block_name(game: &Game<'_>, x: i32, y: i32, z: i32) -> std::sync::Arc<str> {
     game.res.facts().get(game.world.block(x, y, z)).name.clone()
@@ -216,92 +204,9 @@ pub(super) fn tick(game: &mut Game<'_>) {
         s.hit.retain(|(_, at)| now - *at < 4);
         now
     });
-    watch(game, now);
     act(game, now);
 }
 
-fn watch(game: &Game<'_>, now: u64) {
-    let me = game
-        .player
-        .as_ref()
-        .map(|p| [p.position.x, p.position.y, p.position.z]);
-    let (Some(me), Some(remote)) = (me, game.remote.as_ref()) else {
-        state(|s| s.scope = None);
-        return;
-    };
-    if !komi::trigger(game, Trigger::Explosive) {
-        state(|s| s.scope = None);
-        return;
-    }
-    let radius = f64::from(komi::level(game, Level::Trigger(Trigger::Explosive)));
-    let scope = format!("{}|{}", remote.session.address, game.dim.id());
-    let others = players(game);
-    let crowd = others.iter().any(|o| distance(o.feet, me) <= radius + 8.0);
-    let crystals: Vec<(u32, [f64; 3])> = game
-        .crystals
-        .iter()
-        .map(|c| (c.id, [c.position.x, c.position.y, c.position.z]))
-        .collect();
-    let r = radius.ceil() as i32;
-    let center = me.map(|c| c.floor() as i32);
-    let scan = now % 4 == 0;
-    let mut anchors = Vec::new();
-    if scan {
-        for x in center[0] - r..=center[0] + r {
-            for y in center[1] - r..=center[1] + r {
-                for z in center[2] - r..=center[2] + r {
-                    let is = &*block_name(game, x, y, z) == "minecraft:respawn_anchor";
-                    anchors.push(([x, y, z], is));
-                }
-            }
-        }
-    }
-    state(|s| {
-        let moved = s.last_pos.is_some_and(|l| distance(l, me) > 8.0);
-        s.last_pos = Some(me);
-        let fresh = s.scope.as_deref() != Some(&scope) || moved;
-        if fresh {
-            s.scope = Some(scope);
-            s.crystals_seen = crystals.iter().map(|(id, _)| *id).collect();
-            s.anchors_known.clear();
-            return;
-        }
-        let ids: HashSet<u32> = crystals.iter().map(|(id, _)| *id).collect();
-        for (id, at) in &crystals {
-            if !s.crystals_seen.insert(*id) {
-                continue;
-            }
-            let block = at.map(|c| c.floor() as i32);
-            let away = distance(*at, me);
-            if crowd && away <= radius && !mine_near(s, block) && s.threat.is_none() {
-                s.threat = Some(placed(["кристалл Края", "end crystal"], away, block));
-            }
-        }
-        s.crystals_seen.retain(|id| ids.contains(id));
-        if scan {
-            for (pos, is) in &anchors {
-                let before = s.anchors_known.insert(*pos, *is);
-                if *is && before == Some(false) && !mine_near(s, *pos) && s.threat.is_none() {
-                    let at = pos.map(|c| f64::from(c) + 0.5);
-                    let away = distance(at, me);
-                    if crowd && away <= radius + 0.5 {
-                        s.threat =
-                            Some(placed(["якорь возрождения", "respawn anchor"], away, *pos));
-                    }
-                }
-            }
-            s.anchors_known
-                .retain(|p, _| (0..3).all(|k| (p[k] - center[k]).abs() <= r));
-        }
-    });
-}
-
-fn placed([russian, english]: [&str; 2], away: f64, [x, y, z]: [i32; 3]) -> String {
-    match crate::game::claim_borders_chat_view::current_language() {
-        Language::Russian => format!("{russian} поставлен в {away:.0} бл. на {x} {y} {z}"),
-        Language::English => format!("{english} placed {away:.0} blocks away at {x} {y} {z}"),
-    }
-}
 fn give_back(game: &mut Game<'_>) {
     if let Some(slot) = state(|s| s.restore.take())
         && slot < 9

@@ -423,8 +423,8 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         "Appearance, network, player list and sidebar",
                     ),
                     model::Tab::KomiTools => (
-                        "Авто-выход, реконнект, сундуки, PvP и набор текста",
-                        "Auto logout, reconnect, chests, PvP and typing",
+                        "Сундуки, PvP, свободная камера и набор текста",
+                        "Chests, PvP, freecam and typing",
                     ),
                 };
                 ui::text(

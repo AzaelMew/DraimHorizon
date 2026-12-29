@@ -164,6 +164,17 @@ pub(super) fn render(game: &Game<'_>, gizmos: &mut horizon_client::gizmos::Gizmo
     }
 }
 
+fn aimed(game: &Game<'_>) -> Option<[i32; 3]> {
+    if let Some(hit) = game.pick() {
+        return Some(hit.pos);
+    }
+    let pos = game.pick_unfiltered()?.pos;
+    game.item_frames
+        .iter()
+        .any(|f| holds_frame(pos, f.pos, f.step()))
+        .then_some(pos)
+}
+
 pub(super) fn hud(game: &Game<'_>, batch: &mut HudBatch) {
     if game.title.is_some()
         || game.ui.hide_gui
@@ -172,10 +183,9 @@ pub(super) fn hud(game: &Game<'_>, batch: &mut HudBatch) {
     {
         return;
     }
-    let Some(hit) = game.pick() else {
+    let Some(pos) = aimed(game) else {
         return;
     };
-    let pos = hit.pos;
     let block = block_name(game, pos);
     if !remembered(&block) {
         return;
