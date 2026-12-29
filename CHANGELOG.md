@@ -1,5 +1,9 @@
 # История версий
 
+## 0.53.0
+
+- The mod's own player list (Tab) shows Discord role colours on names, with the same switch as chat: "Discord role colours". Your own Important colour wins over the role. Players without a role colour look as before, and so does the game's own player list.
+
 ## 0.52.2
 
 - Trade requests show the Accept/Decline card again, for 60 seconds, next to teleport cards. The request also stays in the Trade tab. The card was removed in 0.49.0 with the trading panel.

@@ -321,6 +321,17 @@ fn priority_rule(name: &str) -> Option<crate::game::claim_borders_chat_priority:
             .rule(name, s.friends.contains(&name.to_ascii_lowercase()))
     })
 }
+pub(super) fn tab_name_color(name: &str, friend: bool) -> u32 {
+    let fallback = if friend { 0x9be6c2 } else { 0xd0dfe8 };
+    state(|s| {
+        let Some(role) = s.roles.as_ref().and_then(|roles| roles.get(name)) else {
+            return fallback;
+        };
+        s.priority
+            .name_color(name, friend, Some(role))
+            .unwrap_or(fallback)
+    })
+}
 fn name_color(entry: &model::Entry) -> Option<u32> {
     state(|s| {
         let role = s

@@ -539,7 +539,7 @@ pub(super) fn tab(game: &mut Game<'_>, batch: &mut HudBatch) -> bool {
                 &player.name,
                 [left + 20.0, top + 3.0],
                 right - left - 20.0 - dw,
-                if friend { 0x9be6c2 } else { 0xd0dfe8 },
+                crate::game::claim_borders_chat_view::tab_name_color(&player.name, friend),
             );
             if dw > 0.0 {
                 ui::text(

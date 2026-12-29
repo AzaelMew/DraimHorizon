@@ -1,3 +1,4 @@
+- **Discord role colours in the player list.** With "Discord role colours" on, the mod's own Tab list uses them too.
 - **Trade request cards are back.** When a player asks to trade, you get an Accept/Decline card again, as for `/tpa`.
 - **Pats show on Horizon.** You now see other players' arms move when they pat, and your own in third person. Before, only Sunrise showed it.
 - **Villager auto-trade is back.** Shift-click an offer in the trading window to repeat the trade until the price or the stock runs out.

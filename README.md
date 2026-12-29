@@ -57,7 +57,7 @@ project from it and `platforms/<client>` (`python tools/package_flat.py horizon|
 
 **Seed Map** has no built-in seed. Open the map, paste the server's world seed (**Ctrl+V**) and press **Enter**: only then are structures and ore predictions shown. The seed is kept per server and account, so it is entered once; clicking **Seed map** again replaces it and a blank seed turns the locations off.
 
-**Discord role colours** — **J → Chat → Style / position → Discord role colours** draws the names of players linked on Discord in their role colour in public chat. Your own Important colour wins over it. Off by default. While it is on and you are on Horizon SMP, the mod downloads the colour list from `roles.azael.moe` every 5 minutes; it sends no player names.
+**Discord role colours** — **J → Chat → Style / position → Discord role colours** draws the names of players linked on Discord in their role colour in public chat and in the mod's own player list (Tab). Your own Important colour wins over it. Off by default. While it is on and you are on Horizon SMP, the mod downloads the colour list from `roles.azael.moe` every 5 minutes; it sends no player names.
 
 **KomiTools** (**J → KomiTools**, or the title screen's **DraimHorizon (J)** button on Sunrise): container peek and chest ESP, elytra without the cape, typing bubbles, a crystal and anchor aura, and more.
 
