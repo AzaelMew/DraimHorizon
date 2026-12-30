@@ -71,10 +71,11 @@ fn frame_blocked(game: &Game<'_>) -> bool {
     let [_, _, guard] = inventory::interactions(game);
     guard
         && handles_click(game)
-        && game
-            .pick_entity_hit()
-            .flatten()
-            .is_some_and(|id| game.item_frames.iter().any(|f| f.id as i32 == id))
+        && game.pick_entity_hit().flatten().is_some_and(|id| {
+            game.item_frames
+                .iter()
+                .any(|f| f.id as i32 == id && f.item.is_some())
+        })
 }
 fn target(game: &Game<'_>) -> Option<Hit> {
     if !handles_click(game) {

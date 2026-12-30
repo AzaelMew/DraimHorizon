@@ -1,5 +1,19 @@
 # История версий
 
+## 0.54.1
+
+- Switching `/pc` on while team chat is on switches team chat off: the mod sends `/tc` for you and hides the server's "Your chat is public again.", because chat is nearby by then. Switching `/pc` off then returns to public chat.
+
+## 0.54.0
+
+- Outgoing translation covers team chat: the text after `/tc` is translated like `/msg` and `/r`, with the same switch and languages. The command itself is sent as typed, long messages are split with `/tc` on every part, and if translation fails the original text is sent.
+- `/pc` alone switches nearby chat on and off on Horizon SMP, as `/tc` alone does for team chat. While it is on, plain chat is sent with `/pc`; commands are unchanged. The server has no such switch, so the mod keeps it: it ends when you leave the server or switch `/tc`. If team chat was on underneath, switching `/pc` off returns to team chat.
+- Text sent with `/pc` is translated like `/tc`, typed or switched.
+
+## 0.53.1
+
+- "Block frame clicks" no longer blocks empty item frames: a right click with an item puts it in, without Shift. Frames that already hold an item are still protected from rotation.
+
 ## 0.53.0
 
 - The mod's own player list (Tab) shows Discord role colours on names, with the same switch as chat: "Discord role colours". Your own Important colour wins over the role. Players without a role colour look as before, and so does the game's own player list.

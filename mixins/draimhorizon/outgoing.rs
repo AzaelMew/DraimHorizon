@@ -596,15 +596,68 @@ impl Queue {
         Some((m.prefix, translated.unwrap_or(m.original), failed))
     }
 }
-/// Private-message commands and whether a recipient name follows the command.
-const WHISPERS: [(&str, bool); 6] = [
+/// Private, team and nearby message commands and whether a recipient name follows the command.
+const WHISPERS: [(&str, bool); 8] = [
     ("msg", true),
     ("tell", true),
     ("w", true),
     ("whisper", true),
     ("r", false),
     ("reply", false),
+    ("tc", false),
+    ("pc", false),
 ];
+/// Where plain chat goes. The server keeps the `/tc` switch and only its answers show it; it has
+/// no such switch for `/pc`, so the nearby one is kept here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Route {
+    nearby: bool,
+    team: bool,
+    /// The mod sent `/tc` to leave team chat and the server has not answered yet.
+    leaving: bool,
+}
+impl Route {
+    /// The notice to show, and whether `/tc` must be sent to leave team chat.
+    pub fn toggle_nearby(&mut self, language: Language) -> (&'static str, bool) {
+        self.nearby = !self.nearby;
+        let leave = self.nearby && self.team && !self.leaving;
+        self.leaving |= leave;
+        let notice = if self.nearby {
+            language.text(
+                "Ваш чат видят только игроки рядом. Ещё раз /pc вернёт как было.",
+                "Your chat goes to nearby players only. /pc again switches it back.",
+            )
+        } else if self.team {
+            language.text(
+                "Ваш чат снова идёт только команде.",
+                "Your chat goes to your team only again.",
+            )
+        } else {
+            language.text("Ваш чат снова публичный.", "Your chat is public again.")
+        };
+        (notice, leave)
+    }
+    /// The server's answer to `/tc`. The latest switch wins, so a typed one also ends nearby
+    /// chat. True for the answer to the mod's own `/tc`: chat stays nearby, so it is not shown.
+    pub fn server_line(&mut self, line: &str) -> bool {
+        let team = line.starts_with("Your chat goes to ")
+            && line.ends_with(" only. /tc again switches it back.");
+        if !team && line != "Your chat is public again." {
+            return false;
+        }
+        let nearby = self.nearby && self.leaving && !team;
+        *self = Self {
+            nearby,
+            team,
+            leaving: false,
+        };
+        nearby
+    }
+    /// The `/pc` line to send instead of plain `text`; None sends it as typed.
+    pub fn line(&self, text: &str) -> Option<String> {
+        (self.nearby && !text.starts_with('/')).then(|| format!("/pc {text}"))
+    }
+}
 /// Splits `/msg Alex hello` into the prefix `/msg Alex ` and the text `hello`. Only the text
 /// may be translated; the command and recipient are sent as typed. Other commands give None.
 pub fn whisper(line: &str) -> Option<(&str, &str)> {
@@ -632,9 +685,9 @@ pub fn whisper(line: &str) -> Option<(&str, &str)> {
 /// None when there is no usable sender.
 pub fn bind_reply(prefix: &str, last_sender: Option<&str>) -> Option<String> {
     let name = prefix.strip_prefix('/')?.split_whitespace().next()?;
-    let reply = WHISPERS
+    let reply = ["r", "reply"]
         .iter()
-        .any(|(command, recipient)| !recipient && command.eq_ignore_ascii_case(name));
+        .any(|command| command.eq_ignore_ascii_case(name));
     if !reply {
         return Some(prefix.to_owned());
     }
@@ -779,6 +832,9 @@ mod tests {
             ("/whisper Alex hi", "/whisper Alex ", "hi"),
             ("/r gdzie jest baza", "/r ", "gdzie jest baza"),
             ("/reply ok ", "/reply ", "ok"),
+            ("/tc gdzie jest baza", "/tc ", "gdzie jest baza"),
+            ("/TC /home is here", "/TC ", "/home is here"),
+            ("/pc gdzie jest baza", "/pc ", "gdzie jest baza"),
         ] {
             assert_eq!(whisper(line), Some((prefix, text)), "{line}");
         }
@@ -787,6 +843,10 @@ mod tests {
             "/msg Alex ",
             "/r",
             "/r   ",
+            "/tc",
+            "/tc ",
+            "/tca hi",
+            "/pc",
             "/home base",
             "/msgx Alex hi",
             "/gamemode creative",
@@ -816,6 +876,72 @@ mod tests {
             Some("/msg Alex ")
         );
         assert_eq!(bind_reply("/w Alex ", None).as_deref(), Some("/w Alex "));
+        // Team and nearby chat never become a whisper to the last sender.
+        for prefix in ["/tc ", "/pc "] {
+            for last in [None, Some("Steve")] {
+                assert_eq!(bind_reply(prefix, last).as_deref(), Some(prefix));
+            }
+        }
+    }
+    #[test]
+    fn nearby_chat_is_switched_like_team_chat() {
+        const TEAM: &str = "Your chat goes to meow only. /tc again switches it back.";
+        let en = Language::English;
+        let mut route = Route::default();
+        assert_eq!(route.line("hi"), None);
+        assert_eq!(
+            route.toggle_nearby(en),
+            (
+                "Your chat goes to nearby players only. /pc again switches it back.",
+                false
+            )
+        );
+        assert_eq!(route.line("hi").as_deref(), Some("/pc hi"));
+        assert_eq!(route.line("/home"), None);
+        // Other lines, also ones quoting the server, change nothing.
+        for line in [
+            "Eve » Your chat is public again.",
+            "Your chat goes to nearby players only. /pc again switches it back.",
+        ] {
+            assert!(!route.server_line(line));
+            assert!(route.line("hi").is_some(), "{line}");
+        }
+        assert_eq!(
+            route.toggle_nearby(en),
+            ("Your chat is public again.", false)
+        );
+        assert_eq!(route.line("hi"), None);
+        // Typing /tc ends nearby chat.
+        route.toggle_nearby(en);
+        assert!(!route.server_line(TEAM));
+        assert_eq!(route.line("hi"), None);
+    }
+    #[test]
+    fn nearby_chat_switches_team_chat_off() {
+        const TEAM: &str = "Your chat goes to meow only. /tc again switches it back.";
+        const PUBLIC: &str = "Your chat is public again.";
+        let en = Language::English;
+        let mut route = Route::default();
+        assert!(!route.server_line(TEAM));
+        assert!(route.toggle_nearby(en).1);
+        // Nearby at once, and still after the server's answer, which is hidden.
+        assert_eq!(route.line("hi").as_deref(), Some("/pc hi"));
+        assert!(route.server_line(PUBLIC));
+        assert_eq!(route.line("hi").as_deref(), Some("/pc hi"));
+        assert_eq!(route.toggle_nearby(en), (PUBLIC, false));
+        // Team chat is off now, so the next /pc must not switch it on.
+        assert!(!route.toggle_nearby(en).1);
+        // Quick presses send one /tc, and the answer is shown when nearby chat is off by then.
+        route.server_line(TEAM);
+        assert!(route.toggle_nearby(en).1);
+        assert_eq!(
+            route.toggle_nearby(en),
+            ("Your chat goes to your team only again.", false)
+        );
+        assert!(!route.toggle_nearby(en).1);
+        route.toggle_nearby(en);
+        assert!(!route.server_line(PUBLIC));
+        assert_eq!(route.line("hi"), None);
     }
     #[test]
     fn prefixed_parts_stay_within_the_packet_limit() {

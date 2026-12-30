@@ -27,9 +27,13 @@ fn horizon_chat_capture(
             );
             let trust = crate::game::claim_borders_auto_trust_view::deliver(&text);
             let info = crate::game::claim_borders_claim_observations_view::deliver(&text);
+            let chat = source == horizon_client::chat::ChatSource::Server
+                && crate::game::claim_borders_outgoing_view::server_line(game, &text);
             // Every one of these decides about this delivery alone and consumes its own state;
             // there is no shared "recently hidden" text list any more.
-            if source == horizon_client::chat::ChatSource::Server && (claims || trust || info) {
+            if source == horizon_client::chat::ChatSource::Server
+                && (claims || trust || info || chat)
+            {
                 return core::ops::ControlFlow::Break(false);
             }
         }

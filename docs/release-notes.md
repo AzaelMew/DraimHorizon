@@ -1,3 +1,7 @@
+- **`/pc` switches `/tc` off.** Turning nearby chat on while team chat is on now turns team chat off for you.
+- **`/pc` switches nearby chat.** Type `/pc` alone and your messages go to nearby players only; `/pc` again switches back. Works like `/tc`, and ends when you leave the server.
+- **`/tc` and `/pc` are translated.** With outgoing translation on, team and nearby messages are translated before sending, like `/msg` and `/r`.
+- **Fill empty frames with "Block frame clicks" on.** Right-click an empty item frame with an item to put it in, no Shift needed.
 - **Discord role colours in the player list.** With "Discord role colours" on, the mod's own Tab list uses them too.
 - **Trade request cards are back.** When a player asks to trade, you get an Accept/Decline card again, as for `/tpa`.
 - **Pats show on Horizon.** You now see other players' arms move when they pat, and your own in third person. Before, only Sunrise showed it.
@@ -29,7 +33,7 @@
 - **Pats while invisible.** With "Show invisible entities" on, pats by invisible players show, your own included.
 - **Find a player's claims.** Both maps have a "Find player" button: type a name, pick an area, and the map jumps there with their land marked in gold. It searches the claims the mod already knows.
 - **`/th`.** Short for `/team home`.
-- **Block frame clicks.** Inventory editor (Ctrl+O) → Safety: a right click no longer rotates or fills an item frame when there is nothing to open through it. Off by default; Shift bypasses it.
+- **Block frame clicks.** Inventory editor (Ctrl+O) → Safety: a right click no longer rotates the item in a frame when there is nothing to open through it. Empty frames still take an item. Off by default; Shift bypasses it.
 - **Through frames / Through signs stick.** These switches are saved at once instead of being undone when the editor closes without Save.
 - **KomiTools tab.** Ported from BasicKomi's fork: container peek, Chest ESP, crystal aura, typing bubbles for friends and elytra without cape. Everything that acts is off until you switch it on in J → KomiTools.
 - **Chest ESP and crystal aura can get you banned.** They ask for the Experiments consent first. Check the rules of the server you play on.

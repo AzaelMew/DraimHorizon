@@ -17,6 +17,12 @@ fn claim_borders_command(game: &mut crate::game::Game<'_>, command: &str, ran: &
         game.send_unattended_command("team home");
         return;
     }
+    // The server only knows `/pc <message>`; alone it is the mod's switch.
+    if command.trim() == "pc" && crate::game::claim_borders_client::on_horizon(game) {
+        *ran = true;
+        crate::game::claim_borders_outgoing_view::toggle_nearby(game);
+        return;
+    }
     // The farm plots (`/farm pos1|pos2|save|clear|list`, or `/dfarm ...`, which no server takes):
     // here too, in case the line did not come through the chat hook (a server's own /farm and
     // its suggestions can take the Enter key there).

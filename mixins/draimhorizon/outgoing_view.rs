@@ -20,6 +20,18 @@ struct State {
     parts: VecDeque<(String, bool)>,
     clock: Option<Instant>,
     last: u64,
+    route: model::Route,
+}
+impl State {
+    /// Starts over when the server or account changed.
+    fn enter(&mut self, scope: String) {
+        if self.scope != scope {
+            *self = Self {
+                scope,
+                ..Self::default()
+            };
+        }
+    }
 }
 fn state<T>(f: impl FnOnce(&mut State) -> T) -> T {
     static STATE: OnceLock<Mutex<State>> = OnceLock::new();
@@ -76,18 +88,49 @@ fn scope(game: &Game<'_>) -> Option<String> {
 pub(super) fn targets(game: &Game<'_>) -> model::TranslationTargets {
     crate::game::claim_borders_chat_view::settings(game).translation
 }
+/// `/pc` alone, as the server's `/tc` alone: plain chat goes to nearby players until the next one.
+pub(super) fn toggle_nearby(game: &mut Game<'_>) {
+    let Some(current) = scope(game) else {
+        return;
+    };
+    let language = crate::game::claim_borders_chat_view::language(game);
+    let (notice, leave_team) = state(|s| {
+        s.enter(current);
+        // Runs from here, so the first message is not held back by the pause between lines.
+        s.clock.get_or_insert_with(Instant::now);
+        s.route.toggle_nearby(language)
+    });
+    game.native_chat(notice);
+    if leave_team {
+        game.send_unattended_command("tc");
+    }
+}
+/// Whether a server line only answers the mod's own `/tc` and is not shown.
+pub(super) fn server_line(game: &Game<'_>, line: &str) -> bool {
+    scope(game).is_some_and(|current| {
+        state(|s| {
+            s.enter(current);
+            s.route.server_line(line)
+        })
+    })
+}
 pub(super) fn intercept(game: &mut Game<'_>, text: &str) -> bool {
     if !game.native_on(claims::ID) || game.remote.is_none() {
         return false;
     }
     let text = horizon_client::chat::normalize_chat_message(text);
-    if text.is_empty() || !game.chat_abilities().allows(&text) {
+    if text.is_empty() {
         return false;
     }
-    // Commands go to the game untouched, except the text of a private message. A reply is
+    let nearby = state(|s| s.route.line(&text));
+    let line = nearby.as_deref().unwrap_or(&text);
+    if !game.chat_abilities().allows(line) {
+        return false;
+    }
+    // Commands go to the game untouched, except the text of a private, team or nearby message. A reply is
     // bound to its recipient now, before translation delays it.
-    let (prefix, body) = if text.starts_with('/') {
-        let Some((prefix, body)) = model::whisper(&text) else {
+    let (prefix, body) = if line.starts_with('/') {
+        let Some((prefix, body)) = model::whisper(line) else {
             return false;
         };
         let last = crate::game::claim_borders_chat_view::last_whisper_sender();
@@ -96,7 +139,7 @@ pub(super) fn intercept(game: &mut Game<'_>, text: &str) -> bool {
             None => return false,
         }
     } else {
-        (String::new(), text.as_str())
+        (String::new(), line)
     };
     let ui_language = crate::game::claim_borders_chat_view::language(game);
     let prefs = targets(game);
@@ -106,13 +149,8 @@ pub(super) fn intercept(game: &mut Game<'_>, text: &str) -> bool {
             .should_translate(prefs.policy(true).source, body);
     let current = scope(game).unwrap();
     let result = state(|s| {
-        if s.scope != current {
-            *s = State {
-                scope: current,
-                ..State::default()
-            };
-        }
-        if !translate && s.queue.messages.is_empty() && s.parts.is_empty() {
+        s.enter(current);
+        if !translate && nearby.is_none() && s.queue.messages.is_empty() && s.parts.is_empty() {
             return None;
         }
         let now = s
