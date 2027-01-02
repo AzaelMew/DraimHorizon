@@ -15,6 +15,7 @@ use std::{
 const ENDPOINT: &str = "https://translate.googleapis.com/translate_a/single";
 const GOOGLE_MIRROR: &str = "https://translate.google.com/translate_a/single";
 const DEEPL_FREE: &str = "https://api-free.deepl.com/v2/translate";
+const YANDEX: &str = "https://translate.yandex.net/api/v1/tr.json/translate";
 #[path = "translation_languages.rs"]
 mod languages;
 pub use crate::language::Language;
@@ -491,6 +492,9 @@ struct Providers<'a> {
     shared_deepl: Option<SharedDeepL>,
     google_retry: [Instant; 2],
     deepl_retry: Instant,
+    yandex_url: &'a str,
+    yandex_id: Option<String>,
+    yandex_retry: Instant,
 }
 impl Providers<'_> {
     fn new(key: Option<String>, shared: Option<SharedDeepL>) -> Self {
@@ -510,6 +514,11 @@ impl Providers<'_> {
             shared_deepl: shared,
             google_retry: [Instant::now(); 2],
             deepl_retry: Instant::now(),
+            yandex_url: YANDEX,
+            yandex_id: crate::crypto::random::<16>()
+                .ok()
+                .map(|bytes| bytes.iter().map(|b| format!("{b:02x}")).collect()),
+            yandex_retry: Instant::now(),
         }
     }
 
@@ -523,12 +532,7 @@ impl Providers<'_> {
         target: TargetLanguage,
         policy: SourcePolicy,
     ) -> Option<Translation> {
-        let limit =
-            Duration::from_secs(if self.deepl_key.is_some() || self.shared_deepl.is_some() {
-                4
-            } else {
-                6
-            });
+        let limit = Duration::from_secs(3);
         for (url, retry) in self.google_urls.into_iter().zip(&mut self.google_retry) {
             if Instant::now() < *retry {
                 continue;
@@ -546,6 +550,40 @@ impl Providers<'_> {
             }
             *retry = Instant::now() + RETRY;
         }
+        self.deepl(job, target, policy)
+            .or_else(|| self.yandex(job, target, policy))
+    }
+    fn yandex(
+        &mut self,
+        job: &Job,
+        target: TargetLanguage,
+        policy: SourcePolicy,
+    ) -> Option<Translation> {
+        if Instant::now() < self.yandex_retry {
+            return None;
+        }
+        let timeout = job.timeout(Duration::from_secs(5))?;
+        let result = yandex_request(
+            &self.deepl,
+            self.yandex_url,
+            self.yandex_id.as_deref()?,
+            &job.text,
+            target,
+            policy.source,
+            timeout,
+        );
+        if let Err(status) = result {
+            let refused = matches!(status, 401 | 403);
+            self.yandex_retry = Instant::now() + if refused { KEY_RETRY } else { RETRY };
+        }
+        result.ok()
+    }
+    fn deepl(
+        &mut self,
+        job: &Job,
+        target: TargetLanguage,
+        policy: SourcePolicy,
+    ) -> Option<Translation> {
         if Instant::now() < self.deepl_retry {
             return None;
         }
@@ -832,6 +870,42 @@ fn deepl_request_with_source(
             source_language: value["translations"][0]["detected_source_language"]
                 .as_str()
                 .and_then(source_language),
+            confidence: None,
+        })
+        .ok_or(0)
+}
+
+fn yandex_request(
+    agent: &ureq::Agent,
+    endpoint: &str,
+    id: &str,
+    text: &str,
+    target: TargetLanguage,
+    source: Option<TargetLanguage>,
+    timeout: Duration,
+) -> Result<Translation, u16> {
+    let code = |language: TargetLanguage| language.source_code().to_ascii_lowercase();
+    let direction = match source {
+        Some(source) => format!("{}-{}", code(source), code(target)),
+        None => code(target),
+    };
+    let response = agent
+        .post(endpoint)
+        .timeout(timeout)
+        .query("id", &format!("{id}-0-0"))
+        .query("srv", "android")
+        .send_form(&[("text", text), ("lang", &direction)])
+        .map_err(|error| match error {
+            ureq::Error::Status(status, _) => status,
+            ureq::Error::Transport(_) => 0,
+        })?;
+    let value = read_response(response).ok_or(0u16)?;
+    value["text"][0]
+        .as_str()
+        .filter(|text| value["code"] == 200 && !text.trim().is_empty() && text.len() <= 8192)
+        .map(|text| Translation {
+            text: text.to_owned(),
+            source_language: value["lang"].as_str().and_then(source_language),
             confidence: None,
         })
         .ok_or(0)
@@ -1364,7 +1438,7 @@ mod tests {
         server.join().unwrap();
     }
     #[test]
-    fn google_precedes_deepl_and_deepl_quota_errors_pause_requests() {
+    fn google_precedes_deepl_then_yandex_and_errors_pause_requests() {
         use std::io::{BufRead, BufReader, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
@@ -1376,6 +1450,12 @@ mod tests {
                 ("/mirror", 429, "{}"),
                 ("/deepl", 200, r#"{"translations":[{"text":"DeepL"}]}"#),
                 ("/deepl", 456, "{}"),
+                (
+                    "/yandex",
+                    200,
+                    r#"{"code":200,"lang":"ru-en","text":["Yandex"]}"#,
+                ),
+                ("/yandex", 429, "{}"),
             ] {
                 let (mut socket, _) = listener.accept().unwrap();
                 socket
@@ -1407,6 +1487,9 @@ mod tests {
                     let value: Value = serde_json::from_slice(&request).unwrap();
                     assert_eq!(value["target_lang"], "EN-US");
                     assert_eq!(value["text"][0], "Привет");
+                } else if path == "/yandex" {
+                    assert!(start.starts_with("POST /yandex?id="));
+                    assert!(!headers.contains("authorization:"));
                 } else {
                     assert!(start.starts_with(&format!("GET {path}?")));
                     assert!(!headers.contains("authorization:"));
@@ -1417,9 +1500,11 @@ mod tests {
         let google = format!("http://{address}/google");
         let mirror = format!("http://{address}/mirror");
         let deepl = format!("http://{address}/deepl");
+        let yandex = format!("http://{address}/yandex");
         let mut providers = Providers::new(Some("dummy:fx".into()), None);
         providers.google_urls = [&google, &mirror];
         providers.deepl_url = &deepl;
+        providers.yandex_url = &yandex;
         let job = Job {
             id: 1,
             text: "Привет".into(),
@@ -1446,10 +1531,81 @@ mod tests {
                 .map(|value| value.text.as_str()),
             Some("DeepL")
         );
-        assert_eq!(providers.translate(&job, Language::English), None);
+        assert_eq!(
+            providers
+                .translate(&job, Language::English)
+                .map(|value| (value.text, value.source_language)),
+            Some(("Yandex".into(), Some("RU".into())))
+        );
         assert!(providers.deepl_retry >= Instant::now() + RETRY);
         assert_eq!(providers.translate(&job, Language::English), None);
+        assert!(providers.yandex_retry > Instant::now());
+        assert_eq!(providers.translate(&job, Language::English), None);
         server.join().unwrap();
+    }
+    #[test]
+    fn yandex_gets_short_codes_for_every_language_and_an_optional_source() {
+        let agent = ureq::AgentBuilder::new().build();
+        let ask = |reply, target, source| {
+            let (url, worker) = serve_once(reply);
+            let result = yandex_request(
+                &agent,
+                &url,
+                "00ff",
+                "a&b ж",
+                target,
+                source,
+                Duration::from_secs(2),
+            );
+            let (head, body) = worker.join().unwrap();
+            assert!(head.contains("?id=00ff-0-0&srv=android "));
+            (result, body)
+        };
+        for target in TargetLanguage::COMMON {
+            let code = target.source_code().to_ascii_lowercase();
+            for (source, lang) in [
+                (None, code.clone()),
+                (Some(TargetLanguage::Chinese), format!("zh-{code}")),
+            ] {
+                let (result, body) = ask(
+                    r#"{"code":200,"lang":"pt-en","text":["ok"]}"#,
+                    target,
+                    source,
+                );
+                let result = result.unwrap();
+                assert_eq!(result.text, "ok");
+                assert_eq!(result.source_language.as_deref(), Some("PT"));
+                assert!(body.ends_with(&format!("&lang={lang}")), "{body}");
+                assert!(body.starts_with("text=a%26b"), "{body}");
+            }
+        }
+        for bad in [
+            r#"{"code":501,"message":"no"}"#,
+            r#"{"code":200,"text":[" "]}"#,
+            "<html>",
+        ] {
+            assert!(ask(bad, TargetLanguage::English, None).0.is_err());
+        }
+    }
+    #[test]
+    #[ignore = "Public provider smoke test; sends only a fixed greeting"]
+    fn public_yandex_translates_into_every_language() {
+        let agent = ureq::AgentBuilder::new()
+            .user_agent("DraimHorizons translation")
+            .build();
+        for target in TargetLanguage::COMMON {
+            let result = yandex_request(
+                &agent,
+                YANDEX,
+                "0123456789abcdef0123456789abcdef",
+                "Guten Morgen, wo ist die Basis?",
+                target,
+                None,
+                Duration::from_secs(8),
+            )
+            .unwrap();
+            assert_eq!(result.source_language.as_deref(), Some("DE"), "{target:?}");
+        }
     }
 
     #[test]

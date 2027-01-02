@@ -29,6 +29,8 @@ The filter only skips text the detector positively identifies as an uncommon lan
 
 Limits: language identification of short text is probabilistic; provider quotas and coverage still apply; the UI is localized only in English and Russian.
 
+Since 0.58.0 Yandex (`translate.yandex.net/api/v1/tr.json/translate`, no key) is the last provider after Google and DeepL. It takes two-letter codes (`zh`, not `zh-CN`), returns the detected direction in `lang`, and is weaker on short Latin text typed without accents, emoji and `@name`. Like the Google address, it is an unofficial public endpoint and can change or limit requests at any time.
+
 ## Verification
 
 - Workspace tests: 320 passed, 1 ignored (public-provider smoke test); relay tests: 11 passed (in a throwaway venv).

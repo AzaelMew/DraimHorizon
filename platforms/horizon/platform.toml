@@ -207,11 +207,11 @@ replace = '''horizon_threads'''
 # ClickQueue is a bounded queue now
 [[rewrite]]
 pattern = '''game\.use_clicks \+= 1'''
-replace = '''game.use_clicks.press()'''
+replace = '''game.hand_input.use_item.press()'''
 
 [[rewrite]]
 pattern = '''game\.attack_clicks \+= 1'''
-replace = '''game.attack_clicks.press()'''
+replace = '''game.hand_input.attack.press()'''
 
 # HeldKeys::contains is HeldKeys::raw
 [[rewrite]]

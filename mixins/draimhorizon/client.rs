@@ -460,6 +460,9 @@ pub(super) fn frame(game: &mut Game<'_>) {
     crate::game::claim_borders_frame_profile::time("frame: teleport_view", || {
         crate::game::claim_borders_teleport_view::frame(game)
     });
+    crate::game::claim_borders_frame_profile::time("frame: tasks_view", || {
+        crate::game::claim_borders_tasks_view::frame(game)
+    });
     crate::game::claim_borders_frame_profile::time("frame: claim_memory", || {
         crate::game::claim_borders_claim_memory::frame(game)
     });
@@ -1715,6 +1718,7 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
                 .native_setting(claims::SETTINGS_ID, "protect_glow_berries")
                 .as_deref()
                 == Some("true"),
+            clear_fog: crate::game::claim_borders_clear_fog_view::switches(game),
             show_invisible_entities: game
                 .native_setting(claims::SETTINGS_ID, "show_invisible_entities")
                 .as_deref()
@@ -1761,6 +1765,7 @@ fn menu_snapshot(game: &mut Game<'_>) -> menu::ViewModel {
                 .unwrap_or_default(),
             auto_reconnect: game.settings.extras.auto_reconnect,
             komitools: crate::game::claim_borders_komitools_view::snapshot(game),
+            tasks: crate::game::claim_borders_tasks_view::snapshot(game),
             experiments_accepted: game
                 .native_setting(claims::SETTINGS_ID, "experiments_accepted")
                 .as_deref()
@@ -2023,6 +2028,10 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
                 "protect_glow_berries",
                 if on { "true" } else { "false" },
             );
+            Ok(Vec::new())
+        }
+        Action::SetClearFog(fog, on) => {
+            crate::game::claim_borders_clear_fog_view::set(game, fog, on);
             Ok(Vec::new())
         }
         Action::SetShowInvisibleEntities(on) => {
@@ -2371,6 +2380,18 @@ fn execute_menu(game: &mut Game<'_>, action: menu::Action) -> Result<Vec<String>
         }
         Action::SetKomiBind(bind, key) => {
             crate::game::claim_borders_komitools_view::bind(game, bind, key.as_deref());
+            Ok(Vec::new())
+        }
+        Action::SetTasks(on) => {
+            crate::game::claim_borders_tasks_view::enable(game, on);
+            Ok(Vec::new())
+        }
+        Action::SetTaskNotify(on) => {
+            crate::game::claim_borders_tasks_view::set_notify(game, on);
+            Ok(Vec::new())
+        }
+        Action::Task(command) => {
+            crate::game::claim_borders_tasks_view::send(command);
             Ok(Vec::new())
         }
         Action::AcceptExperiments => {

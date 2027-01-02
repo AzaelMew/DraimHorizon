@@ -59,6 +59,7 @@ struct Key {
     width: u32,
     auction: Option<AuctionNotice>,
     name: String,
+    team: Option<String>,
     original: String,
     translated: Option<String>,
 }
@@ -76,6 +77,7 @@ pub struct Inputs<'a> {
     width: u32,
     auction: Option<AuctionNotice>,
     name: &'a str,
+    team: Option<&'a str>,
     original: &'a str,
     translated: Option<&'a str>,
     /// Digest of the three strings above, prepared once per card query and shared by every
@@ -118,6 +120,7 @@ impl<'a> Inputs<'a> {
             width: width.to_bits(),
             auction: e.auction,
             name: &e.name,
+            team: e.team.as_deref(),
             original: &e.original,
             translated,
             content: content_digest(&e.name, &e.original, translated),
@@ -154,6 +157,7 @@ impl<'a> Inputs<'a> {
             && self.width == key.width
             && self.auction == key.auction
             && self.name == key.name
+            && self.team == key.team.as_deref()
             && self.original == key.original
             && self.translated == key.translated.as_deref()
     }
@@ -170,12 +174,16 @@ impl<'a> Inputs<'a> {
             width: self.width,
             auction: self.auction,
             name: self.name.to_owned(),
+            team: self.team.map(str::to_owned),
             original: self.original.to_owned(),
             translated: self.translated.map(str::to_owned),
         }
     }
     fn size(&self) -> usize {
-        self.name.len() + self.original.len() + self.translated.map_or(0, str::len)
+        self.name.len()
+            + self.team.map_or(0, str::len)
+            + self.original.len()
+            + self.translated.map_or(0, str::len)
     }
 }
 impl Clone for Inputs<'_> {
@@ -300,6 +308,7 @@ impl Cache {
 #[cfg(test)]
 fn chars_of(slot: &Slot) -> usize {
     slot.key.name.len()
+        + slot.key.team.as_ref().map_or(0, String::len)
         + slot.key.original.len()
         + slot.key.translated.as_ref().map_or(0, String::len)
         + slot.rows.iter().map(String::len).sum::<usize>()
@@ -307,19 +316,22 @@ fn chars_of(slot: &Slot) -> usize {
 
 /// The name shown before a chat body.
 pub fn label(entry: &Entry, ui_language: Language) -> Cow<'_, str> {
+    label_with(entry, ui_language, true)
+}
+pub fn label_with(entry: &Entry, ui_language: Language, team: bool) -> Cow<'_, str> {
     if let Some(notice) = entry.auction {
         notice.label_in(ui_language).into()
     } else if let Kind::Whisper(direction) = entry.kind {
         format!(
             "{} {}",
             direction.label_in(ui_language),
-            entry.sender(ui_language)
+            entry.sender_with(ui_language, team)
         )
         .into()
     } else if entry.name.is_empty() {
         ui_language.text("Система", "System").into()
-    } else if entry.rank.is_some() {
-        entry.sender(ui_language).into()
+    } else if entry.rank.is_some() || team && entry.team.is_some() {
+        entry.sender_with(ui_language, team).into()
     } else {
         entry.name.as_str().into()
     }
@@ -342,10 +354,12 @@ pub fn build(e: &Entry, ctx: &Context, width: f32, measure: impl Fn(&str) -> f32
             }
         )
     } else if ctx.inline {
-        let label = label(e, ctx.ui_language);
+        let mut prefix = e.chat_prefix(&label(e, ctx.ui_language), ctx.language);
+        if e.team.is_some() && measure(prefix.trim_end()) > width {
+            prefix = e.chat_prefix(&label_with(e, ctx.ui_language, false), ctx.language);
+        }
         format!(
-            "{}{}{count}",
-            e.chat_prefix(&label, ctx.language),
+            "{prefix}{}{count}",
             e.display_body(ctx.translate, ctx.language)
         )
     } else {
@@ -467,6 +481,14 @@ mod tests {
     }
 
     #[test]
+    fn a_team_tag_is_shown_only_where_the_whole_prefix_fits() {
+        let mut e = feed().entries[0].clone();
+        e.team = Some("Pumpkin_Pie".into());
+        assert!(build(&e, &ctx(), 120.0, narrow)[0].starts_with("Pumpkin_Pie Alex: hello"));
+        assert!(build(&e, &ctx(), 60.0, narrow)[0].starts_with("Alex: hello"));
+    }
+
+    #[test]
     fn rows_are_reused_until_an_input_changes() {
         let feed = feed();
         let e = &feed.entries[0];
@@ -513,6 +535,9 @@ mod tests {
         let mut renamed = e.clone();
         renamed.name = "Alexa".into();
         probe("author", &renamed, &ctx(), FONT, 120.0);
+        let mut teamed = e.clone();
+        teamed.team = Some("meow".into());
+        probe("team", &teamed, &ctx(), FONT, 120.0);
         for (label, rebuilt) in changed {
             assert!(rebuilt, "{label} must invalidate the rows");
         }

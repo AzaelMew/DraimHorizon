@@ -97,6 +97,11 @@ class SourceTreeTests(unittest.TestCase):
             self.assertEqual(sunrise.inline_local_includes(root), 1)
             self.assertIn("fn shared() {}", (src / "hooks/mod.rs").read_text())
             self.assertFalse(shared.exists())
+            write(src, "nested/mod.rs", 'include!("parts.rs");\n')
+            write(src, "nested/parts.rs", 'include!("parts/one.rs");\n')
+            write(src, "nested/parts/one.rs", "fn one() {}\n")
+            self.assertEqual(sunrise.inline_local_includes(root), 2)
+            self.assertIn("fn one() {}", (src / "nested/mod.rs").read_text())
 
     def test_parent_path_modules_are_linked_or_dropped(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -111,6 +116,14 @@ class SourceTreeTests(unittest.TestCase):
             self.assertIn('#[path = "__linked/biome.rs"]', text)
             self.assertNotIn("fixture", text)
             self.assertTrue((src / "game/mobs/creatures/__linked/biome.rs").is_file())
+
+    def test_docs_examples_lose_only_their_outside_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            file = write(root, "docs/modding/examples/src/lib.rs",
+                         '#[path = "../wasm/screen.rs"]\npub mod screen;\n#[path = "near.rs"]\nmod near;\nfn f() {}\n')
+            self.assertEqual(sunrise.drop_docs_links(root), 1)
+            self.assertEqual(file.read_text(), '#[path = "near.rs"]\nmod near;\nfn f() {}\n')
 
     def test_replaceable_markers_are_stripped(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -153,9 +166,11 @@ class SmodTests(unittest.TestCase):
     def test_relay_files_become_nested_modules_with_rewritten_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp)
-            write(src, "lib.rs", "//! doc\nmod crypto;\npub mod roles;\npub mod translation;\nmod websocket;\npub struct Config;\n")
+            write(src, "lib.rs", "//! doc\nmod crypto;\npub mod roles;\npub mod task_client;\npub mod tasks;\npub mod translation;\nmod websocket;\npub struct Config;\n")
             write(src, "crypto.rs", "use crate::Config;\n")
             write(src, "roles.rs", "pub struct RoleColors;\n")
+            write(src, "tasks.rs", "pub struct Task;\n")
+            write(src, "task_client.rs", "use crate::tasks::Task;\n")
             write(src, "websocket.rs", f"fn r() {{ {sunrise.ROOTS_OLD}; }}\n")
             write(src, "translation.rs", 'use crate::websocket::Url;\n#[path = "translation_languages.rs"]\nmod languages;\n')
             write(src, "translation_languages.rs", "use super::Language;\n")
@@ -165,6 +180,8 @@ class SmodTests(unittest.TestCase):
         self.assertIn(f"pub mod translation {{\nuse {prefix}::websocket::Url;", out)
         self.assertIn("mod languages {\nuse super::Language;", out)
         self.assertIn("pub mod roles {\npub struct RoleColors;", out)
+        self.assertIn("pub mod tasks {\npub struct Task;", out)
+        self.assertIn(f"pub mod task_client {{\nuse {prefix}::tasks::Task;", out)
         self.assertIn("mod_draimhorizon::tls_roots_der()", out)
         self.assertNotIn("webpki_roots", out)
         self.assertNotIn("mod crypto;", out)

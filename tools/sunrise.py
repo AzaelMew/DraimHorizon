@@ -577,6 +577,7 @@ def inline_relay(src):
     nested = {
         "crypto": "crypto.rs", "language": "language.rs", "translation": "translation.rs",
         "websocket": "websocket.rs", "roles": "roles.rs",
+        "tasks": "tasks.rs", "task_client": "task_client.rs",
     }
     parts = {"languages": "translation_languages.rs"}
 
@@ -955,6 +956,24 @@ def flatten_paths(root):
     return copied, dropped
 
 
+def drop_docs_links(root):
+    dropped = 0
+
+    def replace(match):
+        nonlocal dropped
+        if ".." not in Path(match["path"]).parts:
+            return match[0]
+        dropped += 1
+        return ""
+
+    for path in sorted((root / "docs").rglob("*.rs")):
+        text = path.read_text(encoding="utf-8")
+        updated = PATH_MOD.sub(replace, text)
+        if updated != text:
+            path.write_text(updated, encoding="utf-8")
+    return dropped
+
+
 LOCAL_INCLUDE = re.compile(r'^[ \t]*include!\("(?P<file>[^"]+\.rs)"\);[ \t]*$', re.M)
 
 
@@ -980,17 +999,20 @@ def inline_local_includes(root):
             continue
         text = path.read_text(encoding="utf-8")
 
-        def replace(match):
-            nonlocal pasted
-            target = path.parent / match["file"]
-            if not target.is_file():
-                return match[0]
-            pasted += 1
-            body = target.read_text(encoding="utf-8")
-            target.unlink()
-            return body
+        def paste(text, folder):
+            def replace(match):
+                nonlocal pasted
+                target = folder / match["file"]
+                if not target.is_file():
+                    return match[0]
+                pasted += 1
+                body = target.read_text(encoding="utf-8")
+                target.unlink()
+                return paste(body, target.parent)
 
-        updated = LOCAL_INCLUDE.sub(replace, text)
+            return LOCAL_INCLUDE.sub(replace, text)
+
+        updated = paste(text, path.parent)
         if updated != text:
             path.write_text(updated, encoding="utf-8")
     return pasted
@@ -1092,6 +1114,7 @@ def command_stage(args):
     if S == "sunrise":
         strip_parity_fixture_attributes(indexed)
     print("linked/dropped #[path] modules: %d/%d" % flatten_paths(indexed), file=sys.stderr)
+    print(f"dropped {drop_docs_links(indexed)} outside modules of the docs examples", file=sys.stderr)
     print(f"dropped {drop_example_bins(indexed)} example binaries", file=sys.stderr)
     command_generate(argparse.Namespace(sunrise=indexed, stage=True))
     # The launcher names the mod-render crate by its package; in source it is the `mod_render` library.

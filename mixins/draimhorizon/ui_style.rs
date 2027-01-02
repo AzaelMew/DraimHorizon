@@ -1910,6 +1910,11 @@ pub fn icon_for(label: &str) -> Option<Icon> {
         "Эксперименты" | "Experiments" => Some(Star),
         "Baritone" => Some(Locate),
         "KomiTools" => Some(Signal),
+        "Задания" | "Tasks" => Some(Clipboard),
+        "Закрепить" | "Pin" => Some(Pin),
+        "Сдать" | "Submit" | "Отправить на проверку" | "Send for review" => {
+            Some(Transfer)
+        }
         "Схемы" | "Schematics" => Some(FileBox),
         "Торги" | "Торговля" | "Trading" | "AH" | "Аукц." => Some(Market),
         "Цены" | "Prices" => Some(Wallet),

@@ -13,6 +13,31 @@ pattern = '\bgame\.block_reach\b'
 replace = 'game.block_interaction_range()'
 files = ["clickthrough_view.rs"]
 
+[[rewrite]]
+pattern = '\bgame\.pack\.assets\.registry([,;])'
+replace = 'game.pack.assets.registry.clone()\1'
+files = ["ore_view.rs", "seed_view.rs", "terrain_colors.rs"]
+
+[[rewrite]]
+pattern = "registry: &'static BlockRegistry,(\\s*(?:seed: i64,\\s*)?\\) -> (?:std::result::)?Result<Self, String> \\{\\s*let shared)"
+replace = 'registry: BlockRegistry,\1'
+files = ["ore_worker.rs", "seed_worker.rs"]
+
+[[rewrite]]
+pattern = "registry: &'static BlockRegistry"
+replace = 'registry: &BlockRegistry'
+files = ["ore_worker.rs", "seed_worker.rs", "terrain_colors.rs"]
+
+[[rewrite]]
+pattern = '(predict|Engine::load)\(&dir, registry,'
+replace = '\1(&dir, &registry,'
+files = ["ore_worker.rs", "seed_worker.rs"]
+
+[[rewrite]]
+pattern = 'build\(&render, registry,'
+replace = 'build(&render, &registry,'
+files = ["terrain_colors.rs"]
+
 [injection.visibility-models]
 target = "horizon_client::game::entity_draw::Game<'_>::joined_geometry"
 

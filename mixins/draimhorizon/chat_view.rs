@@ -525,16 +525,7 @@ pub(super) fn capture_content(
     use horizon_client::chat::ChatSource;
     let component = match source {
         ChatSource::Server => Some((text.component(), true)),
-        ChatSource::Player
-            if text.translation_key().is_some_and(|key| {
-                matches!(
-                    key,
-                    "commands.message.display.incoming" | "commands.message.display.outgoing"
-                )
-            }) =>
-        {
-            Some((text.component(), false))
-        }
+        ChatSource::Player => Some((text.component(), false)),
         _ => None,
     };
     capture_inner(game, &text.plain(), component.as_ref(), false);
@@ -795,21 +786,24 @@ fn sender_text(
     alpha: f32,
 ) {
     let [x, y] = position;
-    let (Some(rank), Some((before, badge, after))) = (entry.rank, entry.split_badge(value)) else {
+    let Some((before, badges, after)) = entry.split_badges(value) else {
         text(game, batch, value, position, rgb, alpha);
         return;
     };
     text(game, batch, before, position, rgb, alpha);
-    let bx = x + game.native_text_width(before);
-    let bw = game.native_text_width(badge);
-    ui::fill(
-        game,
-        batch,
-        [bx - 1.0, y - 1.0, bw + 2.0, 10.0],
-        ((alpha * 80.0) as u32) << 24 | rank.color(),
-    );
-    text(game, batch, badge, [bx, y], rank.color(), alpha);
-    text(game, batch, after, [bx + bw, y], rgb, alpha);
+    let mut bx = x + game.native_text_width(before);
+    for (badge, color) in badges {
+        let bw = game.native_text_width(badge);
+        ui::fill(
+            game,
+            batch,
+            [bx - 1.0, y - 1.0, bw + 2.0, 10.0],
+            ((alpha * 80.0) as u32) << 24 | color,
+        );
+        text(game, batch, badge, [bx, y], color, alpha);
+        bx += bw + game.native_text_width(" ");
+    }
+    text(game, batch, after, [bx, y], rgb, alpha);
 }
 fn text(
     game: &Game<'_>,
@@ -956,11 +950,23 @@ fn draw_card(
             );
         }
     } else if entry.kind.is_chat() {
-        let prefix = entry.chat_prefix(&name, current_language());
+        let mut prefix = entry.chat_prefix(&name, current_language());
+        if entry.team.is_some()
+            && !rows
+                .first()
+                .is_some_and(|row| row.starts_with(prefix.trim_end()))
+        {
+            prefix = entry.chat_prefix(
+                &card::label_with(entry, current_language(), false),
+                current_language(),
+            );
+        }
         for (i, row) in rows.iter().enumerate() {
             let line_y = y + metrics.text_y + i as f32 * 10.0;
             if i == 0
-                && let Some(body) = row.strip_prefix(&prefix)
+                && let Some(body) = row
+                    .strip_prefix(&prefix)
+                    .or_else(|| (row == prefix.trim_end()).then_some(""))
             {
                 sender_text(game, batch, entry, &prefix, [tx, line_y], color, alpha);
                 text(

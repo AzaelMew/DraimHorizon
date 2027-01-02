@@ -426,6 +426,10 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         "Сундуки, PvP, свободная камера и набор текста",
                         "Chests, PvP, freecam and typing",
                     ),
+                    model::Tab::Tasks => (
+                        "Работа, сдача и зарплата через meower",
+                        "Work, submissions and salary through meower",
+                    ),
                 };
                 ui::text(
                     game,
@@ -695,6 +699,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                             | model::Control::ClaimsSection(_)
                             | model::Control::ChatSection(_)
                             | model::Control::PartyFilter(_)
+                            | model::Control::TaskSection(_)
                     )
                 )
             {
@@ -939,6 +944,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                     Some(
                         model::Control::Row(_)
                             | model::Control::ClaimRow(_)
+                            | model::Control::TaskRow(_)
                             | model::Control::Tab(_)
                             | model::Control::NavigationMenu
                     )
@@ -1054,7 +1060,18 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                         Some(model::Field::DeepLKey) => ("Ключ: ", "Key: "),
                         _ => ("", ""),
                     };
-                    let label = s.menu.language.text(ru, en);
+                    let label = match (s.menu.focus, widget.text.split_once(": ")) {
+                        (
+                            Some(
+                                model::Field::TaskCode
+                                | model::Field::TaskAmount
+                                | model::Field::TaskTime
+                                | model::Field::TaskNote,
+                            ),
+                            Some((name, _)),
+                        ) => format!("{name}: "),
+                        _ => s.menu.language.text(ru, en).to_owned(),
+                    };
                     let rest = if secret {
                         "*".repeat(s.menu.text()[cursor..].chars().count())
                     } else {
@@ -1075,6 +1092,7 @@ pub(super) fn render(game: &Game<'_>, batch: &mut HudBatch, screen: &NativeScree
                                 model::Tab::Schematics => ("Схемы", "Schematics"),
                                 model::Tab::Settings => ("Настройки", "Settings"),
                                 model::Tab::KomiTools => ("KomiTools", "KomiTools"),
+                                model::Tab::Tasks => ("Задания клана", "Clan tasks"),
                             };
                             s.menu.language.text(ru, en).into()
                         }
@@ -1191,7 +1209,15 @@ pub(super) fn scroll(
         return;
     }
     *canceled = true;
-    state(|s| s.menu.scroll(&s.model, s.height, scroll[1]));
+    state(|s| {
+        if scroll[1] == 0.0
+            || !s
+                .menu
+                .turn_task_page(&s.model, s.screen_size, scroll[1] < 0.0)
+        {
+            s.menu.scroll(&s.model, s.height, scroll[1]);
+        }
+    });
 }
 pub(super) fn key(game: &Game<'_>, key: &str, modifiers: u32, canceled: &mut bool) {
     if !owned(game) {

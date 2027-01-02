@@ -205,6 +205,47 @@ impl Rank {
         }
     }
 }
+pub const TEAM_TAG_COLOR: u32 = 0xa9b9d6;
+const TEAM_TAG_CHARS: usize = 16;
+pub type SplitBadges<'a> = (&'a str, Vec<(&'a str, u32)>, &'a str);
+fn team_tag(tooltip: &str, name: &str) -> Option<String> {
+    let mut lines = tooltip.lines();
+    if ranked(lines.next()?.trim()).1 != name {
+        return None;
+    }
+    let team = lines.find_map(|line| line.trim().strip_prefix("Team: "))?;
+    let team = team.split_whitespace().collect::<Vec<_>>().join(" ");
+    if team.is_empty() || team.contains('§') || team.chars().any(char::is_control) {
+        return None;
+    }
+    if team.chars().count() <= TEAM_TAG_CHARS {
+        return Some(team);
+    }
+    let mut short: String = team.chars().take(TEAM_TAG_CHARS - 1).collect();
+    short.truncate(short.trim_end().len());
+    short.push('…');
+    Some(short)
+}
+fn sender_team(value: &Value, name: &str, depth: u8) -> Option<String> {
+    if depth > 8 || name.is_empty() {
+        return None;
+    }
+    if let Some(parts) = value.as_array() {
+        return parts
+            .iter()
+            .take(32)
+            .find_map(|v| sender_team(v, name, depth + 1));
+    }
+    let hover = &value["hover_event"];
+    if hover["action"] == "show_text"
+        && let Some(team) = team_tag(&component_plain(&hover["value"]), name)
+    {
+        return Some(team);
+    }
+    ["with", "extra"]
+        .iter()
+        .find_map(|key| sender_team(&value[*key], name, depth + 1))
+}
 /// Splits a leading staff tag from a sender field; the rest is returned unchanged.
 fn ranked(value: &str) -> (Option<Rank>, &str) {
     Rank::TAGS
@@ -261,6 +302,21 @@ fn group_event(line: &str) -> Option<(Kind, String, String, Option<bool>)> {
         body.chars().take(2048).collect(),
         None,
     ))
+}
+fn arrow_chat(line: &str, component: &Value) -> Option<(Kind, String, String, Option<bool>)> {
+    component["translate"]
+        .as_str()
+        .filter(|key| key.ends_with("%s » %s"))?;
+    let (field, body) = line.trim().split_once(" » ")?;
+    let (name, body) = (ranked(field).1, body.trim());
+    (player_name(name) && !body.is_empty()).then(|| {
+        (
+            Kind::Message,
+            name.into(),
+            body.chars().take(2048).collect(),
+            None,
+        )
+    })
 }
 /// A server join, leave or death decorated like chat (`dragao9 »  left the game`). Only server
 /// lines get here, so a player typing "left the game" stays a message.
@@ -337,6 +393,7 @@ pub struct Entry {
     pub name: String,
     /// A staff tag the server wrote before `name`, which itself stays the bare player name.
     pub rank: Option<Rank>,
+    pub team: Option<String>,
     /// Server team or nearby chat: drawn in the group's colour and never hidden as global chat.
     pub group: Option<Group>,
     pub original: String,
@@ -355,23 +412,43 @@ impl Entry {
     /// The sender as shown: the staff badge word, then the bare name. Painting finds the badge by
     /// this same prefix, so wrapping already reserves its width.
     pub fn sender(&self, language: Language) -> String {
-        match self.rank {
-            Some(rank) if !self.name.is_empty() => {
-                format!("{} {}", rank.label_in(language), self.name)
-            }
-            _ => self.name.clone(),
-        }
+        self.sender_with(language, true)
     }
-    /// `value` cut around the first staff badge word written by `sender` in either UI language.
-    pub fn split_badge<'a>(&self, value: &'a str) -> Option<(&'a str, &'static str, &'a str)> {
-        let rank = self.rank.filter(|_| !self.name.is_empty())?;
-        [Language::English, Language::Russian]
-            .into_iter()
-            .find_map(|language| {
-                let badge = rank.label_in(language);
-                let at = value.find(&format!("{badge} {}", self.name))?;
-                Some((&value[..at], badge, &value[at + badge.len()..]))
-            })
+    pub fn sender_with(&self, language: Language, team: bool) -> String {
+        let mut sender = String::new();
+        for (badge, _) in self.badges(language, team) {
+            sender.push_str(badge);
+            sender.push(' ');
+        }
+        sender.push_str(&self.name);
+        sender
+    }
+    fn badges(&self, language: Language, team: bool) -> Vec<(&str, u32)> {
+        if self.name.is_empty() {
+            return Vec::new();
+        }
+        let rank = self.rank.map(|r| (r.label_in(language), r.color()));
+        let team = self.team.as_deref().filter(|_| team);
+        rank.into_iter()
+            .chain(team.map(|t| (t, TEAM_TAG_COLOR)))
+            .collect()
+    }
+    /// `value` cut around the badges written by `sender_with` in either UI language.
+    pub fn split_badges<'a>(&'a self, value: &'a str) -> Option<SplitBadges<'a>> {
+        [true, false].into_iter().find_map(|team| {
+            [Language::English, Language::Russian]
+                .into_iter()
+                .find_map(|language| {
+                    let badges = self.badges(language, team);
+                    if badges.is_empty() {
+                        return None;
+                    }
+                    let sender = self.sender_with(language, team);
+                    let at = value.find(&sender)?;
+                    let name = at + sender.len() - self.name.len();
+                    Some((&value[..at], badges, &value[name..]))
+                })
+        })
     }
     /// Layout and painting must use the same localized prefix, including the original badge.
     pub fn chat_prefix(&self, label: &str, language: Language) -> String {
@@ -840,18 +917,30 @@ impl Feed {
         } else {
             party_channel(line)
         };
-        self.push_decoded(
+        let id = self.push_decoded(
             line,
             now,
             preferences,
             whisper_event(line, component, true)
                 .or_else(|| group_event(line))
+                .or_else(|| arrow_chat(line, component))
                 .or_else(|| semantic_event(component, line))
                 .or_else(|| decorated_notice(line, component))
                 .or_else(|| arrow_event(line)),
             auction,
             channel,
-        )
+        );
+        self.tag_team(id, component);
+        id
+    }
+    fn tag_team(&mut self, id: Option<u64>, component: &Value) {
+        if let Some(entry) = self
+            .entries
+            .back_mut()
+            .filter(|e| Some(e.id) == id && e.kind.is_chat())
+        {
+            entry.team = sender_team(component, &entry.name, 0);
+        }
     }
     pub fn push_player_component(
         &mut self,
@@ -860,14 +949,16 @@ impl Feed {
         now: u64,
         preferences: Preferences,
     ) -> Option<u64> {
-        self.push_decoded(
+        let id = self.push_decoded(
             line,
             now,
             preferences,
             whisper_event(line, component, false),
             None,
             Channel::All,
-        )
+        );
+        self.tag_team(id, component);
+        id
     }
     fn push_decoded(
         &mut self,
@@ -948,6 +1039,7 @@ impl Feed {
             kind,
             channel,
             rank: sender_rank(&bounded, kind, &name),
+            team: None,
             group,
             name,
             source_language: kind
@@ -1051,6 +1143,7 @@ impl Feed {
                 kind,
                 channel,
                 rank: sender_rank(&raw, kind, &name),
+                team: None,
                 group: message_group(&raw, kind),
                 name,
                 source_language: if kind.is_chat() {
@@ -1931,7 +2024,10 @@ mod tests {
         assert_eq!(e.sender(Language::English), "Admin rdbt");
         assert_eq!(e.sender(Language::Russian), "Админ rdbt");
         let prefix = e.chat_prefix(&e.sender(Language::Russian), Language::English);
-        assert_eq!(e.split_badge(&prefix), Some(("", "Админ", " rdbt: ")));
+        assert_eq!(
+            e.split_badges(&prefix),
+            Some(("", vec![("Админ", Rank::Admin.color())], "rdbt: "))
+        );
         let summary = event_summary(&e, false, Language::English);
         assert!(summary.starts_with("Admin rdbt"), "{summary}");
         f.push("[Mod] Steve left the game", 1);
@@ -1944,7 +2040,87 @@ mod tests {
             ),
             "Mod Steve"
         );
-        assert_eq!(e.split_badge("Steve · Left"), None);
+        assert_eq!(e.split_badges("Steve · Left"), None);
+    }
+    #[test]
+    fn the_team_in_the_name_tooltip_becomes_a_tag() {
+        let p = Preferences {
+            repeats: RepeatMode::Off,
+            ..Preferences::default()
+        };
+        let chat = |name: &str, hover: Value, body: &str| {
+            serde_json::json!({"translate": "%s » %s", "with": [
+                {"text": name, "insertion": name, "hover_event": hover}, {"text": body}]})
+        };
+        let tooltip =
+            |text: &str| serde_json::json!({"action": "show_text", "value": {"text": text}});
+        let mut f = Feed::default();
+        let mut push = |line: &str, component: &Value| {
+            f.push_component(line, component, 0, p);
+            f.entries.back().unwrap().clone()
+        };
+        let e = push(
+            "albatrkz » gozar a vida",
+            &chat("albatrkz", tooltip("albatrkz\nTeam: meow"), "gozar a vida"),
+        );
+        assert_eq!(
+            (e.kind, e.name.as_str(), e.original.as_str()),
+            (Kind::Message, "albatrkz", "gozar a vida")
+        );
+        assert_eq!(e.team.as_deref(), Some("meow"));
+        assert_eq!(e.sender(Language::English), "meow albatrkz");
+        assert_eq!(
+            e.split_badges("meow albatrkz: "),
+            Some(("", vec![("meow", TEAM_TAG_COLOR)], "albatrkz: "))
+        );
+        let entity = serde_json::json!({"action": "show_entity", "id": "minecraft:player", "name": {"text": "Eve"}});
+        let e = push("Eve » left the game", &chat("Eve", entity, "left the game"));
+        assert_eq!((e.kind, e.team), (Kind::Message, None));
+        let e = push(
+            "Eve » Team: fake",
+            &chat("Eve", tooltip("Bob\nTeam: other"), "Team: fake"),
+        );
+        assert_eq!(e.team, None);
+        let e = push(
+            "[Mod] Eve » hi",
+            &chat(
+                "[Mod] Eve",
+                tooltip("Eve\nTeam: A  very long team name"),
+                "hi",
+            ),
+        );
+        assert_eq!(e.sender(Language::English), "Mod A very long tea… Eve");
+        let mut signed = Feed::default();
+        for (line, component, name, body) in [
+            (
+                "Azael_Nya » Meow",
+                chat("Azael_Nya", tooltip("Azael_Nya\nTeam: meow"), "Meow"),
+                "Azael_Nya",
+                "Meow",
+            ),
+            (
+                "<Alex> left the game",
+                serde_json::json!({"translate": "chat.type.text", "with": [
+                    {"text": "", "extra": [
+                        {"text": "", "hover_event": tooltip("Alex\nTeam: meow")},
+                        {"text": "Alex"}]},
+                    {"text": "left the game"}]}),
+                "Alex",
+                "left the game",
+            ),
+        ] {
+            signed.push_player_component(line, &component, 0, p);
+            let e = signed.entries.back().unwrap();
+            assert_eq!(
+                (e.kind, e.name.as_str(), e.original.as_str()),
+                (Kind::Message, name, body)
+            );
+            assert_eq!(e.team.as_deref(), Some("meow"), "{line}");
+        }
+        let joined = serde_json::json!({"translate": "multiplayer.player.joined", "with": [
+            {"text": "Miume_", "hover_event": tooltip("Miume_\nTeam: Pumpkin_Pie")}]});
+        let e = push("Miume_ joined the game", &joined);
+        assert_eq!((e.kind, e.team), (Kind::Presence, None));
     }
     #[test]
     fn chat_flood_preserves_recent_auction_receipts_with_bounded_history() {

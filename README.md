@@ -15,7 +15,7 @@ A release link looks like `https://github.com/DraimCiDo/DraimHorizon/releases/ta
 
 **Sunrise, a file you copied in by hand.** Put `draimhorizons-<version>.smod` in the game folder's `sunrise-native-mods/` and add the line `mod.draimhorizon:true` to `sunrise-mods.txt`, beside `options.txt`, then restart. Until then the game's Options → Mods says "Not loaded: turn it on in the launcher". The launcher's own toggle stays locked for hand-copied files because it cannot check where they came from; a mod installed with `mods add-github` or from Discover has a working toggle. To turn a hand-copied mod off, remove that line or the file.
 
-Target clients are the official Horizon Nightly `fbf1ec3` (Java 26.4.1) and the Sunrise Dev build `ba1f24e` (Java 26.3). A native mod is built for exactly one game build, so after a client update install the release made for it (the release notes name the build). Press **J** in game for the mod menu.
+Target clients are the official Horizon Nightly `0632bb9` (Java 26.4.1) and the Sunrise Dev build `ba1f24e` (Java 26.3). A native mod is built for exactly one game build, so after a client update install the release made for it (the release notes name the build). Press **J** in game for the mod menu.
 
 **Upgrading from before 0.25.0:** remove `claim_borders` in the launcher, install this repository again, then rebuild native mods. The new entry is `draimhorizon`. Keep the existing data folder; settings, waypoints and history reuse it. Reapply custom key bindings if needed. Do not keep both mod IDs installed.
 
@@ -23,7 +23,7 @@ Target clients are the official Horizon Nightly `fbf1ec3` (Java 26.4.1) and the 
 
 | Client | Status | Pinned official Nightly | How it is checked |
 | --- | --- | --- | --- |
-| Horizon | Checks and new `.hmod` releases are temporarily paused while horizon-rust is unavailable. Previous releases remain available. | `fbf1ec3` (`horizon_revision`) | SDK validation and source staging will resume after upstream recovery. |
+| Horizon | Checks and new `.hmod` releases are temporarily paused while horizon-rust is unavailable. Previous releases remain available. | `0632bb9` (`horizon_revision`) | SDK validation and source staging will resume after upstream recovery. |
 | Sunrise | Supported. Install the release's `.smod`. | Dev build `ba1f24e` (`sunrise.revision`), until a Nightly as new is published | SDK validation uses `python tools/sunrise.py smod-check --fetch` and remains required before release. Source staging needs a local horizon-mixins checkout while horizon-rust/horizon-mixins is unavailable. |
 
 Both pins live in `compatibility.json`. During the horizon-rust outage, CI checks only Sunrise every day
@@ -59,6 +59,8 @@ project from it and `platforms/<client>` (`python tools/package_flat.py horizon|
 
 **Discord role colours** — **J → Chat → Style / position → Discord role colours** draws the names of players linked on Discord in their role colour in public chat and in the mod's own player list (Tab). Your own Important colour wins over it. Off by default. While it is on and you are on Horizon SMP, the mod downloads the colour list from `roles.azael.moe` every 5 minutes; it sends no player names.
 
+**Clan tasks** — **J → Tasks** is for the clan's meower bot. Run `/pair` in Discord and enter the code in the tab. You can then take tasks, submit progress for review, see your salary and the previous week, and pin one task to the HUD. New tasks are announced in chat. It works only on Horizon SMP, and **J → Settings → General → Clan tasks** hides the tab. Until you pair, nothing is requested; while paired, the mod asks `tasks.azael.moe` for changes about every 45 seconds. Progress and pay count only after staff approve them in Discord. The device token and the saved tasks are kept in `tasks-<account>.json` in the mod's data folder, which only your user can read on Linux and macOS; on Windows it has the folder's permissions. **Unlink this device** deletes the file.
+
 **KomiTools** (**J → KomiTools**, or the title screen's **DraimHorizon (J)** button on Sunrise): container peek and chest ESP, elytra without the cape, typing bubbles, a crystal and anchor aura, and more.
 
 ## Chat and people
@@ -82,6 +84,8 @@ Real in-game chat examples, with normal and compact spacing. Sample player text 
 **KomiTools** — **J → KomiTools** holds the tools ported from BasicKomi's fork. **Chests** shows what a container held when you last opened it, also through an item frame on it. **Other** has typing bubbles for friends, elytra wings without the cape and, on Sunrise, a freecam with its own key (unbound by default). Everything that acts is off by default. Sharing your typing sends unsent chat text, except commands, to online friends over the relay.
 
 **Chest ESP and crystal aura** — After accepting experimental features, enable them in **J → KomiTools → Chests** and **PvP**. The aura places and breaks End crystals and respawn anchors next to players who are not friends. Both can violate server rules and lead to a ban.
+
+**Clear lava, water and Nether** — Inside lava you see as if it were air, and the fog under water and in the Nether is off. Lava and water keep their textures. Blindness and Darkness keep their fog. On by default; each has its own switch in **J → QOL → View**. Some servers may not allow it.
 
 **Show invisible entities** — After accepting experimental features, enable **J → QOL → Survival → Show invisible entities** to see invisible players and mobs locally. Off by default. This can violate server rules and lead to a ban; experimental consent does not grant server permission. Models use normal depth testing and view range, not a through-wall overlay. Potion timers, server gameplay and other players' views do not change; the client cannot reveal entities the server does not send. Invisible armour stands and item frames are left alone.
 
@@ -113,6 +117,8 @@ While you are near the storage, the sorter indexes its containers and the item f
 
 ![Auto Eat, Auto Totem, Auto Fill, Auto Tools, Auto Click, Auto Resume, Human Look and shulker peek](docs/showcase/helpers.svg)
 ![Zoom, interface customization and opt-in features](docs/showcase/customize.svg)
+
+**Translation services** — Chat is translated by Google. If Google fails, the mod uses DeepL when you have a key or a shared relay, and otherwise Yandex, which needs no key. Chat text is sent to a backup only when the service before it failed.
 
 **Shared DeepL** — Add `RELAY_DEEPL_API_KEY` to the private relay's server environment. Friends configure its address and access token under **J → Settings → Network**. [Operator instructions](relay/README.md#общий-резервный-перевод-deepl)
 

@@ -3,6 +3,8 @@
 mod crypto;
 pub mod language;
 pub mod roles;
+pub mod task_client;
+pub mod tasks;
 pub mod translation;
 mod websocket;
 use crypto::{Identity, Verified, string};

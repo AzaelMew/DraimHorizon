@@ -1,4 +1,5 @@
 use claim_borders::{
+    clear_fog::ClearFog,
     menu::{
         self, Action, BaritoneMode, Control, ExperimentalSection, FarmSection, Helper,
         HelperCategory, Language, Menu, Tab, ViewModel,
@@ -397,6 +398,14 @@ fn helper_categories_keep_each_switch_with_the_choices_that_depend_on_it() {
             vec![Control::Helper(Helper::HumanLook)],
         ),
         (HelperCategory::Controls, vec![Control::ToggleReconnect]),
+        (
+            HelperCategory::View,
+            vec![Control::ClearFog(ClearFog::Lava)],
+        ),
+        (
+            HelperCategory::View,
+            vec![Control::ClearFog(ClearFog::Nether)],
+        ),
     ];
     for (category, controls) in groups {
         let (_, _, widgets) = pages.iter().find(|(c, _, _)| *c == category).unwrap();
@@ -1299,6 +1308,9 @@ fn every_boolean_in_qol_is_a_switch_with_a_localized_state() {
         Control::AutoToolsFromInventory,
         Control::ProtectGlowBerries,
         Control::ShowInvisibleEntities,
+        Control::ClearFog(ClearFog::Lava),
+        Control::ClearFog(ClearFog::Water),
+        Control::ClearFog(ClearFog::Nether),
         Control::ToggleShulkerPeek,
         Control::ToggleReconnect,
         Control::Helper(Helper::Totem),
@@ -1313,6 +1325,7 @@ fn every_boolean_in_qol_is_a_switch_with_a_localized_state() {
             auto_tools_from_inventory: on,
             protect_glow_berries: on,
             show_invisible_entities: on,
+            clear_fog: [on; 3],
             shulker_peek: on,
             auto_reconnect: on,
             helpers: [on; 6],
@@ -1352,7 +1365,22 @@ fn every_boolean_in_qol_is_a_switch_with_a_localized_state() {
 fn moved_settings_stay_actionable_in_both_directions() {
     let size = [800.0, 500.0];
     type Case = (Control, fn(bool) -> Action, fn(&mut ViewModel, bool));
-    let cases: [Case; 3] = [
+    let cases: [Case; 6] = [
+        (
+            Control::ClearFog(ClearFog::Lava),
+            |on| Action::SetClearFog(ClearFog::Lava, on),
+            |m, on| m.clear_fog[0] = on,
+        ),
+        (
+            Control::ClearFog(ClearFog::Water),
+            |on| Action::SetClearFog(ClearFog::Water, on),
+            |m, on| m.clear_fog[1] = on,
+        ),
+        (
+            Control::ClearFog(ClearFog::Nether),
+            |on| Action::SetClearFog(ClearFog::Nether, on),
+            |m, on| m.clear_fog[2] = on,
+        ),
         (
             Control::ProtectGlowBerries,
             Action::SetProtectGlowBerries,

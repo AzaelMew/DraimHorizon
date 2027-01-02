@@ -1,3 +1,7 @@
+- **Yandex as a translation backup.** If Google fails, chat is translated by your DeepL if you set it up, otherwise by Yandex. No key needed.
+- **Clear lava, water and Nether.** Inside lava you see as if it were air, and there is no fog under water or in the Nether. On by default; each has a switch in J → QOL → View. Blindness and Darkness still work.
+- **Team tags.** Chat shows each player's team as a badge before their name, without hovering.
+- **Clan tasks.** J → Tasks works with the meower Discord bot: run `/pair` in Discord, enter the code, then take tasks, submit progress, see your salary and pin a task to the HUD. J → Settings → General → "Clan tasks" hides the tab. Work counts only after staff approve it in Discord.
 - **`/pc` switches `/tc` off.** Turning nearby chat on while team chat is on now turns team chat off for you.
 - **`/pc` switches nearby chat.** Type `/pc` alone and your messages go to nearby players only; `/pc` again switches back. Works like `/tc`, and ends when you leave the server.
 - **`/tc` and `/pc` are translated.** With outgoing translation on, team and nearby messages are translated before sending, like `/msg` and `/r`.
@@ -13,7 +17,7 @@
 - **Freecam key.** Set it in J → KomiTools → Other → "Freecam key" (Sunrise). It is unbound by default.
 - **Discord role colours.** Chat tab → Style / position → "Discord role colours" draws the names of players linked on Discord in their role colour in public chat. Your own Important colours still win. Off by default; while it is on, the mod downloads the colour list from `roles.azael.moe` every 5 minutes on Horizon SMP.
 - **Pats work again.** Since 0.48.0 the other player got no arm movement and no "patted you" line. The player being patted needs this version. Typing bubbles only show between players who both have it.
-- **Horizon Nightly for 26.4.1.** The Horizon package is built for the Nightly `fbf1ec3` (29 December 2026). Update Horizon to that Nightly before installing it. The Sunrise package is still for the Dev build `ba1f24e` (26.3).
+- **Horizon Nightly for 26.4.1.** The Horizon package is built for the Nightly `0632bb9` (1 January 2027). Update Horizon to that Nightly before installing it. The Sunrise package is still for the Dev build `ba1f24e` (26.3).
 - **Trading removed.** The Trading tab, its settings, the trading workspace (B), the custom auction and market screens, price checks and the Trade button in Friends are gone. `/ah`, `/market` and `/trade` show the server's own screens.
 - **Sale notices stay.** The Trade tab in chat still collects listings, sales and trade requests, and your sales are still pinned as important messages.
 - **Moved settings.** "Hide server sidebar" is in J → Settings → Sidebar, "Hide routine command replies" in J → Settings → General.

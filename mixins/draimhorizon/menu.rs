@@ -239,6 +239,7 @@ pub struct ViewModel {
     pub pat_notify: bool,
     pub protect_glow_berries: bool,
     pub show_invisible_entities: bool,
+    pub clear_fog: [bool; 3],
     /// The helpers of the Helpers tab, by `Helper::index` (all off by default).
     pub helpers: [bool; 6],
     /// The auto-clicker presses the right button (the left one when false).
@@ -273,6 +274,7 @@ pub struct ViewModel {
     pub navigation_waypoints: Vec<WaypointRow>,
     pub auto_reconnect: bool,
     pub komitools: super::claim_borders_komitools::Snapshot,
+    pub tasks: super::claim_borders_task_text::Info,
     pub experiments_accepted: bool,
     pub language: Language,
     pub waypoints: Vec<WaypointRow>,
@@ -425,6 +427,7 @@ pub enum Action {
     SetPatNotify(bool),
     SetProtectGlowBerries(bool),
     SetShowInvisibleEntities(bool),
+    SetClearFog(super::claim_borders_clear_fog::ClearFog, bool),
     SetHelper(Helper, bool),
     /// The auto-clicker's button: true for the right one.
     SetAutoClickButton(bool),
@@ -495,6 +498,9 @@ pub enum Action {
     SetKomiSwitch(super::claim_borders_komitools::Switch, bool),
     StepKomiLevel(super::claim_borders_komitools::Level, i8),
     SetKomiBind(super::claim_borders_komitools::Bind, Option<String>),
+    SetTasks(bool),
+    SetTaskNotify(bool),
+    Task(claim_borders_relay_client::task_client::Command),
     SetDeepLKey(Option<String>),
     SetLanguage(Language),
     AddWaypoint {
@@ -642,6 +648,9 @@ impl std::fmt::Debug for Action {
             Self::SetProtectGlowBerries(on) => {
                 f.debug_tuple("SetProtectGlowBerries").field(on).finish()
             }
+            Self::SetClearFog(fog, on) => {
+                f.debug_tuple("SetClearFog").field(fog).field(on).finish()
+            }
             Self::SetShowInvisibleEntities(on) => {
                 f.debug_tuple("SetShowInvisibleEntities").field(on).finish()
             }
@@ -715,6 +724,9 @@ impl std::fmt::Debug for Action {
             Self::SetKomiBind(bind, key) => {
                 f.debug_tuple("SetKomiBind").field(bind).field(key).finish()
             }
+            Self::SetTasks(on) => f.debug_tuple("SetTasks").field(on).finish(),
+            Self::SetTaskNotify(on) => f.debug_tuple("SetTaskNotify").field(on).finish(),
+            Self::Task(command) => f.debug_tuple("Task").field(command).finish(),
             Self::SetExperimental(p) => f.debug_tuple("SetExperimental").field(p).finish(),
             Self::SetPriority(p) => f.debug_tuple("SetPriority").field(p).finish(),
             Self::SetChat(p) => f.debug_tuple("SetChat").field(p).finish(),
@@ -800,6 +812,7 @@ pub enum Tab {
     /// Schematics (Litematica-style), a tab of its own under Baritone.
     Schematics,
     KomiTools,
+    Tasks,
     Settings,
 }
 impl Tab {
@@ -814,6 +827,7 @@ impl Tab {
             Self::Baritone => "Baritone",
             Self::Schematics => language.text("Схемы", "Schematics"),
             Self::KomiTools => "KomiTools",
+            Self::Tasks => language.text("Задания", "Tasks"),
             Self::Settings => language.text("Настройки", "Settings"),
         }
     }
@@ -841,6 +855,10 @@ pub enum Field {
     PriorityName,
     PriorityColor,
     ClaimOwner,
+    TaskCode,
+    TaskAmount,
+    TaskTime,
+    TaskNote,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum PartyFilter {
@@ -927,22 +945,41 @@ impl KomiSection {
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TaskSection {
+    #[default]
+    List,
+    Salary,
+    Account,
+}
+impl TaskSection {
+    pub const ALL: [Self; 3] = [Self::List, Self::Salary, Self::Account];
+    pub fn label(self, language: Language) -> &'static str {
+        match self {
+            Self::List => language.text("Список", "List"),
+            Self::Salary => language.text("Зарплата", "Salary"),
+            Self::Account => language.text("Аккаунт", "Account"),
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HelperCategory {
     /// Staying alive: eating, the allowed foods, healing and the totem.
     #[default]
     Survival,
     /// Keeping the hands equipped: hotbar refill and tool choice.
     Gear,
+    View,
     /// The helpers that steer the bot and the mouse, and rejoining after a lost connection.
     /// Not the Experiments → Automation section (Farm and Drain), which is separate.
     Controls,
 }
 impl HelperCategory {
-    pub const ALL: [HelperCategory; 3] = [Self::Survival, Self::Gear, Self::Controls];
+    pub const ALL: [HelperCategory; 4] = [Self::Survival, Self::Gear, Self::View, Self::Controls];
     pub fn label(self, language: Language) -> &'static str {
         match self {
             Self::Survival => language.text("Выживание", "Survival"),
             Self::Gear => language.text("Снаряжение", "Gear"),
+            Self::View => language.text("Обзор", "View"),
             Self::Controls => language.text("Управление", "Controls"),
         }
     }
@@ -1193,6 +1230,7 @@ pub enum Control {
     PatNotify,
     ProtectGlowBerries,
     ShowInvisibleEntities,
+    ClearFog(super::claim_borders_clear_fog::ClearFog),
     /// Cycles what Drain builds: a fill, lines or a grid.
     DrainPattern,
     /// Cycles the distance between the lines of a pattern.
@@ -1261,6 +1299,21 @@ pub enum Control {
     KomiSwitch(super::claim_borders_komitools::Switch),
     KomiLevel(super::claim_borders_komitools::Level, i8),
     KomiBind(super::claim_borders_komitools::Bind),
+    TasksEnable,
+    TaskNotify,
+    TaskSection(TaskSection),
+    TaskPage(usize),
+    TaskRow(usize),
+    TaskBack,
+    TaskForm,
+    TaskAddUnit,
+    TaskSend,
+    TaskAccept,
+    TaskRelease,
+    TaskPin,
+    TaskLink,
+    TaskUnlink,
+    TaskRefresh,
     SaveDeepLKey,
     RemoveDeepLKey,
     Language,
@@ -1448,6 +1501,15 @@ pub struct Menu {
     pub auto_eat_food_picker: bool,
     pub auto_eat_food_page: usize,
     deepl_key: String,
+    pub task_section: TaskSection,
+    pub task_open: Option<String>,
+    pub task_form: bool,
+    pub task_page: usize,
+    task_draft: Option<String>,
+    task_code: String,
+    pub task_amount: String,
+    pub task_time: String,
+    pub task_note: String,
     pub language: Language,
     pub tab: Tab,
     pub navigation_menu: bool,
@@ -1536,6 +1598,15 @@ impl Default for Menu {
             auto_eat_food_picker: false,
             auto_eat_food_page: 0,
             deepl_key: String::new(),
+            task_section: TaskSection::default(),
+            task_open: None,
+            task_form: false,
+            task_page: 0,
+            task_draft: None,
+            task_code: String::new(),
+            task_amount: String::new(),
+            task_time: String::new(),
+            task_note: String::new(),
             language: Language::default(),
             tab: Tab::Waypoints,
             navigation_menu: false,
@@ -1684,6 +1755,7 @@ impl Menu {
             Tab::Baritone => "baritone",
             Tab::Schematics => "schematics",
             Tab::KomiTools => "komitools",
+            Tab::Tasks => "tasks",
             Tab::Settings => "settings",
         };
         let exp = match self.experimental_section {
@@ -1693,6 +1765,7 @@ impl Menu {
         let hc = match self.helper_category {
             HelperCategory::Survival => "survival",
             HelperCategory::Gear => "gear",
+            HelperCategory::View => "view",
             HelperCategory::Controls => "controls",
         };
         let bs = match self.baritone_section {
@@ -1742,6 +1815,7 @@ impl Menu {
                         "baritone" => Tab::Experimental,
                         "schematics" => Tab::Schematics,
                         "komitools" => Tab::KomiTools,
+                        "tasks" => Tab::Tasks,
                         "settings" => Tab::Settings,
                         _ => self.tab,
                     };
@@ -1770,6 +1844,7 @@ impl Menu {
                     self.helper_category = match value {
                         "survival" => HelperCategory::Survival,
                         "gear" => HelperCategory::Gear,
+                        "view" => HelperCategory::View,
                         "controls" => HelperCategory::Controls,
                         _ => self.helper_category,
                     }
@@ -2129,6 +2204,7 @@ impl Menu {
             self.tab = Tab::Waypoints;
             self.keys_for_baritone_tab = false;
         }
+        self.reconcile_tasks(previous, next);
         self.baritone_mine_cache.clone_from(&next.baritone.mine);
         self.baritone_files_cache.clone_from(&next.schematic_files);
         self.selected = self.selected.and_then(|index| match self.tab {
@@ -2152,6 +2228,7 @@ impl Menu {
             | Tab::Baritone
             | Tab::Schematics
             | Tab::KomiTools
+            | Tab::Tasks
             | Tab::Settings => None,
         });
         if self.tab == Tab::Party
@@ -2244,6 +2321,7 @@ impl Menu {
             | Tab::Baritone
             | Tab::Schematics
             | Tab::KomiTools
+            | Tab::Tasks
             | Tab::Settings => 0,
         }
     }
@@ -2269,7 +2347,8 @@ impl Menu {
         let panel_w = (width - 16.0).clamp(220.0, 720.0);
         let panel_h = (height - 16.0).clamp(200.0, 400.0);
         let sidebar = rail_width(panel_w, panel_h);
-        let nav_step = ((panel_h - 104.0) / 8.0).min(28.0);
+        let destinations = if model.tasks.enabled { 9.0 } else { 8.0 };
+        let nav_step = ((panel_h - 104.0) / destinations).min(28.0);
         let x = (width - panel_w) * 0.5;
         let y = (height - panel_h) * 0.5;
         let mut widgets = self.legacy_layout(model, panel_w - sidebar, panel_h);
@@ -2304,7 +2383,8 @@ impl Menu {
                     Tab::Baritone => 6,
                     Tab::Schematics => 6,
                     Tab::KomiTools => 7,
-                    Tab::Settings => 8,
+                    Tab::Tasks => 8,
+                    Tab::Settings => 9,
                 };
                 widget.rect = [
                     x + 6.0,
@@ -3366,8 +3446,10 @@ impl Menu {
                 Control::Tab(Tab::KomiTools),
                 Tab::KomiTools.label(self.language),
             ),
+            (Control::Tab(Tab::Tasks), Tab::Tasks.label(self.language)),
         ]
         .into_iter()
+        .filter(|(control, _)| model.tasks.enabled || *control != Control::Tab(Tab::Tasks))
         .enumerate()
         {
             out.push(widget(
@@ -3397,6 +3479,9 @@ impl Menu {
         }
         if self.tab == Tab::KomiTools {
             return self.komitools_layout(model, x, w, height, out);
+        }
+        if self.tab == Tab::Tasks {
+            return self.tasks_layout(model, x, w, height, out);
         }
         if self.tab == Tab::Experimental {
             return self.experimental_layout(model, x, w, height, out);
@@ -3770,6 +3855,20 @@ impl Menu {
                         self.language.text(
                             "Ответы на /claims и /trust, которые мод отправил сам",
                             "Replies to the /claims and /trust the mod sends itself",
+                        ),
+                    ),
+                    (
+                        localized!(
+                            self.language,
+                            "Задания клана: {}",
+                            "Clan tasks: {}",
+                            self.on(model.tasks.enabled)
+                        ),
+                        Control::TasksEnable,
+                        model.tasks.enabled,
+                        self.language.text(
+                            "Вкладка «Задания»; без привязки к Discord ничего не запрашивает",
+                            "The Tasks tab; nothing is requested until you link Discord",
                         ),
                     ),
                 ];
@@ -4384,8 +4483,8 @@ impl Menu {
                 widget(
                     [x, 80.0, w, 18.0],
                     language.text(
-                        "DeepL используется при сбое Google",
-                        "DeepL is used when Google fails",
+                        "При сбое Google: DeepL, затем Яндекс",
+                        "If Google fails: DeepL, then Yandex",
                     ),
                     None,
                     false,
@@ -6060,6 +6159,36 @@ impl Menu {
             parent: Some(parent),
         };
         let helper = |helper: Helper| model.helpers[helper.index()];
+        let fog = |fog: super::claim_borders_clear_fog::ClearFog| {
+            use super::claim_borders_clear_fog::ClearFog;
+            let on = model.clear_fog[fog as usize];
+            let (name, hint) = match fog {
+                ClearFog::Lava => (
+                    language.text("Прозрачная лава", "Clear lava"),
+                    language.text(
+                        "В лаве видно как в воздухе; слепота и тьма действуют",
+                        "Inside lava you see as in air; Blindness still works",
+                    ),
+                ),
+                ClearFog::Water => (
+                    language.text("Прозрачная вода", "Clear water"),
+                    language.text("Без тумана под водой", "No fog under water"),
+                ),
+                ClearFog::Nether => (
+                    language.text("Без тумана в Незере", "Clear Nether"),
+                    language.text(
+                        "Видно до края прорисовки",
+                        "See as far as your render distance",
+                    ),
+                ),
+            };
+            vec![toggle(
+                format!("{name}: {}", state(on)),
+                Control::ClearFog(fog),
+                on,
+                hint,
+            )]
+        };
         match self.helper_category {
             HelperCategory::Survival => vec![
                 vec![
@@ -6233,6 +6362,9 @@ impl Menu {
                     ),
                 )],
             ],
+            HelperCategory::View => super::claim_borders_clear_fog::ClearFog::ALL
+                .map(fog)
+                .to_vec(),
             HelperCategory::Controls => {
                 let mut blocks = self.control_rows(model);
                 blocks.push(vec![toggle(
@@ -6375,7 +6507,8 @@ impl Menu {
         if self.auto_eat_food_picker {
             return self.auto_eat_food_layout(model, x, w, height, out);
         }
-        let tab_width = (w - 8.0) / 3.0;
+        let count = HelperCategory::ALL.len() as f32;
+        let tab_width = (w - 4.0 * (count - 1.0)) / count;
         for (index, category) in HelperCategory::ALL.into_iter().enumerate() {
             out.push(widget(
                 [x + index as f32 * (tab_width + 4.0), 56.0, tab_width, 20.0],
@@ -6404,6 +6537,498 @@ impl Menu {
             ));
         }
         self.helper_rows_layout(model, x, w, height, out)
+    }
+    fn tasks_layout(
+        &self,
+        model: &ViewModel,
+        x: f32,
+        w: f32,
+        height: f32,
+        mut out: Vec<Widget>,
+    ) -> Vec<Widget> {
+        use super::claim_borders_task_text as text;
+        let l = self.language;
+        let info = &model.tasks;
+        let view = &info.view;
+        let foot = height - 46.0;
+        let columns = (w / 6.2) as usize;
+        let line = |y: f32, text: &str| widget([x, y, w, 12.0], text, None, false);
+        let status = if self.notice.is_empty() {
+            text::status(l, info)
+        } else {
+            self.notice.clone()
+        };
+        out.push(widget(
+            [x, height - 19.0, w - 100.0, 14.0],
+            status,
+            None,
+            false,
+        ));
+        if !info.online || !view.linked {
+            let help = if info.online {
+                l.text(
+                    "Выполните /pair в Discord и введите здесь код. Он действует 5 минут.",
+                    "Run /pair in Discord and enter the code here. It works for 5 minutes.",
+                )
+            } else {
+                l.text(
+                    "Задания клана доступны на Horizon SMP. Зайдите на сервер.",
+                    "Clan tasks work on Horizon SMP. Join the server first.",
+                )
+            };
+            let mut y = 58.0;
+            for part in text::wrap(help, columns) {
+                out.push(line(y, &part));
+                y += 12.0;
+            }
+            if info.online {
+                out.push(widget(
+                    [x, y + 6.0, w, 20.0],
+                    localized!(l, "Код: {}", "Code: {}", self.task_code),
+                    Some(Control::Field(Field::TaskCode)),
+                    self.focus == Some(Field::TaskCode),
+                ));
+                if !view.linking {
+                    out.push(widget(
+                        [x, y + 30.0, w, 20.0],
+                        l.text("Привязать", "Link"),
+                        Some(Control::TaskLink),
+                        false,
+                    ));
+                }
+            }
+            return out;
+        }
+        if let Some(task) = self.task_open.as_deref().and_then(|id| view.task(id)) {
+            return if self.task_form && task.submittable() {
+                self.task_form_layout(task, x, w, foot, out)
+            } else {
+                self.task_detail_layout(info, task, x, w, foot, out)
+            };
+        }
+        let tab = w / TaskSection::ALL.len() as f32;
+        for (index, section) in TaskSection::ALL.into_iter().enumerate() {
+            out.push(widget(
+                [x + index as f32 * tab, 56.0, tab - 3.0, 20.0],
+                section.label(l),
+                Some(Control::TaskSection(section)),
+                self.task_section == section,
+            ));
+        }
+        let body = 82.0;
+        match self.task_section {
+            TaskSection::List => {
+                if view.tasks.is_empty() && view.loaded {
+                    out.push(line(body, l.text("Заданий нет", "No tasks")));
+                }
+                let per = (((foot - body) / 22.0).floor() as usize).max(1);
+                let pages = view.tasks.len().div_ceil(per).max(1);
+                let page = self.task_page.min(pages - 1);
+                for (slot, (index, task)) in view
+                    .tasks
+                    .iter()
+                    .enumerate()
+                    .skip(page * per)
+                    .take(per)
+                    .enumerate()
+                {
+                    let mut row = widget(
+                        [x, body + slot as f32 * 22.0, w, 20.0],
+                        text::row(l, info, task),
+                        Some(Control::TaskRow(index)),
+                        view.pinned.as_deref() == Some(task.id.as_str()),
+                    );
+                    row.muted = !task.live();
+                    out.push(row);
+                }
+                self.task_pager(x, w, foot, page, pages, &mut out);
+            }
+            TaskSection::Salary => {
+                let lines: Vec<_> = text::salary(l, info.now, view.salary.as_ref())
+                    .iter()
+                    .flat_map(|part| text::wrap(part, columns))
+                    .collect();
+                let per = (((foot - body) / 12.0).floor() as usize).max(1);
+                let pages = lines.len().div_ceil(per).max(1);
+                let page = self.task_page.min(pages - 1);
+                for (slot, part) in lines.iter().skip(page * per).take(per).enumerate() {
+                    out.push(line(body + slot as f32 * 12.0, part));
+                }
+                self.task_pager(x, w, foot, page, pages, &mut out);
+            }
+            TaskSection::Account => {
+                out.push(line(
+                    body,
+                    &localized!(l, "Привязан: {}", "Linked as {}", view.player),
+                ));
+                for (row, label, control, on) in [
+                    (
+                        0,
+                        localized!(
+                            l,
+                            "Сообщать о новых заданиях: {}",
+                            "Announce new tasks: {}",
+                            self.on(info.notify)
+                        ),
+                        Control::TaskNotify,
+                        info.notify,
+                    ),
+                    (
+                        1,
+                        l.text("Обновить", "Refresh").to_owned(),
+                        Control::TaskRefresh,
+                        false,
+                    ),
+                    (
+                        2,
+                        l.text("Отвязать это устройство", "Unlink this device")
+                            .to_owned(),
+                        Control::TaskUnlink,
+                        false,
+                    ),
+                ] {
+                    out.push(widget(
+                        [x, body + 16.0 + row as f32 * 22.0, w, 20.0],
+                        label,
+                        Some(control),
+                        on,
+                    ));
+                }
+            }
+        }
+        out
+    }
+    fn task_pager(&self, x: f32, w: f32, y: f32, page: usize, pages: usize, out: &mut Vec<Widget>) {
+        if pages < 2 {
+            return;
+        }
+        for (column, target, text) in [
+            (
+                0.0,
+                page.saturating_sub(1),
+                localized!(
+                    self.language,
+                    "Назад · {} / {}",
+                    "Back · {} / {}",
+                    page + 1,
+                    pages
+                ),
+            ),
+            (
+                1.0,
+                (page + 1).min(pages - 1),
+                self.language.text("Далее", "Next").into(),
+            ),
+        ] {
+            out.push(widget(
+                [x + column * (w + 4.0) * 0.5, y, (w - 4.0) * 0.5, 20.0],
+                text,
+                Some(Control::TaskPage(target)),
+                false,
+            ));
+        }
+    }
+    fn task_detail_layout(
+        &self,
+        info: &super::claim_borders_task_text::Info,
+        task: &claim_borders_relay_client::tasks::Task,
+        x: f32,
+        w: f32,
+        foot: f32,
+        mut out: Vec<Widget>,
+    ) -> Vec<Widget> {
+        use super::claim_borders_task_text as text;
+        let l = self.language;
+        let lines = text::details(l, info, task, (w / 6.2) as usize);
+        let actions = foot - 24.0;
+        let per = (((actions - 56.0) / 12.0).floor() as usize).max(1);
+        let pages = lines.len().div_ceil(per).max(1);
+        let page = self.task_page.min(pages - 1);
+        for (slot, part) in lines.iter().skip(page * per).take(per).enumerate() {
+            out.push(widget(
+                [x, 56.0 + slot as f32 * 12.0, w, 12.0],
+                part.as_str(),
+                None,
+                false,
+            ));
+        }
+        let mut buttons = Vec::new();
+        if !info.view.sending.contains(&task.id) {
+            if task.acceptable() {
+                buttons.push((l.text("Принять", "Accept"), Control::TaskAccept, false));
+            }
+            if task.submittable() {
+                buttons.push((l.text("Сдать", "Submit"), Control::TaskForm, false));
+            }
+            if task.releasable() {
+                buttons.push((l.text("Отказаться", "Release"), Control::TaskRelease, false));
+            }
+        }
+        if task.working() {
+            let pinned = info.view.pinned.as_deref() == Some(task.id.as_str());
+            buttons.push((
+                if pinned {
+                    l.text("Открепить", "Unpin")
+                } else {
+                    l.text("Закрепить", "Pin")
+                },
+                Control::TaskPin,
+                pinned,
+            ));
+        }
+        let step = w / buttons.len().max(1) as f32;
+        for (index, (label, control, on)) in buttons.into_iter().enumerate() {
+            out.push(widget(
+                [x + index as f32 * step, actions, step - 3.0, 20.0],
+                label,
+                Some(control),
+                on,
+            ));
+        }
+        out.push(widget(
+            [x, foot, w * 0.5 - 2.0, 20.0],
+            l.text("К списку", "To the list"),
+            Some(Control::TaskBack),
+            false,
+        ));
+        if pages > 1 {
+            let half = w * 0.25;
+            for (column, label, target) in [
+                (2.0, "<", page.saturating_sub(1)),
+                (3.0, ">", (page + 1).min(pages - 1)),
+            ] {
+                out.push(widget(
+                    [x + column * half + 2.0, foot, half - 4.0, 20.0],
+                    label,
+                    Some(Control::TaskPage(target)),
+                    false,
+                ));
+            }
+        }
+        out
+    }
+    fn task_form_layout(
+        &self,
+        task: &claim_borders_relay_client::tasks::Task,
+        x: f32,
+        w: f32,
+        foot: f32,
+        mut out: Vec<Widget>,
+    ) -> Vec<Widget> {
+        use super::claim_borders_task_text as text;
+        use claim_borders_relay_client::tasks::Unit;
+        let l = self.language;
+        out.push(widget(
+            [x, 56.0, w, 12.0],
+            text::title(l, task),
+            None,
+            false,
+        ));
+        let extra = text::add_unit(l, task);
+        let amount_w = if extra.is_some() { w * 0.62 } else { w };
+        let mut fields = vec![(
+            if task.progress.unit == Unit::Second {
+                localized!(l, "Минуты: {}", "Minutes: {}", self.task_amount)
+            } else {
+                localized!(l, "Сделано сейчас: {}", "Done now: {}", self.task_amount)
+            },
+            Field::TaskAmount,
+            amount_w,
+        )];
+        if task.requires_worked_seconds {
+            fields.push((
+                localized!(l, "Минуты работы: {}", "Minutes worked: {}", self.task_time),
+                Field::TaskTime,
+                w,
+            ));
+        }
+        fields.push((
+            localized!(l, "Заметка: {}", "Note: {}", self.task_note),
+            Field::TaskNote,
+            w,
+        ));
+        let mut y = 70.0;
+        for (label, field, width) in fields {
+            out.push(widget(
+                [x, y, width, 20.0],
+                label,
+                Some(Control::Field(field)),
+                self.focus == Some(field),
+            ));
+            y += 23.0;
+        }
+        if let Some(label) = extra {
+            out.push(widget(
+                [x + amount_w + 3.0, 70.0, w - amount_w - 3.0, 20.0],
+                label,
+                Some(Control::TaskAddUnit),
+                false,
+            ));
+        }
+        out.push(widget(
+            [x, y, w, 12.0],
+            text::form_hint(l, task, &self.task_amount),
+            None,
+            false,
+        ));
+        for (column, label, control) in [
+            (0.0, l.text("Назад", "Back"), Control::TaskBack),
+            (
+                1.0,
+                l.text("Отправить на проверку", "Send for review"),
+                Control::TaskSend,
+            ),
+        ] {
+            out.push(widget(
+                [x + column * (w + 4.0) * 0.5, foot, (w - 4.0) * 0.5, 20.0],
+                label,
+                Some(control),
+                false,
+            ));
+        }
+        out
+    }
+    fn activate_task(&mut self, model: &ViewModel, control: Control) -> Option<Action> {
+        use claim_borders_relay_client::task_client::Command;
+        let view = &model.tasks.view;
+        let open = self.task_open.clone();
+        self.focus = None;
+        match control {
+            Control::TasksEnable => return Some(Action::SetTasks(!model.tasks.enabled)),
+            Control::TaskNotify => return Some(Action::SetTaskNotify(!model.tasks.notify)),
+            Control::TaskSection(section) => {
+                self.task_section = section;
+                self.task_page = 0;
+            }
+            Control::TaskPage(page) => self.task_page = page,
+            Control::TaskRow(index) => {
+                let id = view.tasks.get(index)?.id.clone();
+                if self.task_draft.as_deref() != Some(id.as_str()) {
+                    self.clear_task_draft();
+                }
+                self.task_open = Some(id);
+                self.task_form = false;
+                self.task_page = 0;
+            }
+            Control::TaskBack => {
+                if !std::mem::take(&mut self.task_form) {
+                    self.task_open = None;
+                }
+                self.task_page = 0;
+            }
+            Control::TaskForm => {
+                self.task_draft = open;
+                self.task_form = true;
+                self.focus = Some(Field::TaskAmount);
+                self.caret = usize::MAX;
+                self.anchor = None;
+            }
+            Control::TaskAddUnit => {
+                let (_, per) = view.task(&open?)?.display.as_ref()?;
+                let amount = super::claim_borders_task_text::parse_amount(&self.task_amount)
+                    .unwrap_or(0)
+                    .saturating_add(*per);
+                if amount <= claim_borders_relay_client::tasks::AMOUNT_LIMIT {
+                    self.task_amount = amount.to_string();
+                }
+            }
+            Control::TaskSend => {
+                let task = view.task(&open?)?;
+                match super::claim_borders_task_text::submission(
+                    self.language,
+                    task,
+                    &self.task_amount,
+                    &self.task_time,
+                    &self.task_note,
+                ) {
+                    Ok(command) => {
+                        self.task_form = false;
+                        return Some(Action::Task(command));
+                    }
+                    Err(error) => self.notice = error,
+                }
+            }
+            Control::TaskLink => {
+                let code = std::mem::take(&mut self.task_code);
+                if code.is_empty() {
+                    self.notice = self
+                        .language
+                        .text("Введите код из Discord", "Enter the code from Discord")
+                        .into();
+                    return None;
+                }
+                return Some(Action::Task(Command::Link(code)));
+            }
+            Control::TaskUnlink => return Some(Action::Task(Command::Unlink)),
+            Control::TaskRefresh => return Some(Action::Task(Command::Refresh)),
+            Control::TaskAccept => return Some(Action::Task(Command::Accept(open?))),
+            Control::TaskRelease => return Some(Action::Task(Command::Release(open?))),
+            Control::TaskPin => {
+                let pinned = view.pinned == open;
+                return Some(Action::Task(Command::Pin(open.filter(|_| !pinned))));
+            }
+            _ => {}
+        }
+        None
+    }
+    pub fn turn_task_page(&mut self, model: &ViewModel, size: [f32; 2], forward: bool) -> bool {
+        if self.tab != Tab::Tasks || self.experiments_prompt {
+            return false;
+        }
+        let pages: Vec<_> = self
+            .layout(model, size[0], size[1])
+            .iter()
+            .filter_map(|w| match w.control {
+                Some(Control::TaskPage(page)) => Some(page),
+                _ => None,
+            })
+            .collect();
+        if let [back, next] = pages[..] {
+            self.task_page = if forward { next } else { back };
+        }
+        true
+    }
+    fn next_task_field(&mut self, model: &ViewModel, size: [f32; 2], forward: bool) {
+        let fields: Vec<_> = self
+            .layout(model, size[0], size[1])
+            .iter()
+            .filter_map(|w| match w.control {
+                Some(Control::Field(field)) => Some(field),
+                _ => None,
+            })
+            .collect();
+        let step = if forward { 1 } else { fields.len().max(1) - 1 };
+        self.focus = match fields.iter().position(|f| self.focus == Some(*f)) {
+            Some(index) => Some(fields[(index + step) % fields.len()]),
+            None => fields.first().copied(),
+        };
+        self.caret = usize::MAX;
+        self.anchor = None;
+    }
+    fn clear_task_draft(&mut self) {
+        self.task_draft = None;
+        self.task_amount.clear();
+        self.task_time.clear();
+        self.task_note.clear();
+    }
+    fn reconcile_tasks(&mut self, previous: &ViewModel, next: &ViewModel) {
+        let (old, new) = (&previous.tasks.view, &next.tasks.view);
+        if !next.tasks.enabled && self.tab == Tab::Tasks {
+            self.tab = Tab::Waypoints;
+        }
+        if new.submitted != old.submitted {
+            self.clear_task_draft();
+        }
+        if self
+            .task_open
+            .as_deref()
+            .is_some_and(|id| new.task(id).is_none())
+        {
+            self.task_open = None;
+            self.task_form = false;
+            self.task_page = 0;
+            self.clear_task_draft();
+        }
     }
     fn komi_blocks(&self, model: &ViewModel) -> Vec<Vec<HelperRow>> {
         use super::claim_borders_komitools::{Bind, Level, Switch};
@@ -7411,6 +8036,9 @@ impl Menu {
             Control::HideClaimInfo => Some(Action::SetHideClaimInfo(!model.hide_claim_info)),
             Control::PatPolicy => Some(Action::SetPatPolicy(model.pat_policy.next())),
             Control::PatNotify => Some(Action::SetPatNotify(!model.pat_notify)),
+            Control::ClearFog(fog) => {
+                Some(Action::SetClearFog(fog, !model.clear_fog[fog as usize]))
+            }
             Control::ProtectGlowBerries => {
                 Some(Action::SetProtectGlowBerries(!model.protect_glow_berries))
             }
@@ -7639,6 +8267,21 @@ impl Menu {
                 self.komi_bind = (capturing != Some(bind)).then_some(bind);
                 None
             }
+            Control::TasksEnable
+            | Control::TaskNotify
+            | Control::TaskSection(_)
+            | Control::TaskPage(_)
+            | Control::TaskRow(_)
+            | Control::TaskBack
+            | Control::TaskForm
+            | Control::TaskAddUnit
+            | Control::TaskSend
+            | Control::TaskAccept
+            | Control::TaskRelease
+            | Control::TaskPin
+            | Control::TaskLink
+            | Control::TaskUnlink
+            | Control::TaskRefresh => self.activate_task(model, control),
             Control::HelperPage(page) => {
                 self.helper_page = page;
                 self.focus = None;
@@ -8165,6 +8808,10 @@ impl Menu {
             Control::Tab(t) => {
                 self.navigation_menu = false;
                 self.deepl_key.clear();
+                self.task_code.clear();
+                self.task_open = None;
+                self.task_form = false;
+                self.task_page = 0;
                 self.tab = t;
                 self.helper_page = 0;
                 self.auto_eat_food_picker = false;
@@ -8395,8 +9042,13 @@ impl Menu {
     ) -> bool {
         if modifiers == 0
             && matches!(key, PAGE_UP_KEY | PAGE_DOWN_KEY)
-            && self.helper_page_key(model, size, key == PAGE_DOWN_KEY)
+            && (self.helper_page_key(model, size, key == PAGE_DOWN_KEY)
+                || self.turn_task_page(model, size, key == PAGE_DOWN_KEY))
         {
+            return true;
+        }
+        if key == "key.keyboard.tab" && self.tab == Tab::Tasks && !self.experiments_prompt {
+            self.next_task_field(model, size, modifiers & 1 == 0);
             return true;
         }
         self.key(key, modifiers)
@@ -8517,6 +9169,10 @@ impl Menu {
             }
             Field::BaritoneBlock => &mut self.baritone_block,
             Field::ClaimOwner => &mut self.claim_owner,
+            Field::TaskCode => &mut self.task_code,
+            Field::TaskAmount => &mut self.task_amount,
+            Field::TaskTime => &mut self.task_time,
+            Field::TaskNote => &mut self.task_note,
             Field::PriorityName => &mut self.priority_name,
             Field::PriorityColor => &mut self.priority_color,
             Field::Name => &mut self.name,
@@ -8541,6 +9197,10 @@ impl Menu {
             Some(Field::NavigationZ) => &self.navigation_z,
             Some(Field::BaritoneBlock) => &self.baritone_block,
             Some(Field::ClaimOwner) => &self.claim_owner,
+            Some(Field::TaskCode) => &self.task_code,
+            Some(Field::TaskAmount) => &self.task_amount,
+            Some(Field::TaskTime) => &self.task_time,
+            Some(Field::TaskNote) => &self.task_note,
             Some(Field::PriorityName) => &self.priority_name,
             Some(Field::PriorityColor) => &self.priority_color,
             Some(Field::Name) => &self.name,
@@ -8630,6 +9290,10 @@ impl Menu {
             Field::RelayUrl => 2048,
             Field::RelayToken => 1024,
             Field::DeepLKey => DEEPL_KEY_LIMIT,
+            Field::TaskCode => 64,
+            Field::TaskAmount => 9,
+            Field::TaskTime => 7,
+            Field::TaskNote => claim_borders_relay_client::tasks::NOTE_LIMIT,
         };
         if (matches!(
             field,
@@ -8638,7 +9302,9 @@ impl Menu {
             || (field == Field::PriorityName && !(c.is_ascii_alphanumeric() || c == '_'))
             || (field == Field::PriorityColor && !(c.is_ascii_hexdigit() || c == '#'))
             || (field == Field::PeerCode && !c.is_ascii_hexdigit())
-            || (field == Field::DeepLKey && !c.is_ascii_graphic())
+            || (matches!(field, Field::DeepLKey | Field::TaskCode) && !c.is_ascii_graphic())
+            || (matches!(field, Field::TaskAmount | Field::TaskTime)
+                && !(c.is_ascii_digit() || c == ':'))
             || (field == Field::BaritoneBlock
                 && !(c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | ' ')))
             || (field == Field::SchematicOrigin
@@ -8687,6 +9353,15 @@ impl Menu {
                 self.navigation_menu = false;
                 return true;
             }
+            if self.tab == Tab::Tasks && self.task_open.is_some() {
+                if !std::mem::take(&mut self.task_form) {
+                    self.task_open = None;
+                }
+                self.task_page = 0;
+                self.focus = None;
+                return true;
+            }
+            self.task_code.clear();
             self.access_token.clear();
             self.deepl_key.clear();
             if self.relay_setup {
@@ -8833,6 +9508,276 @@ impl Menu {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_tasks_tab_is_offered_only_when_switched_on() {
+        let mut model = ViewModel::default();
+        let has = |model: &ViewModel, size: [f32; 2]| {
+            let menu = Menu {
+                navigation_menu: true,
+                ..Menu::default()
+            };
+            menu.layout(model, size[0], size[1])
+                .iter()
+                .any(|w| w.control == Some(Control::Tab(Tab::Tasks)))
+        };
+        assert!(!has(&model, [640.0, 416.0]) && !has(&model, [240.0, 216.0]));
+        let mut settings = Menu {
+            tab: Tab::Settings,
+            ..Menu::default()
+        };
+        let row = reveal_control(&mut settings, &model, [240.0, 216.0], Control::TasksEnable);
+        assert_eq!(row.text, "Задания клана: выкл.");
+        assert_eq!(
+            settings.activate(&model, 200.0, Control::TasksEnable),
+            Some(Action::SetTasks(true))
+        );
+        model.tasks.enabled = true;
+        assert!(has(&model, [640.0, 416.0]) && has(&model, [240.0, 216.0]));
+        for height in [RAIL_MIN_HEIGHT + 16.0, 416.0] {
+            let rows = Menu::default().layout(&model, 640.0, height);
+            let tabs: Vec<_> = rows
+                .iter()
+                .filter(|w| matches!(w.control, Some(Control::Tab(_))))
+                .collect();
+            assert_eq!(tabs.len(), 10);
+            for (i, a) in tabs.iter().enumerate() {
+                assert!(a.rect[3] >= 18.0);
+                for b in &tabs[i + 1..] {
+                    assert!(
+                        a.rect[1] + a.rect[3] <= b.rect[1] || b.rect[1] + b.rect[3] <= a.rect[1]
+                    );
+                }
+            }
+        }
+        let mut menu = Menu {
+            tab: Tab::Tasks,
+            ..Menu::default()
+        };
+        menu.reconcile(&model, &model, 200.0);
+        assert_eq!(menu.tab, Tab::Tasks);
+        menu.reconcile(&model, &ViewModel::default(), 200.0);
+        assert_eq!(menu.tab, Tab::Waypoints);
+    }
+    #[test]
+    fn every_tasks_page_fits_without_overlaps_in_both_languages() {
+        use crate::task_text::sample;
+        let mut timed = sample::task("7");
+        timed.requires_worked_seconds = true;
+        timed.my_state = claim_borders_relay_client::tasks::MyState::Accepted;
+        timed.progress.mine = 0;
+        timed.progress.my_pending = 0;
+        let many: Vec<_> = (0..30).map(|i| sample::task(&i.to_string())).collect();
+        let linked = sample::info(many.into_iter().chain([timed]).collect());
+        let unlinked = super::super::claim_borders_task_text::Info {
+            view: Default::default(),
+            ..linked.clone()
+        };
+        let offline = super::super::claim_borders_task_text::Info {
+            online: false,
+            ..unlinked.clone()
+        };
+        let open = |id: &str, form| Menu {
+            task_open: Some(id.into()),
+            task_form: form,
+            ..Menu::default()
+        };
+        let section = |task_section| Menu {
+            task_section,
+            ..Menu::default()
+        };
+        let pages = [
+            (&offline, Menu::default()),
+            (&unlinked, Menu::default()),
+            (&linked, section(TaskSection::List)),
+            (&linked, section(TaskSection::Salary)),
+            (&linked, section(TaskSection::Account)),
+            (&linked, open("0", false)),
+            (&linked, open("30", false)),
+            (&linked, open("0", true)),
+            (&linked, open("30", true)),
+        ];
+        let cyrillic = |t: &str| t.chars().any(|c| ('\u{400}'..='\u{4ff}').contains(&c));
+        for language in [Language::Russian, Language::English] {
+            for (tasks, menu) in &pages {
+                let model = ViewModel {
+                    language,
+                    tasks: (*tasks).clone(),
+                    ..ViewModel::default()
+                };
+                let menu = Menu {
+                    tab: Tab::Tasks,
+                    language,
+                    ..menu.clone()
+                };
+                for [width, height] in [
+                    [240.0, 216.0],
+                    [320.0, 240.0],
+                    [640.0, 360.0],
+                    [1280.0, 720.0],
+                ] {
+                    let widgets = menu.layout(&model, width, height);
+                    for (i, a) in widgets.iter().enumerate() {
+                        assert!(
+                            a.rect[0] >= 0.0
+                                && a.rect[2] > 0.0
+                                && a.rect[0] + a.rect[2] <= width
+                                && a.rect[1] + a.rect[3] <= height,
+                            "{width}x{height}: {a:?}"
+                        );
+                        assert!(language == Language::Russian || !cyrillic(&a.text), "{a:?}");
+                        for b in &widgets[i + 1..] {
+                            assert!(
+                                a.rect[0] + a.rect[2] <= b.rect[0] + 0.01
+                                    || b.rect[0] + b.rect[2] <= a.rect[0] + 0.01
+                                    || a.rect[1] + a.rect[3] <= b.rect[1] + 0.01
+                                    || b.rect[1] + b.rect[3] <= a.rect[1] + 0.01,
+                                "{width}x{height}: {a:?} overlaps {b:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn a_task_is_opened_submitted_once_and_the_draft_survives_a_refusal() {
+        use crate::task_text::sample;
+        use claim_borders_relay_client::{task_client::Command, tasks::View};
+        let mut model = ViewModel {
+            language: Language::English,
+            tasks: sample::info(vec![sample::task("42"), sample::task("43")]),
+            ..ViewModel::default()
+        };
+        let mut menu = Menu {
+            tab: Tab::Tasks,
+            language: Language::English,
+            ..Menu::default()
+        };
+        assert_eq!(menu.activate(&model, 200.0, Control::TaskRow(0)), None);
+        menu.activate(&model, 200.0, Control::TaskForm);
+        assert_eq!(menu.focus, Some(Field::TaskAmount));
+        menu.paste("9x9");
+        assert_eq!(menu.task_amount, "99");
+        menu.activate(&model, 200.0, Control::TaskAddUnit);
+        assert_eq!(menu.task_amount, "1827");
+        menu.focus = Some(Field::TaskNote);
+        menu.paste("One box");
+        let Some(Action::Task(Command::Submit {
+            task, amount, note, ..
+        })) = menu.activate(&model, 200.0, Control::TaskSend)
+        else {
+            panic!("a valid form is sent");
+        };
+        assert_eq!(
+            (task.as_str(), amount, note.as_str()),
+            ("42", 1827, "One box")
+        );
+        assert!(!menu.task_form);
+        let view = |change: &dyn Fn(&mut View)| {
+            let mut next = model.clone();
+            let mut view = (*model.tasks.view).clone();
+            change(&mut view);
+            next.tasks.view = view.into();
+            next
+        };
+        let sending = view(&|v| {
+            v.sending.insert("42".into());
+        });
+        let sent = view(&|v| v.submitted = 1);
+        let gone = view(&|v| {
+            v.tasks.remove(0);
+        });
+        menu.reconcile(&model, &sending, 200.0);
+        assert!(
+            menu.layout(&sending, 240.0, 216.0)
+                .iter()
+                .all(|w| w.control != Some(Control::TaskForm))
+        );
+        menu.reconcile(&sending, &model, 200.0);
+        assert_eq!(menu.task_note, "One box");
+        menu.reconcile(&model, &sent, 200.0);
+        assert!(menu.task_note.is_empty() && menu.task_amount.is_empty());
+        menu.reconcile(&sent, &gone, 200.0);
+        assert_eq!(menu.task_open, None);
+        model.tasks.view = Default::default();
+        menu.focus = Some(Field::TaskCode);
+        menu.paste("AB CD-12\n");
+        assert_eq!(menu.task_code, "ABCD-12");
+        assert_eq!(
+            menu.activate(&model, 200.0, Control::TaskLink),
+            Some(Action::Task(Command::Link("ABCD-12".into())))
+        );
+        assert!(menu.task_code.is_empty());
+        assert_eq!(menu.activate(&model, 200.0, Control::TaskLink), None);
+        assert!(!menu.notice.is_empty());
+    }
+    #[test]
+    fn keys_turn_task_pages_and_walk_the_visible_fields() {
+        use crate::task_text::sample;
+        let mut timed = sample::task("t");
+        timed.requires_worked_seconds = true;
+        let model = ViewModel {
+            tasks: sample::info(
+                (0..30)
+                    .map(|i| sample::task(&i.to_string()))
+                    .chain([timed])
+                    .collect(),
+            ),
+            ..ViewModel::default()
+        };
+        let size = [240.0, 216.0];
+        let mut menu = Menu {
+            tab: Tab::Tasks,
+            ..Menu::default()
+        };
+        for expected in [1, 2] {
+            assert!(menu.dispatch_key(&model, size, PAGE_DOWN_KEY, 0));
+            assert_eq!(menu.task_page, expected);
+        }
+        for _ in 0..40 {
+            menu.turn_task_page(&model, size, true);
+        }
+        let last = menu.task_page;
+        assert!(last > 5 && last < 31);
+        menu.turn_task_page(&model, size, false);
+        assert_eq!(menu.task_page, last - 1);
+        menu.task_open = Some("t".into());
+        menu.task_form = true;
+        for expected in [
+            Field::TaskAmount,
+            Field::TaskTime,
+            Field::TaskNote,
+            Field::TaskAmount,
+        ] {
+            menu.dispatch_key(&model, size, "key.keyboard.tab", 0);
+            assert_eq!(menu.focus, Some(expected));
+        }
+        menu.dispatch_key(&model, size, "key.keyboard.tab", 1);
+        assert_eq!(menu.focus, Some(Field::TaskNote));
+        menu.task_open = Some("0".into());
+        menu.focus = Some(Field::TaskAmount);
+        menu.dispatch_key(&model, size, "key.keyboard.tab", 0);
+        assert_eq!(menu.focus, Some(Field::TaskNote));
+        menu.task_open = None;
+        menu.task_form = false;
+        menu.focus = None;
+        menu.dispatch_key(&model, size, "key.keyboard.tab", 0);
+        assert_eq!(menu.focus, None);
+    }
+    #[test]
+    fn escape_steps_back_through_a_task_before_closing() {
+        let mut menu = Menu {
+            tab: Tab::Tasks,
+            task_open: Some("42".into()),
+            task_form: true,
+            ..Menu::default()
+        };
+        assert!(menu.key("key.keyboard.escape", 0));
+        assert!(!menu.task_form && menu.task_open.is_some());
+        assert!(menu.key("key.keyboard.escape", 0));
+        assert_eq!(menu.task_open, None);
+        assert!(!menu.key("key.keyboard.escape", 0));
+    }
     #[test]
     fn komitools_pages_fit_and_reach_every_control() {
         use crate::komitools::{Bind, Level, Switch};
@@ -10987,6 +11932,7 @@ mod tests {
             Tab::Experimental,
             Tab::Schematics,
             Tab::KomiTools,
+            Tab::Tasks,
             Tab::Settings,
         ] {
             let menu = Menu {

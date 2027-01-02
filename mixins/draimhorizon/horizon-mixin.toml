@@ -1,6 +1,6 @@
 [mod]
 id = "draimhorizon"
-version = "0.54.1"
+version = "0.58.0"
 priority = 100
 
 [[module]]
@@ -54,7 +54,7 @@ bindings = [
 
 # Client chat and world gizmo adapters target exact source, not just stable hooks.
 [compatibility]
-horizon_revision = "fbf1ec3bd1fa6b7749fb4e9c66f58f94a2e6c5b6"
+horizon_revision = "0632bb989214233e82dcd837950a521c15d97d02"
 
 [[module]]
 id = "runtime"
@@ -305,6 +305,27 @@ helper = "camera_zoom_hook.rs"
 bindings = [
   { name = "game", ty = "&crate::game::Game<'_>", value = "self" },
   { name = "zoom", ty = "&mut Option<crate::game::native_hooks::NativeZoom>", value = "&mut *zoom" },
+]
+
+[[injection]]
+id = "clear-lava"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_camera_submersion"
+helper = "clear_lava_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "self" },
+  { name = "kind", ty = "&mut horizon_client::fog::FogType", value = "&mut *fog_type" },
+]
+
+[[injection]]
+id = "clear-fog"
+kind = "HEAD"
+target = "horizon_client::game::native_hooks::Game<'_>::native_render_fog"
+helper = "clear_fog_hook.rs"
+bindings = [
+  { name = "game", ty = "&crate::game::Game<'_>", value = "self" },
+  { name = "kind", ty = "horizon_client::fog::FogType", value = "fog_type" },
+  { name = "fog", ty = "&mut horizon_client::fog::FogData", value = "&mut *fog" },
 ]
 
 [[injection]]
@@ -1231,6 +1252,30 @@ id = "komitools-view"
 file = "crates/horizon-client/src/game.rs"
 name = "claim_borders_komitools_view"
 source = "komitools_view.rs"
+
+[[module]]
+id = "clear-fog-model"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_clear_fog"
+source = "clear_fog.rs"
+
+[[module]]
+id = "clear-fog-view"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_clear_fog_view"
+source = "clear_fog_view.rs"
+
+[[module]]
+id = "task-text"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_task_text"
+source = "task_text.rs"
+
+[[module]]
+id = "tasks-view"
+file = "crates/horizon-client/src/game.rs"
+name = "claim_borders_tasks_view"
+source = "tasks_view.rs"
 
 [[module]]
 id = "crystal-aura"

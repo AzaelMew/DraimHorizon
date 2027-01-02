@@ -180,6 +180,12 @@ pub mod reconnect;
 #[path = "../mixins/draimhorizon/setting_cache.rs"]
 pub mod setting_cache;
 pub use komitools as claim_borders_komitools;
+#[path = "../mixins/draimhorizon/clear_fog.rs"]
+pub mod clear_fog;
+pub use clear_fog as claim_borders_clear_fog;
+#[path = "../mixins/draimhorizon/task_text.rs"]
+pub mod task_text;
+pub use task_text as claim_borders_task_text;
 #[path = "../mixins/draimhorizon/chest_peek.rs"]
 pub mod chest_peek;
 #[path = "../mixins/draimhorizon/crystal_aura.rs"]

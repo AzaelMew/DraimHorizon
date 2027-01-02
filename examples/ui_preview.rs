@@ -1,8 +1,12 @@
 //! Offline layout preview, not an in-game screenshot. Uses production geometry, labels,
 //! palette and Lucide paths; system font metrics and compositing differ from Horizon.
 //! Run: cargo run --locked --example ui_preview -- target/ui-preview
-use claim_borders::{menu, ui_style as style};
-use std::{fmt::Write as _, path::PathBuf};
+use claim_borders::{menu, task_text::Info, ui_style as style};
+use claim_borders_relay_client::tasks::{
+    Claim, ClaimState, Localized, Mode, MyState, Payout, Priority, Progress, Reward, RewardKind,
+    Salary, Task, TaskState, Unit, View, Week,
+};
+use std::{fmt::Write as _, path::PathBuf, sync::Arc};
 
 fn rect(svg: &mut String, r: [f32; 4], radius: f32, color: u32) {
     let [x, y, w, h] = r;
@@ -25,6 +29,93 @@ fn text(svg: &mut String, at: [f32; 2], value: &str, color: u32) {
     )
     .unwrap();
 }
+fn tasks(menu: &menu::Menu) -> Info {
+    let enabled = menu.tab == menu::Tab::Tasks;
+    let now = 1_798_800_000;
+    let task = |id: &str, en: &str, ru: &str| Task {
+        id: id.into(),
+        title: Localized::new(&[("en", en), ("ru", ru)]),
+        description: Localized::new(&[
+            (
+                "en",
+                "Deliver to the main storage, second floor, left wall.",
+            ),
+            ("ru", "Отнести на главный склад, второй этаж, левая стена."),
+        ]),
+        state: TaskState::Active,
+        my_state: MyState::Available,
+        can_accept: true,
+        mode: Mode::Shared,
+        priority: Priority::High,
+        due_at: Some(now + 187_200),
+        progress: Progress {
+            unit: Unit::Item,
+            target: 5184,
+            approved: 1728,
+            remaining: 3456,
+            ..Progress::default()
+        },
+        display: Some(("shulker".into(), 1728)),
+        reward: Reward {
+            kind: RewardKind::MarketHalf,
+            market_share_bps: Some(5000),
+            ..Reward::default()
+        },
+        ..Task::default()
+    };
+    let mut mine = task("42", "Gather sand", "Добыть песок");
+    mine.my_state = MyState::Accepted;
+    mine.can_accept = false;
+    mine.progress.mine = 864;
+    mine.progress.my_pending = 1728;
+    mine.progress.pending_total = 1728;
+    let mut done = task("40", "Harvest wheat", "Собрать пшеницу");
+    done.state = TaskState::Completed;
+    let week = Week {
+        ends_at: now + 260_000,
+        base: 500,
+        bonus: 100,
+        total: 600,
+        unpriced: 1,
+        ..Week::default()
+    };
+    Info {
+        enabled,
+        online: true,
+        notify: true,
+        now,
+        view: Arc::new(View {
+            linked: menu.task_page != usize::MAX,
+            loaded: true,
+            player: "MarlBerry".into(),
+            pinned: Some("42".into()),
+            tasks: vec![
+                mine,
+                task("43", "Build the east bridge", "Построить восточный мост"),
+                task("44", "Patrol the border", "Патруль границы"),
+                done,
+            ],
+            claims: vec![Claim {
+                task_id: "42".into(),
+                state: ClaimState::Partial,
+                amount: 1728,
+                approved_amount: Some(864),
+                reason: "864 items confirmed".into(),
+                ..Claim::default()
+            }],
+            salary: Some(Salary {
+                current: week,
+                previous: Some(Week {
+                    payout: Payout::Due,
+                    due: 600,
+                    unpriced: 0,
+                    ..week
+                }),
+            }),
+            ..View::default()
+        }),
+    }
+}
 fn preview(menu: &menu::Menu, size: [f32; 2]) -> String {
     let [width, height] = size;
     let model = menu::ViewModel {
@@ -42,6 +133,7 @@ fn preview(menu: &menu::Menu, size: [f32; 2]) -> String {
             )
             .into(),
         hotkeys: ["KEYPAD 1", "KEYPAD 2", "KEYPAD 3", "KEYPAD 4"].map(str::to_owned),
+        tasks: tasks(menu),
         ..menu::ViewModel::default()
     };
     let pw = (width - 16.0).clamp(220.0, 720.0);
@@ -351,6 +443,27 @@ fn main() -> std::io::Result<()> {
             let file = root.join(format!("{name}-{locale}.svg"));
             std::fs::write(&file, preview(&menu, size))?;
             println!("{}", file.display());
+        }
+        for (view, size) in [("", [800.0, 500.0]), ("-minimum", [240.0, 216.0])] {
+            for name in ["link", "list", "detail", "submit", "salary", "account"] {
+                let mut menu = menu::Menu::default();
+                menu.language = language;
+                menu.tab = menu::Tab::Tasks;
+                match name {
+                    "link" => menu.task_page = usize::MAX,
+                    "salary" => menu.task_section = menu::TaskSection::Salary,
+                    "account" => menu.task_section = menu::TaskSection::Account,
+                    "detail" | "submit" => {
+                        menu.task_open = Some("42".into());
+                        menu.task_form = name == "submit";
+                        menu.task_amount = "1728".into();
+                    }
+                    _ => {}
+                }
+                let file = root.join(format!("tasks-{name}{view}-{locale}.svg"));
+                std::fs::write(&file, preview(&menu, size))?;
+                println!("{}", file.display());
+            }
         }
     }
     Ok(())

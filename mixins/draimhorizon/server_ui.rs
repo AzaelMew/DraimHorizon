@@ -330,6 +330,51 @@ pub(super) fn sidebar(
         "economy",
     );
 }
+pub(super) fn task_card(
+    game: &Game<'_>,
+    batch: &mut HudBatch,
+    corners: &mut horizon_client::extras_hud::Corners,
+    title: &str,
+    rows: Vec<(String, String, crate::game::claim_borders_task_text::Tone)>,
+) {
+    use crate::game::claim_borders_task_text::Tone;
+    if game.ui.hide_gui
+        || game.native_player().is_none()
+        || !matches!(game.screen, Screen::Playing | Screen::Chat)
+    {
+        return;
+    }
+    let look = data::read(|p, _| Look {
+        scale: p.get("sidebar_scale"),
+        width: p.get("sidebar_width"),
+        corner: p.get("sidebar_corner"),
+        opacity: p.get("sidebar_opacity"),
+    });
+    let rows: Vec<_> = rows
+        .into_iter()
+        .map(|(label, value, tone)| Row {
+            icon: None,
+            label,
+            value,
+            color: match tone {
+                Tone::Plain => 0xe6edf5,
+                Tone::Good => health(true, true),
+                Tone::Warn => health(false, true),
+                Tone::Bad => health(false, false),
+            },
+        })
+        .collect();
+    card(
+        game,
+        batch,
+        corners,
+        look,
+        title,
+        ui::Icon::Clipboard,
+        &rows,
+        "task",
+    );
+}
 pub(super) fn tab(game: &mut Game<'_>, batch: &mut HudBatch) -> bool {
     if !game.native_on(claims::ID)
         || game.remote.is_none()

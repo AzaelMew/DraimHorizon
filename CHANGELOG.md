@@ -1,5 +1,49 @@
 # История версий
 
+## 0.58.0
+
+- Yandex is a backup for chat translation, incoming and outgoing. It needs no key and covers all 20 languages. The order is Google, then DeepL when a key or a shared relay is set up, then Yandex.
+- Chat text goes to Yandex (`translate.yandex.net`) only when the services before it failed. A failed service is skipped for 15 seconds.
+- Each Google address gets 3 seconds instead of 6 (4 with DeepL), so a backup still answers before an outgoing message stops waiting.
+
+## 0.57.0
+
+- Clear lava, Clear water and Clear Nether, each with its own switch on the new page J → QOL → View (RU: «Обзор»: «Прозрачная лава», «Прозрачная вода», «Без тумана в Незере»). All three are on by default.
+  - Inside lava you see as in air: no fog, no red background, the sky is drawn and the field of view does not narrow. Lava keeps its texture, seen from outside and from below its surface.
+  - Under water the fog and its blue tint are gone. Water keeps its texture.
+  - In the Nether you see as far as the render distance.
+- Blindness and Darkness keep their fog, also inside lava and water, and so does a boss's fog in the Nether. The fade at the edge of the render distance, powder snow and the fire overlay do not change.
+
+## 0.56.2
+
+- The Horizon package targets the official Nightly `0632bb9` (1 January 2027, Minecraft Java 26.4.1). It is built for that Nightly only. The Sunrise package stays on the Dev build `ba1f24e`, Java 26.3, with no changes.
+- Horizon: the ore search, the Seed Map, the map's texture colours and the auto-clicker follow the client's changed block registry and click queues.
+- The Horizon source check handles the Nightly's nested source includes and its modding examples.
+
+## 0.56.1
+
+- Team tags show in public chat. 0.56.0 read the name tooltip only from server messages and whispers, but play.playhorizon.dev sends public chat as player messages, so those lines had no tag.
+
+## 0.56.0
+
+- Team tag in chat. The server puts a player's team in the tooltip of their name (`albatrkz`, `Team: meow`); messages and whispers now show it as a badge before the name, after any staff badge. Names over 16 characters are shortened, a chat too narrow for the tag shows the name alone, and lines without that tooltip (`/team chat`, `/pc`) and restored history have no tag.
+- A server message in the `%s » %s` form is read as player chat, not as a translated game event, so a player typing `left the game` there cannot look like a real leave.
+
+## 0.55.1
+
+- The Tasks tab is shown by default; it no longer has to be switched on first. As before, nothing is requested until you pair. J → Settings → General → "Clan tasks" (RU: «Задания клана») hides it.
+
+## 0.55.0
+
+- Clan tasks from the meower Discord bot (J → Settings → General → "Clan tasks", RU: «Задания клана»). Off by default; switching it on adds a Tasks tab. The tab is linked with a one-time code from `/pair` in Discord, and nothing is requested before that.
+  - Take and release tasks, and submit new progress with an optional note. "+1 shulker" adds a full box to the amount, and tasks that need it also ask for the time worked. Submissions wait for approval in Discord and never count as done or paid before it.
+  - See your share, the work under review, review results with their reason, this week's salary and last week's payout.
+  - Pin one accepted task: a card beside the sidebar shows its progress, your work under review and the deadline. The pin goes when the task ends.
+  - New tasks are announced in chat, also those added while you were away. This can be switched off in Tasks → Account.
+  - A submission interrupted by a lost connection or a restart is sent again with the same request ID, so it cannot count twice.
+- While linked and on Horizon SMP, the mod asks `https://tasks.azael.moe` for changes about every 45 seconds. The device token and saved tasks are stored per Minecraft account in a file only your user can read (Linux and macOS); unlinking or a revoked link deletes it.
+- `tools/mock_tasks_api.py` is a local mock of the task API, and `tools/test_tasks_e2e.py` runs the client against it.
+
 ## 0.54.1
 
 - Switching `/pc` on while team chat is on switches team chat off: the mod sends `/tc` for you and hides the server's "Your chat is public again.", because chat is nearby by then. Switching `/pc` off then returns to public chat.
